@@ -32,6 +32,8 @@ pub struct SecurityStatus {
     /// Trusted by the user's identity; `false` means old messages stay locked.
     pub verified: bool,
     pub recovery: Recovery,
+    /// This session has the backup key and uses the server-side message backup.
+    pub backup: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,10 +54,13 @@ impl SecurityStatus {
         !self.verified
     }
 
-    /// Confirmed, but not all secrets reached this session (e.g. confirmed by another
-    /// device that didn't share the backup key). The recovery key completes it.
+    /// Confirmed, but the backup key didn't reach this session, so older messages
+    /// can't be read from the backup. The recovery key completes it.
+    ///
+    /// Other missing secrets don't count: clients deliberately don't share the
+    /// identity's master key when confirming a device, and it's rarely needed.
     pub fn needs_recovery_key(&self) -> bool {
-        self.verified && self.recovery == Recovery::NeedsKey
+        self.verified && self.recovery == Recovery::NeedsKey && !self.backup
     }
 }
 
@@ -77,11 +82,17 @@ impl Tessera {
         encryption.wait_for_e2ee_initialization_tasks().await;
         let mut verification = encryption.verification_state();
         let mut recovery = std::pin::pin!(encryption.recovery().state_stream());
+        let mut backup = std::pin::pin!(encryption.backups().state_stream());
         let mut last = None;
         loop {
-            let status = security_status(self.client());
+            let status = security_status(self.client()).await;
             if last != Some(status) {
-                tracing::info!(verified = status.verified, recovery = ?status.recovery, "security status");
+                tracing::info!(
+                    verified = status.verified,
+                    recovery = ?status.recovery,
+                    backup = status.backup,
+                    "security status"
+                );
                 last = Some(status);
                 if on_change(status).is_break() {
                     return;
@@ -90,6 +101,7 @@ impl Tessera {
             tokio::select! {
                 v = verification.next() => if v.is_none() { return },
                 r = recovery.next() => if r.is_none() { return },
+                b = backup.next() => if b.is_none() { return },
             }
         }
     }
@@ -143,11 +155,12 @@ pub async fn enable_recovery(client: &Client) -> Result<String> {
 }
 
 /// The current status, without waiting for changes.
-pub fn security_status(client: &Client) -> SecurityStatus {
+pub async fn security_status(client: &Client) -> SecurityStatus {
     let encryption = client.encryption();
     SecurityStatus {
         verified: encryption.verification_state().get() == VerificationState::Verified,
         recovery: map_recovery(encryption.recovery().state()),
+        backup: encryption.backups().are_enabled().await,
     }
 }
 
@@ -381,7 +394,7 @@ mod tests {
 
     #[test]
     fn confirmation_only_depends_on_verification() {
-        let s = |verified, recovery| SecurityStatus { verified, recovery };
+        let s = |verified, recovery| SecurityStatus { verified, recovery, backup: false };
         assert!(s(false, Recovery::NeedsKey).needs_confirmation());
         assert!(s(false, Recovery::NotSetUp).needs_confirmation());
         // Confirmed by another device that didn't share every secret: not "confirm it's
@@ -391,5 +404,9 @@ mod tests {
         assert!(!s(false, Recovery::NeedsKey).needs_recovery_key());
         assert!(!s(true, Recovery::Ready).needs_confirmation());
         assert!(!s(true, Recovery::Ready).needs_recovery_key());
+        // Only the master key missing (the usual case after confirming with another
+        // device): the backup works, so no note.
+        let with_backup = SecurityStatus { verified: true, recovery: Recovery::NeedsKey, backup: true };
+        assert!(!with_backup.needs_recovery_key());
     }
 }

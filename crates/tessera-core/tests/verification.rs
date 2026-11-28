@@ -117,8 +117,10 @@ async fn until(
     want: impl Fn(&VerificationStep) -> bool,
 ) -> VerificationStep {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut seen = Vec::new();
     loop {
         while let Ok(step) = rx.try_recv() {
+            seen.push(step.clone());
             if want(&step) {
                 return step;
             }
@@ -129,7 +131,7 @@ async fn until(
         for c in clients {
             deliver(server, queue, c).await;
         }
-        assert!(tokio::time::Instant::now() < deadline, "timed out");
+        assert!(tokio::time::Instant::now() < deadline, "timed out; steps seen: {seen:?}");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }

@@ -105,8 +105,9 @@ async fn a_recovery_key_unlocks_a_new_session() {
 
     // Extra spaces around a pasted key don't matter.
     recover(&phone, &format!("  {key}\n")).await.unwrap();
-    let status = security_status(&phone);
+    let status = security_status(&phone).await;
     assert_eq!(status.recovery, Recovery::Ready);
+    assert!(status.backup);
     assert!(phone.encryption().backups().are_enabled().await, "the phone can now read the backup");
 }
 
