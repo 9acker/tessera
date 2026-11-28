@@ -7,10 +7,16 @@ enum SessionStatus { restoring, loggedOut, loggedIn }
 
 /// Owns the logged-in Rust client and tells the UI which screen to show.
 class SessionController extends ChangeNotifier {
+  /// [dataDir] overrides where the account lives (tests).
+  SessionController({Future<String> Function()? dataDir})
+    : _dataDir = dataDir ?? _defaultDataDir;
+
   SessionStatus status = SessionStatus.restoring;
   rust.TesseraClient? client;
 
-  Future<String> _dataDir() async =>
+  final Future<String> Function() _dataDir;
+
+  static Future<String> _defaultDataDir() async =>
       '${(await getApplicationSupportDirectory()).path}/account';
 
   Future<void> restore() async {

@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow};
 use matrix_sdk::authentication::matrix::MatrixSession;
-use matrix_sdk::sliding_sync::{Version, VersionBuilder};
-use matrix_sdk::{AuthSession, Client};
+use matrix_sdk::sliding_sync::VersionBuilder;
+use matrix_sdk::{AuthSession, Client, ClientBuildError};
 use matrix_sdk_ui::sync_service::SyncService;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 const SESSION_FILE: &str = "session.json";
 const STORE_DIR: &str = "store";
 const DEVICE_NAME: &str = "Tessera";
+/// The SDK retries failing requests with backoff; logging out must not hang on a dead server.
+const LOGOUT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What we persist between app starts.
 ///
@@ -120,8 +122,10 @@ impl Tessera {
     /// The instance must not be used afterwards.
     pub async fn logout(&self) -> Result<()> {
         self.sync.stop().await;
-        if let Err(err) = self.client.logout().await {
-            tracing::warn!("server-side logout failed, wiping local data anyway: {err}");
+        match tokio::time::timeout(LOGOUT_TIMEOUT, self.client.logout()).await {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => tracing::warn!("server-side logout failed, wiping local data anyway: {err}"),
+            Err(_) => tracing::warn!("server-side logout timed out, wiping local data anyway"),
         }
         tokio::fs::remove_dir_all(&self.data_dir).await.ok();
         Ok(())
@@ -142,12 +146,13 @@ async fn build_client(data_dir: &Path, passphrase: &str, server: Server<'_>) -> 
         Server::Discover(name) => builder.server_name_or_homeserver_url(name.trim()),
         Server::Url(url) => builder.homeserver_url(url),
     };
-    let client = builder.build().await.context("could not reach the server")?;
-    if !matches!(client.sliding_sync_version(), Version::None) {
-        Ok(client)
-    } else {
-        bail!("this server does not support sliding sync, which Tessera requires")
-    }
+    builder.build().await.map_err(|err| match err {
+        // Discovery fails the build when /versions lacks simplified sliding sync (MSC4186).
+        ClientBuildError::SlidingSyncVersion(_) => {
+            anyhow!("this server does not support sliding sync, which Tessera requires")
+        }
+        err => anyhow::Error::new(err).context("could not reach the server"),
+    })
 }
 
 /// Keeps `session.json` up to date when the SDK refreshes the access token.

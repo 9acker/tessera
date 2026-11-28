@@ -1,0 +1,235 @@
+//! Loading image packs from synced state and account data.
+
+mod common;
+
+use common::server_with_sliding_sync;
+use matrix_sdk::ruma::RoomId;
+use matrix_sdk::ruma::events::AnySyncStateEvent;
+use matrix_sdk::ruma::serde::Raw;
+use matrix_sdk::test_utils::mocks::MatrixMockServer;
+use matrix_sdk_test::JoinedRoomBuilder;
+use serde_json::{Value, json};
+use tessera_core::Tessera;
+use tessera_core::image_pack::{ImagePack, PackOrigin, PackSource};
+
+const ROOM: &str = "!room:localhost";
+const SPACE: &str = "!space:localhost";
+const GRANDSPACE: &str = "!grandspace:localhost";
+const STICKERS: &str = "!stickers:localhost";
+
+async fn logged_in() -> (MatrixMockServer, Tessera, tempfile::TempDir) {
+    let server = server_with_sliding_sync().await;
+    server.mock_login().ok().mount().await;
+    let dir = tempfile::tempdir().unwrap();
+    let tessera = Tessera::login_password(dir.path(), &server.uri(), "example", "pw").await.unwrap();
+    (server, tessera, dir)
+}
+
+fn joined(room_id: &str) -> JoinedRoomBuilder {
+    JoinedRoomBuilder::new(<&RoomId>::try_from(room_id).unwrap())
+}
+
+fn state(event_type: &str, state_key: &str, content: Value) -> Raw<AnySyncStateEvent> {
+    static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    serde_json::from_value(json!({
+        "type": event_type,
+        "state_key": state_key,
+        "content": content,
+        "sender": "@example:localhost",
+        "event_id": format!("$ev{n}"),
+        "origin_server_ts": 1_700_000_000_000u64 + u64::from(n),
+    }))
+    .unwrap()
+}
+
+fn pack(name: &str, shortcodes: &[&str]) -> Value {
+    let images: serde_json::Map<String, Value> = shortcodes
+        .iter()
+        .map(|s| ((*s).to_owned(), json!({ "url": format!("mxc://localhost/{s}") })))
+        .collect();
+    json!({ "pack": { "display_name": name }, "images": images })
+}
+
+fn names(packs: &[ImagePack]) -> Vec<(&str, PackOrigin)> {
+    packs.iter().map(|p| (p.display_name.as_str(), p.origin)).collect()
+}
+
+fn canonical_parent(parent: &str) -> Raw<AnySyncStateEvent> {
+    state("m.space.parent", parent, json!({ "canonical": true, "via": ["localhost"] }))
+}
+
+#[tokio::test]
+async fn room_packs_stable_and_legacy() {
+    let (server, tessera, _dir) = logged_in().await;
+    server
+        .sync_room(
+            tessera.client(),
+            joined(ROOM)
+                .add_state_event(state("m.room.image_pack", "cats", pack("Cats", &["cat"])))
+                .add_state_event(state("im.ponies.room_emotes", "", pack("Old", &["pony"])))
+                // A cleared pack (no images) counts as removed.
+                .add_state_event(state("m.room.image_pack", "gone", json!({}))),
+        )
+        .await;
+
+    let packs = tessera.packs_for_room(ROOM).await.unwrap();
+    let mut got = names(&packs);
+    got.sort();
+    assert_eq!(got, [("Cats", PackOrigin::CurrentRoom), ("Old", PackOrigin::CurrentRoom)]);
+    let old = packs.iter().find(|p| p.display_name == "Old").unwrap();
+    assert!(old.legacy);
+    assert_eq!(old.images[0].url, "mxc://localhost/pony");
+}
+
+#[tokio::test]
+async fn unknown_room_has_no_room_packs() {
+    let (_server, tessera, _dir) = logged_in().await;
+    assert!(tessera.packs_for_room("!nowhere:localhost").await.unwrap().is_empty());
+    assert!(tessera.packs_for_room("not a room id").await.is_err());
+}
+
+#[tokio::test]
+async fn globally_enabled_packs_come_first_and_are_not_duplicated() {
+    let (server, tessera, _dir) = logged_in().await;
+    server
+        .sync_room(
+            tessera.client(),
+            joined(STICKERS)
+                .add_state_event(state("m.room.image_pack", "mine", pack("My stickers", &["wave"])))
+                .add_state_event(state("m.room.image_pack", "other", pack("Not enabled", &["x"]))),
+        )
+        .await;
+    server
+        .mock_sync()
+        .ok_and_run(tessera.client(), |b| {
+            b.add_custom_global_account_data(json!({
+                "type": "m.image_pack.rooms",
+                "content": { "rooms": {
+                    STICKERS: { "mine": {} },
+                    // Not joined: silently skipped.
+                    "!unjoined:localhost": { "": {} },
+                }},
+            }));
+        })
+        .await;
+
+    let global = tessera.global_packs().await.unwrap();
+    assert_eq!(names(&global), [("My stickers", PackOrigin::Global)]);
+    assert_eq!(global[0].source, PackSource::Room { room_id: STICKERS.into(), state_key: "mine".into() });
+
+    // Inside the sticker room itself, the enabled pack shows once, with Global priority.
+    let packs = tessera.packs_for_room(STICKERS).await.unwrap();
+    assert_eq!(
+        names(&packs),
+        [("My stickers", PackOrigin::Global), ("Not enabled", PackOrigin::CurrentRoom)]
+    );
+}
+
+#[tokio::test]
+async fn legacy_user_pack_and_legacy_enabled_rooms() {
+    let (server, tessera, _dir) = logged_in().await;
+    server
+        .sync_room(
+            tessera.client(),
+            joined(STICKERS).add_state_event(state(
+                "im.ponies.room_emotes",
+                "blobs",
+                pack("Blobs", &["blob"]),
+            )),
+        )
+        .await;
+    server
+        .mock_sync()
+        .ok_and_run(tessera.client(), |b| {
+            b.add_custom_global_account_data(json!({
+                "type": "im.ponies.user_emotes",
+                "content": pack("Personal", &["me"]),
+            }))
+            .add_custom_global_account_data(json!({
+                "type": "im.ponies.emote_rooms",
+                "content": { "rooms": { STICKERS: { "blobs": {} } } },
+            }));
+        })
+        .await;
+
+    let global = tessera.global_packs().await.unwrap();
+    assert_eq!(names(&global), [("Personal", PackOrigin::Global), ("Blobs", PackOrigin::Global)]);
+    assert_eq!(global[0].source, PackSource::LegacyUser);
+    assert!(global.iter().all(|p| p.legacy));
+}
+
+#[tokio::test]
+async fn malformed_account_data_is_ignored() {
+    let (server, tessera, _dir) = logged_in().await;
+    server
+        .mock_sync()
+        .ok_and_run(tessera.client(), |b| {
+            b.add_custom_global_account_data(json!({
+                "type": "m.image_pack.rooms",
+                "content": { "rooms": "definitely not a map" },
+            }));
+        })
+        .await;
+    assert!(tessera.global_packs().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn packs_from_the_canonical_space_chain() {
+    let (server, tessera, _dir) = logged_in().await;
+    for builder in [
+        joined(GRANDSPACE).add_state_event(state("m.room.image_pack", "", pack("Grand", &["g"]))),
+        joined(SPACE).add_state_event(canonical_parent(GRANDSPACE)).add_state_event(state(
+            "m.room.image_pack",
+            "",
+            pack("Space", &["s"]),
+        )),
+        joined(ROOM).add_state_event(canonical_parent(SPACE)).add_state_event(state(
+            "m.room.image_pack",
+            "",
+            pack("Room", &["r"]),
+        )),
+    ] {
+        server.sync_room(tessera.client(), builder).await;
+    }
+
+    let packs = tessera.packs_for_room(ROOM).await.unwrap();
+    assert_eq!(
+        names(&packs),
+        [("Room", PackOrigin::CurrentRoom), ("Space", PackOrigin::Space), ("Grand", PackOrigin::Space)]
+    );
+}
+
+#[tokio::test]
+async fn space_cycles_terminate() {
+    let (server, tessera, _dir) = logged_in().await;
+    for builder in [
+        joined(SPACE).add_state_event(canonical_parent(ROOM)).add_state_event(state(
+            "m.room.image_pack",
+            "",
+            pack("Space", &["s"]),
+        )),
+        joined(ROOM).add_state_event(canonical_parent(SPACE)),
+    ] {
+        server.sync_room(tessera.client(), builder).await;
+    }
+
+    let packs = tessera.packs_for_room(ROOM).await.unwrap();
+    assert_eq!(names(&packs), [("Space", PackOrigin::Space)]);
+}
+
+#[tokio::test]
+async fn removed_or_non_canonical_parents_are_not_followed() {
+    let (server, tessera, _dir) = logged_in().await;
+    for builder in [
+        joined(SPACE).add_state_event(state("m.room.image_pack", "", pack("Space", &["s"]))),
+        joined(GRANDSPACE).add_state_event(state("m.room.image_pack", "", pack("G", &["g"]))),
+        joined(ROOM)
+            .add_state_event(state("m.space.parent", SPACE, json!({ "canonical": true, "via": [] })))
+            .add_state_event(state("m.space.parent", GRANDSPACE, json!({ "via": ["localhost"] }))),
+    ] {
+        server.sync_room(tessera.client(), builder).await;
+    }
+
+    assert!(tessera.packs_for_room(ROOM).await.unwrap().is_empty());
+}

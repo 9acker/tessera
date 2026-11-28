@@ -4,14 +4,24 @@ import '../src/rust/api/client.dart';
 import '../state/session.dart';
 import '../widgets/avatar.dart';
 
-class ChatListScreen extends StatelessWidget {
+class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key, required this.session});
 
   final SessionController session;
 
   @override
+  State<ChatListScreen> createState() => _ChatListScreenState();
+}
+
+class _ChatListScreenState extends State<ChatListScreen> {
+  // Created once: every `watchRooms()` call starts a new watcher in Rust.
+  late final TesseraClient client = widget.session.client!;
+  late final Stream<List<ChatListEntry>> _rooms = client.watchRooms();
+
+  SessionController get session => widget.session;
+
+  @override
   Widget build(BuildContext context) {
-    final client = session.client!;
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -32,7 +42,7 @@ class ChatListScreen extends StatelessWidget {
         ],
       ),
       body: StreamBuilder<List<ChatListEntry>>(
-        stream: client.watchRooms(),
+        stream: _rooms,
         builder: (context, snap) {
           if (snap.hasError) {
             return Center(child: Text('Could not load chats: ${snap.error}'));

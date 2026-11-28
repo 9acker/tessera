@@ -45,5 +45,6 @@ jobs:
           flutter_rust_bridge_codegen generate
           git diff --exit-code -- lib/src/rust rust/src/frb_generated.rs
       - run: flutter analyze
+      - run: flutter test
       - run: flutter build linux --debug
       - run: xvfb-run flutter test integration_test -d linux
