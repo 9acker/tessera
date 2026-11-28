@@ -1,0 +1,23 @@
+[package]
+name = "tessera-core"
+description = "Matrix logic for Tessera: session, sync, timeline, image packs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+matrix-sdk.workspace = true
+matrix-sdk-ui.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+futures-util.workspace = true
+rand.workspace = true
+eyeball-im.workspace = true
+indexmap.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

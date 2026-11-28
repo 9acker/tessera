@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Runs a command inside the `tessera-dev` distrobox, from anywhere
+# (host shell, VS Code Flatpak terminal, or already inside the box).
+#
+#   scripts/dev cargo test
+#   scripts/dev flutter run -d linux        # cwd is mapped, so run from app/ for flutter
+#   scripts/dev                              # interactive shell in the box
+set -euo pipefail
+BOX=tessera-dev
+cmd=("$@")
+[ ${#cmd[@]} -eq 0 ] && cmd=(bash -l)
+quoted=$(printf '%q ' "${cmd[@]}")
+inner="cd $(printf '%q' "$PWD") && $quoted"
+
+if [ -f /run/.containerenv ] && grep -q "name=\"$BOX\"" /run/.containerenv 2>/dev/null; then
+  exec bash -lc "$inner"
+elif [ -f /.flatpak-info ]; then
+  exec flatpak-spawn --host distrobox enter "$BOX" -- bash -lc "$inner"
+else
+  exec distrobox enter "$BOX" -- bash -lc "$inner"
+fi

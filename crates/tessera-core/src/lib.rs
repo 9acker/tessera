@@ -1,0 +1,13 @@
+//! Tessera's Matrix core.
+//!
+//! Everything Matrix-specific lives here so the UI layer (Flutter, via the bridge crate)
+//! only deals with plain data and streams. This crate has no FFI concerns and can be
+//! tested and used on its own.
+
+pub mod image_pack;
+pub mod packs;
+pub mod rooms;
+pub mod session;
+
+pub use rooms::RoomSummary;
+pub use session::Tessera;

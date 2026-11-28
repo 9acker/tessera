@@ -1,0 +1,59 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../src/rust/api/client.dart' as rust;
+
+enum SessionStatus { restoring, loggedOut, loggedIn }
+
+/// Owns the logged-in Rust client and tells the UI which screen to show.
+class SessionController extends ChangeNotifier {
+  SessionStatus status = SessionStatus.restoring;
+  rust.TesseraClient? client;
+
+  Future<String> _dataDir() async =>
+      '${(await getApplicationSupportDirectory()).path}/account';
+
+  Future<void> restore() async {
+    try {
+      final restored = await rust.restore(dataDir: await _dataDir());
+      if (restored != null) {
+        await _activate(restored);
+        return;
+      }
+    } catch (e) {
+      debugPrint('restore failed: $e');
+    }
+    status = SessionStatus.loggedOut;
+    notifyListeners();
+  }
+
+  /// Throws with a user-presentable message on failure.
+  Future<void> login({
+    required String server,
+    required String user,
+    required String password,
+  }) async {
+    final c = await rust.login(
+      dataDir: await _dataDir(),
+      server: server,
+      user: user,
+      password: password,
+    );
+    await _activate(c);
+  }
+
+  Future<void> logout() async {
+    final c = client;
+    client = null;
+    status = SessionStatus.loggedOut;
+    notifyListeners();
+    await c?.logout();
+  }
+
+  Future<void> _activate(rust.TesseraClient c) async {
+    client = c;
+    status = SessionStatus.loggedIn;
+    notifyListeners();
+    await c.startSync();
+  }
+}

@@ -1,0 +1,128 @@
+//! The API the Flutter app sees. Keep this thin: logic belongs in `tessera-core`.
+
+use std::sync::{Arc, LazyLock};
+
+use anyhow::Result;
+use flutter_rust_bridge::frb;
+use tessera_core::{RoomSummary, Tessera};
+
+use crate::frb_generated::StreamSink;
+
+/// matrix-sdk needs tokio; flutter_rust_bridge runs async fns on its own executor.
+/// Every call therefore hops onto this runtime.
+static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_name("tessera-rt")
+        .build()
+        .expect("failed to start tokio runtime")
+});
+
+async fn on_runtime<T: Send + 'static>(
+    fut: impl std::future::Future<Output = Result<T>> + Send + 'static,
+) -> Result<T> {
+    RUNTIME.spawn(fut).await?
+}
+
+#[frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| "info,matrix_sdk=warn,matrix_sdk_ui=warn".into());
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+}
+
+/// A logged-in account. Opaque on the Dart side.
+#[frb(opaque)]
+pub struct TesseraClient {
+    inner: Arc<Tessera>,
+}
+
+/// Logs in with a password. `server` is a server name or homeserver URL.
+pub async fn login(
+    data_dir: String,
+    server: String,
+    user: String,
+    password: String,
+) -> Result<TesseraClient> {
+    let inner =
+        on_runtime(async move { Tessera::login_password(data_dir, &server, &user, &password).await }).await?;
+    Ok(TesseraClient { inner: Arc::new(inner) })
+}
+
+/// Restores the stored session, or returns `None` if nobody is logged in.
+pub async fn restore(data_dir: String) -> Result<Option<TesseraClient>> {
+    let inner = on_runtime(async move { Tessera::restore(data_dir).await }).await?;
+    Ok(inner.map(|t| TesseraClient { inner: Arc::new(t) }))
+}
+
+impl TesseraClient {
+    #[frb(sync)]
+    pub fn user_id(&self) -> String {
+        self.inner.user_id()
+    }
+
+    pub async fn start_sync(&self) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner.start_sync().await;
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn stop_sync(&self) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner.stop_sync().await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Emits the full chat list whenever it changes.
+    pub async fn watch_rooms(&self, sink: StreamSink<Vec<ChatListEntry>>) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner
+                .watch_rooms(move |rooms| {
+                    let _ = sink.add(rooms.into_iter().map(ChatListEntry::from).collect());
+                })
+                .await
+        })
+        .await
+    }
+
+    pub async fn logout(&self) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.logout().await }).await
+    }
+}
+
+/// One row of the chat list.
+pub struct ChatListEntry {
+    pub id: String,
+    pub name: String,
+    pub avatar_url: Option<String>,
+    pub is_direct: bool,
+    pub is_invite: bool,
+    pub unread_messages: u32,
+    pub unread_mentions: u32,
+    /// Milliseconds since the Unix epoch.
+    pub last_activity: Option<i64>,
+}
+
+impl From<RoomSummary> for ChatListEntry {
+    fn from(r: RoomSummary) -> Self {
+        Self {
+            id: r.id,
+            name: r.name,
+            avatar_url: r.avatar_url,
+            is_direct: r.is_direct,
+            is_invite: r.is_invite,
+            unread_messages: r.unread_messages.try_into().unwrap_or(u32::MAX),
+            unread_mentions: r.unread_mentions.try_into().unwrap_or(u32::MAX),
+            last_activity: r.last_activity.and_then(|t| t.try_into().ok()),
+        }
+    }
+}
