@@ -9,6 +9,8 @@ import 'fake_rust.dart';
 
 late FakeRust rust;
 
+final composer = find.byKey(const ValueKey('composer'));
+
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
@@ -210,7 +212,7 @@ void main() {
       await home(tester);
       final t = await openFamily(tester, [msg(r'$1', 'hello')]);
 
-      await tester.enterText(find.byType(TextField), 'hi **all**');
+      await tester.enterText(composer, 'hi **all**');
       await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -220,10 +222,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await settle(tester);
       expect(t.sent.single, (body: 'hi **all**', replyTo: null));
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isEmpty,
-      );
+      expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
     });
 
     testWidgets('the send button sends; empty text cannot be sent', (
@@ -234,10 +233,10 @@ void main() {
       final t = await openFamily(tester, [msg(r'$1', 'hello')]);
       final send = find.widgetWithIcon(IconButton, Icons.send_rounded);
       expect(tester.widget<IconButton>(send).onPressed, isNull);
-      await tester.enterText(find.byType(TextField), '   ');
+      await tester.enterText(composer, '   ');
       await tester.pump();
       expect(tester.widget<IconButton>(send).onPressed, isNull);
-      await tester.enterText(find.byType(TextField), 'from my phone');
+      await tester.enterText(composer, 'from my phone');
       await tester.pump();
       await tester.tap(send);
       await settle(tester);
@@ -255,7 +254,7 @@ void main() {
       await settle(tester);
       expect(find.text('Replying to Bob'), findsOneWidget);
 
-      await tester.enterText(find.byType(TextField), 'answer');
+      await tester.enterText(composer, 'answer');
       await tester.pump();
       await tester.tap(find.byTooltip('Send'));
       await settle(tester);
@@ -273,7 +272,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.byTooltip('Cancel'));
       await settle(tester);
-      await tester.enterText(find.byType(TextField), 'unrelated');
+      await tester.enterText(composer, 'unrelated');
       await tester.pump();
       await tester.tap(find.byTooltip('Send'));
       await settle(tester);
@@ -290,10 +289,10 @@ void main() {
       expect(find.text('Delete'), findsOneWidget);
       await tester.tap(find.text('Edit'));
       await settle(tester);
-      final field = tester.widget<TextField>(find.byType(TextField));
+      final field = tester.widget<TextField>(composer);
       expect(field.controller!.text, 'teh plan');
 
-      await tester.enterText(find.byType(TextField), 'the plan');
+      await tester.enterText(composer, 'the plan');
       await tester.tap(find.byTooltip('Save'));
       await settle(tester);
       expect(t.edits.single, (key: r'$1', body: 'the plan'));
@@ -363,7 +362,7 @@ void main() {
     // Any snackbar from the chat pane: a failed send restores the text and explains.
     final t = rust.client.timelines['!family:example.org']!;
     t.failSends = true;
-    await tester.enterText(find.byType(TextField), 'oops');
+    await tester.enterText(composer, 'oops');
     await tester.pump();
     await tester.tap(find.byTooltip('Send'));
     await settle(tester);

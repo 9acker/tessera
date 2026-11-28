@@ -175,6 +175,9 @@ pub struct RoomTimeline {
     own_user: OwnedUserId,
     client: matrix_sdk::Client,
     room_id: String,
+    /// Loading packs can hit the server (legacy packs aren't synced), so keep them
+    /// for the life of the open chat; [`RoomTimeline::refresh_packs`] reloads.
+    packs: tokio::sync::Mutex<Option<Vec<ImagePack>>>,
 }
 
 impl Tessera {
@@ -189,6 +192,7 @@ impl Tessera {
             own_user,
             client: self.client().clone(),
             room_id: room_id.to_string(),
+            packs: Default::default(),
         })
     }
 }
@@ -232,9 +236,21 @@ impl RoomTimeline {
         Ok(())
     }
 
-    /// The image packs usable in this room, in priority order.
+    /// The image packs usable in this room, in priority order (cached).
     pub async fn packs(&self) -> Result<Vec<ImagePack>> {
-        packs::packs_for_room(&self.client, &self.room_id).await
+        let mut cached = self.packs.lock().await;
+        if let Some(packs) = &*cached {
+            return Ok(packs.clone());
+        }
+        let packs = packs::packs_for_room(&self.client, &self.room_id).await?;
+        *cached = Some(packs.clone());
+        Ok(packs)
+    }
+
+    /// Reloads the packs, e.g. when the picker opens or packs changed.
+    pub async fn refresh_packs(&self) -> Result<Vec<ImagePack>> {
+        *self.packs.lock().await = None;
+        self.packs().await
     }
 
     /// Sends a sticker from a pack.

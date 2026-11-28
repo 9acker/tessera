@@ -23,6 +23,8 @@ pub struct SecurityInfo {
     pub recovery: RecoveryState,
     /// Show the "confirm it's you" prompt.
     pub needs_confirmation: bool,
+    /// Confirmed, but the recovery key is needed to finish (backup access).
+    pub needs_recovery_key: bool,
 }
 
 impl From<SecurityStatus> for SecurityInfo {
@@ -30,6 +32,7 @@ impl From<SecurityStatus> for SecurityInfo {
         Self {
             verified: s.verified,
             needs_confirmation: s.needs_confirmation(),
+            needs_recovery_key: s.needs_recovery_key(),
             recovery: match s.recovery {
                 Recovery::Unknown => RecoveryState::Unknown,
                 Recovery::Ready => RecoveryState::Ready,

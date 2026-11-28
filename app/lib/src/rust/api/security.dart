@@ -32,15 +32,22 @@ class SecurityInfo {
   /// Show the "confirm it's you" prompt.
   final bool needsConfirmation;
 
+  /// Confirmed, but the recovery key is needed to finish (backup access).
+  final bool needsRecoveryKey;
+
   const SecurityInfo({
     required this.verified,
     required this.recovery,
     required this.needsConfirmation,
+    required this.needsRecoveryKey,
   });
 
   @override
   int get hashCode =>
-      verified.hashCode ^ recovery.hashCode ^ needsConfirmation.hashCode;
+      verified.hashCode ^
+      recovery.hashCode ^
+      needsConfirmation.hashCode ^
+      needsRecoveryKey.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -49,7 +56,8 @@ class SecurityInfo {
           runtimeType == other.runtimeType &&
           verified == other.verified &&
           recovery == other.recovery &&
-          needsConfirmation == other.needsConfirmation;
+          needsConfirmation == other.needsConfirmation &&
+          needsRecoveryKey == other.needsRecoveryKey;
 }
 
 class VerificationEmoji {

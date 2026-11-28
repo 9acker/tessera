@@ -35,6 +35,9 @@ class SecurityController extends ChangeNotifier {
 
   bool get needsConfirmation => info?.needsConfirmation ?? false;
 
+  /// Confirmed, but the recovery key is needed to finish (e.g. backup access).
+  bool get needsRecoveryKey => info?.needsRecoveryKey ?? false;
+
   bool get canSetUpRecovery =>
       info?.verified == true && info?.recovery == RecoveryState.notSetUp;
 

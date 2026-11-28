@@ -85,6 +85,13 @@ impl ChatTimeline {
         Ok(packs.into_iter().map(ImagePack::from).collect())
     }
 
+    /// Reloads the packs (they're cached while the chat is open).
+    pub async fn refresh_packs(&self) -> Result<Vec<ImagePack>> {
+        let inner = self.inner.clone();
+        let packs = on_runtime(async move { inner.refresh_packs().await }).await?;
+        Ok(packs.into_iter().map(ImagePack::from).collect())
+    }
+
     pub async fn send_sticker(&self, sticker: PackItem) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move { inner.send_sticker(&sticker.into()).await }).await

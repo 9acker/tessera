@@ -47,9 +47,15 @@ pub enum Recovery {
 }
 
 impl SecurityStatus {
-    /// Whether the user should be asked to confirm this session.
+    /// Whether the user should be asked to confirm this session ("Confirm it's you").
     pub fn needs_confirmation(&self) -> bool {
-        !self.verified || self.recovery == Recovery::NeedsKey
+        !self.verified
+    }
+
+    /// Confirmed, but not all secrets reached this session (e.g. confirmed by another
+    /// device that didn't share the backup key). The recovery key completes it.
+    pub fn needs_recovery_key(&self) -> bool {
+        self.verified && self.recovery == Recovery::NeedsKey
     }
 }
 
@@ -75,6 +81,7 @@ impl Tessera {
         loop {
             let status = security_status(self.client());
             if last != Some(status) {
+                tracing::info!(verified = status.verified, recovery = ?status.recovery, "security status");
                 last = Some(status);
                 if on_change(status).is_break() {
                     return;
@@ -366,4 +373,23 @@ pub async fn watch_requests(client: &Client, mut on_request: impl FnMut(Verifica
         }
     }
     client.remove_event_handler(handle);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmation_only_depends_on_verification() {
+        let s = |verified, recovery| SecurityStatus { verified, recovery };
+        assert!(s(false, Recovery::NeedsKey).needs_confirmation());
+        assert!(s(false, Recovery::NotSetUp).needs_confirmation());
+        // Confirmed by another device that didn't share every secret: not "confirm it's
+        // you" again, just the recovery key to finish.
+        assert!(!s(true, Recovery::NeedsKey).needs_confirmation());
+        assert!(s(true, Recovery::NeedsKey).needs_recovery_key());
+        assert!(!s(false, Recovery::NeedsKey).needs_recovery_key());
+        assert!(!s(true, Recovery::Ready).needs_confirmation());
+        assert!(!s(true, Recovery::Ready).needs_recovery_key());
+    }
 }

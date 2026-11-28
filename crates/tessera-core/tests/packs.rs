@@ -286,3 +286,55 @@ async fn unchanged_lists_are_not_written() {
     tessera.set_pack_everywhere(STICKERS, "mine", false, false).await.unwrap();
     assert!(data.lock().unwrap().is_empty(), "disabling an unlisted pack writes nothing");
 }
+
+fn legacy_pack_on_server(server: &MatrixMockServer, room: &str, key: &str, content: Value) -> wiremock::Mock {
+    // The room ID may or may not be percent-encoded in the path.
+    let localpart = room.trim_start_matches('!').split(':').next().unwrap();
+    let path = format!(r"/rooms/(!|%21){localpart}(:|%3A)[^/]+/state/im\.ponies\.room_emotes/{key}$");
+    let _ = server;
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .and(wiremock::matchers::path_regex(path))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(content))
+}
+
+#[tokio::test]
+async fn legacy_room_packs_missing_from_sliding_sync_are_fetched() {
+    let (server, tessera, _dir) = logged_in().await;
+    // The room is known, but its legacy pack never came down the sync.
+    server.sync_room(tessera.client(), joined(ROOM)).await;
+    legacy_pack_on_server(&server, ROOM, "", pack("Stickers", &["parrot"]))
+        .expect(1)
+        .mount(server.server())
+        .await;
+
+    let packs = tessera.packs_for_room(ROOM).await.unwrap();
+    assert_eq!(names(&packs), [("Stickers", PackOrigin::CurrentRoom)]);
+    assert!(packs[0].legacy);
+}
+
+#[tokio::test]
+async fn legacy_packs_enabled_everywhere_are_fetched_by_key() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), joined(STICKERS)).await;
+    server
+        .mock_sync()
+        .ok_and_run(tessera.client(), |b| {
+            b.add_custom_global_account_data(json!({
+                "type": "im.ponies.emote_rooms",
+                "content": { "rooms": { STICKERS: { "blobs": {} } } },
+            }));
+        })
+        .await;
+    legacy_pack_on_server(&server, STICKERS, "blobs", pack("Blobs", &["blob"])).mount(server.server()).await;
+
+    let global = tessera.global_packs().await.unwrap();
+    assert_eq!(names(&global), [("Blobs", PackOrigin::Global)]);
+}
+
+#[tokio::test]
+async fn rooms_without_legacy_packs_are_fine() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), joined(ROOM)).await;
+    // Nothing mounted: the server answers 404.
+    assert!(tessera.packs_for_room(ROOM).await.unwrap().is_empty());
+}

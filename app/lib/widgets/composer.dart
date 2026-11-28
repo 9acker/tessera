@@ -229,7 +229,10 @@ class _ComposerState extends State<Composer> {
                   IconButton(
                     tooltip: _pickerOpen ? 'Close emoji' : 'Emoji and stickers',
                     isSelected: _pickerOpen,
-                    onPressed: () => setState(() => _pickerOpen = !_pickerOpen),
+                    onPressed: () {
+                      setState(() => _pickerOpen = !_pickerOpen);
+                      if (_pickerOpen) c.refreshPacks();
+                    },
                     icon: const Icon(Icons.emoji_emotions_outlined),
                     selectedIcon: const Icon(Icons.keyboard_alt_outlined),
                   ),

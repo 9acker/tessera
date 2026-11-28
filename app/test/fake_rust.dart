@@ -293,6 +293,14 @@ class FakeTimeline implements ChatTimeline {
   @override
   Future<List<ImagePack>> packs() async => packList;
 
+  int packRefreshes = 0;
+
+  @override
+  Future<List<ImagePack>> refreshPacks() async {
+    packRefreshes++;
+    return packList;
+  }
+
   @override
   Future<void> sendSticker({required PackItem sticker}) async =>
       stickersSent.add(sticker);
@@ -403,7 +411,8 @@ SecurityInfo securityInfo({
 }) => SecurityInfo(
   verified: verified,
   recovery: recovery,
-  needsConfirmation: !verified || recovery == RecoveryState.needsKey,
+  needsConfirmation: !verified,
+  needsRecoveryKey: verified && recovery == RecoveryState.needsKey,
 );
 
 /// A verification the test steps through by pushing [updates].

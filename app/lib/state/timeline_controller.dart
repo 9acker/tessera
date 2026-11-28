@@ -111,9 +111,15 @@ class TimelineController extends ChangeNotifier {
 
   int get _messageCount => rows.where((r) => r.kind == RowKind.message).length;
 
-  Future<void> _loadPacks(ChatTimeline t) async {
+  /// Reloads packs (e.g. when the picker opens: packs may have been added since).
+  Future<void> refreshPacks() async {
+    final t = _timeline;
+    if (t != null) await _loadPacks(t, refresh: true);
+  }
+
+  Future<void> _loadPacks(ChatTimeline t, {bool refresh = false}) async {
     try {
-      packs = await t.packs();
+      packs = refresh ? await t.refreshPacks() : await t.packs();
       final table = <String, PackItem>{};
       for (final p in packs) {
         for (final i in p.items.where((i) => i.emoticon)) {

@@ -25,6 +25,9 @@ abstract class ChatTimeline implements RustOpaqueInterface {
   /// Custom emoji and sticker packs usable in this chat, in priority order.
   Future<List<ImagePack>> packs();
 
+  /// Reloads the packs (they're cached while the chat is open).
+  Future<List<ImagePack>> refreshPacks();
+
   Future<void> sendSticker({required PackItem sticker});
 
   /// Sends Markdown text, optionally as a reply (`reply_to` is a message `key`).

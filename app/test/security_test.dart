@@ -266,4 +266,34 @@ void main() {
       expect(tester.widget<FilledButton>(done).onPressed, isNotNull);
     },
   );
+
+  testWidgets('after confirming with another device the banner goes away', (
+    tester,
+  ) async {
+    await signedIn(tester, needsKey);
+    expect(find.text(unconfirmed), findsOneWidget);
+    // Confirmed, but the other device didn't share the backup key.
+    rust.client.security.add(
+      securityInfo(verified: true, recovery: RecoveryState.needsKey),
+    );
+    await settle(tester);
+    expect(find.text(unconfirmed), findsNothing);
+    expect(
+      find.text('Enter your recovery key to finish setting up message backup.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Enter key'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'EsTj 3yST y93F');
+    await tester.tap(find.text('Continue'));
+    await settle(tester);
+    rust.client.security.add(confirmed);
+    await settle(tester);
+    expect(find.textContaining('recovery key'), findsNothing);
+    expect(
+      find.text('Your message backup is set up on this device.'),
+      findsOneWidget,
+    );
+  });
 }

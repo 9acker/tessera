@@ -71,10 +71,22 @@ pub async fn global_packs(client: &Client) -> Result<Vec<ImagePack>> {
                 if !legacy && pack_legacy {
                     continue;
                 }
-                for (key, content) in pack_events(&room, pack_type).await? {
-                    if key == state_key {
-                        packs.push(resolve_in_room(&room, key, PackOrigin::Global, pack_legacy, &content));
-                    }
+                let local =
+                    pack_events(&room, pack_type).await?.into_iter().find(|(key, _)| key == state_key);
+                let content = match local {
+                    Some((_, content)) => Some(content),
+                    // Legacy packs aren't synced (see `room_packs`); fetch the one referenced.
+                    None if pack_legacy => legacy_pack_from_server(&room, state_key).await,
+                    None => None,
+                };
+                if let Some(content) = content {
+                    packs.push(resolve_in_room(
+                        &room,
+                        state_key.to_owned(),
+                        PackOrigin::Global,
+                        pack_legacy,
+                        &content,
+                    ));
                 }
             }
         }
@@ -99,12 +111,49 @@ async fn account_data<T: for<'de> Deserialize<'de>>(client: &Client, event_type:
 /// All packs defined in `room`, stable and legacy.
 async fn room_packs(room: &Room, origin: PackOrigin) -> Result<Vec<ImagePack>> {
     let mut packs = Vec::new();
-    for (pack_type, legacy) in [(ROOM_PACK_EVENT, false), (LEGACY_ROOM_PACK_EVENT, true)] {
-        for (key, content) in pack_events(room, pack_type).await? {
-            packs.push(resolve_in_room(room, key, origin, legacy, &content));
-        }
+    for (key, content) in pack_events(room, ROOM_PACK_EVENT).await? {
+        packs.push(resolve_in_room(room, key, origin, false, &content));
+    }
+    let mut legacy = pack_events(room, LEGACY_ROOM_PACK_EVENT).await?;
+    // Sliding sync doesn't deliver the legacy type, so ask the server for the pack
+    // most clients create (state key ""). Packs under other keys are found when
+    // enabled everywhere, where the key is known.
+    if !legacy.iter().any(|(key, _)| key.is_empty())
+        && let Some(content) = legacy_pack_from_server(room, "").await
+    {
+        legacy.push((String::new(), content));
+    }
+    for (key, content) in legacy {
+        packs.push(resolve_in_room(room, key, origin, true, &content));
     }
     Ok(packs)
+}
+
+/// One legacy pack fetched from the server, for state that sliding sync omits.
+/// Missing or unreadable packs are `None`.
+async fn legacy_pack_from_server(room: &Room, state_key: &str) -> Option<ImagePackContent> {
+    use matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::Request;
+    let request = Request::new(
+        room.room_id().to_owned(),
+        StateEventType::from(LEGACY_ROOM_PACK_EVENT),
+        state_key.to_owned(),
+    );
+    match room.client().send(request).await {
+        Ok(response) => match serde_json::from_str::<ImagePackContent>(response.event_or_content.get()) {
+            Ok(content) if !content.images.is_empty() => Some(content),
+            Ok(_) => None,
+            Err(err) => {
+                tracing::warn!(room = %room.room_id(), "ignoring malformed legacy pack: {err}");
+                None
+            }
+        },
+        Err(err) => {
+            if err.client_api_error_kind() != Some(&matrix_sdk::ruma::api::error::ErrorKind::NotFound) {
+                tracing::warn!(room = %room.room_id(), "could not fetch legacy pack: {err}");
+            }
+            None
+        }
+    }
 }
 
 fn resolve_in_room(

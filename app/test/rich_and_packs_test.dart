@@ -457,4 +457,17 @@ void main() {
       expect(find.text('In all chats'), findsNothing);
     });
   });
+
+  testWidgets('opening the picker reloads packs, so new ones show up', (
+    tester,
+  ) async {
+    final t = await chat(tester, [msg(r'$1', 'hello')], packs: []);
+    t.packList = [catPack];
+    await tester.tap(find.byTooltip('Emoji and stickers'));
+    await settle(tester);
+    expect(t.packRefreshes, 1);
+    await tester.tap(find.text('Stickers'));
+    await settle(tester);
+    expect(find.byTooltip(':parrot:'), findsOneWidget);
+  });
 }

@@ -473,3 +473,22 @@ async fn stickers_are_sent_as_sticker_events() {
     let events = watched.until("sticker sent", |e| e.iter().any(|e| e.send_state == SendState::Sent)).await;
     assert!(matches!(events[0].content, EventContent::Sticker { .. }));
 }
+
+#[tokio::test]
+async fn packs_are_cached_while_the_chat_is_open() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id())).await;
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .and(wiremock::matchers::path_regex(r"/state/im\.ponies\.room_emotes/$"))
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(json!({
+            "images": { "parrot": { "url": "mxc://localhost/parrot" } },
+        })))
+        .expect(2)
+        .mount(server.server())
+        .await;
+
+    let timeline = tessera.timeline(ROOM).await.unwrap();
+    assert_eq!(timeline.packs().await.unwrap().len(), 1);
+    assert_eq!(timeline.packs().await.unwrap().len(), 1, "second call is served from the cache");
+    assert_eq!(timeline.refresh_packs().await.unwrap().len(), 1, "refresh asks the server again");
+}
