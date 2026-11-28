@@ -87,10 +87,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
               Expanded(
                 child: open == null
                     ? const _NoChatOpen()
-                    : ChatView(
-                        key: ValueKey(open.id),
-                        client: client,
-                        room: open,
+                    // Its own messenger, or snackbars would show under both panes.
+                    : ScaffoldMessenger(
+                        child: ChatView(
+                          key: ValueKey(open.id),
+                          client: client,
+                          room: open,
+                        ),
                       ),
               ),
             ],

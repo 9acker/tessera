@@ -1,7 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../src/rust/api/timeline.dart';
 import '../state/timeline_controller.dart';
+import 'emoji_data.dart';
+import 'emoji_picker.dart';
+import 'mxc_image.dart';
 
 /// Message input. Enter sends and Shift+Enter adds a line; on touch devices the
 /// keyboard's newline key adds a line and the button sends.
@@ -18,6 +22,10 @@ class _ComposerState extends State<Composer> {
   final _text = TextEditingController();
   final _focus = FocusNode();
   ComposerMode _shownMode = const Composing();
+  bool _pickerOpen = false;
+
+  /// A `:query` the user closed the suggestions for (Escape), so they stay closed.
+  String? _dismissedQuery;
 
   TimelineController get c => widget.controller;
 
@@ -55,18 +63,131 @@ class _ComposerState extends State<Composer> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.escape && c.mode is! Composing) {
-      c.cancelMode();
-      return KeyEventResult.handled;
+    final key = event.logicalKey;
+    final suggestions = _suggestions;
+    if (key == LogicalKeyboardKey.escape) {
+      if (suggestions.isNotEmpty) {
+        setState(() => _dismissedQuery = _shortcodeQuery?.query);
+        return KeyEventResult.handled;
+      }
+      if (_pickerOpen) {
+        setState(() => _pickerOpen = false);
+        return KeyEventResult.handled;
+      }
+      if (c.mode is! Composing) {
+        c.cancelMode();
+        return KeyEventResult.handled;
+      }
     }
     final enter =
-        event.logicalKey == LogicalKeyboardKey.enter ||
-        event.logicalKey == LogicalKeyboardKey.numpadEnter;
-    if (enter && !HardwareKeyboard.instance.isShiftPressed) {
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    if (suggestions.isNotEmpty &&
+        ((enter && !shift) || key == LogicalKeyboardKey.tab)) {
+      _complete(suggestions.first);
+      return KeyEventResult.handled;
+    }
+    if (enter && !shift) {
       _send();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  /// The `:sho` being typed just before the cursor, if any (at least 2 letters).
+  ({int start, String query})? get _shortcodeQuery {
+    final sel = _text.selection;
+    if (!sel.isValid || !sel.isCollapsed) return null;
+    final before = _text.text.substring(0, sel.baseOffset);
+    final m = RegExp(r'(?:^|[\s(]):([A-Za-z0-9_+-]{2,})$').firstMatch(before);
+    if (m == null) return null;
+    return (start: sel.baseOffset - m.group(1)!.length - 1, query: m.group(1)!);
+  }
+
+  /// Custom emoji first (they're what the user set up), then standard ones.
+  List<Suggestion> get _suggestions {
+    final q = _shortcodeQuery;
+    if (q == null || q.query == _dismissedQuery) return const [];
+    return [
+      for (final item in c.suggest(q.query, limit: 6)) Suggestion.custom(item),
+      for (final m in StandardEmoji.suggest(q.query))
+        Suggestion.standard(m.emoji, m.shortcode),
+    ];
+  }
+
+  /// Replaces the `:query` before the cursor with the emoji (or full shortcode).
+  void _complete(Suggestion s) {
+    final q = _shortcodeQuery;
+    if (q == null) return;
+    final end = _text.selection.baseOffset;
+    final insert = '${s.insert} ';
+    final text = _text.text.replaceRange(q.start, end, insert);
+    _text.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: q.start + insert.length),
+    );
+    _focus.requestFocus();
+  }
+
+  /// Inserts a custom emoji from the picker at the cursor, as `:shortcode:`.
+  void _insertCustom(PackItem item) {
+    final before = _beforeCursor;
+    final pad = before.isEmpty || before.endsWith(' ') || before.endsWith('\n')
+        ? ''
+        : ' ';
+    _insertAtCursor('$pad:${item.shortcode}: ');
+  }
+
+  /// Inserts a standard emoji from the picker at the cursor.
+  void _insertStandard(String emoji) => _insertAtCursor(emoji);
+
+  String get _beforeCursor {
+    final sel = _text.selection;
+    return _text.text.substring(0, sel.isValid ? sel.start : _text.text.length);
+  }
+
+  void _insertAtCursor(String insert) {
+    final sel = _text.selection;
+    final at = sel.isValid ? sel.start : _text.text.length;
+    final end = sel.isValid ? sel.end : at;
+    _text.value = TextEditingValue(
+      text: _text.text.replaceRange(at, end, insert),
+      selection: TextSelection.collapsed(offset: at + insert.length),
+    );
+  }
+
+  Future<void> _setEverywhere(ImagePack pack, bool enabled) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await c.setPackEverywhere(pack, enabled);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            enabled
+                ? '${pack.name} is now available in all your chats.'
+                : '${pack.name} is only available in its own chat now.',
+          ),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not change ${pack.name}: $e')),
+      );
+    }
+  }
+
+  Future<void> _sendSticker(PackItem sticker) async {
+    setState(() => _pickerOpen = false);
+    try {
+      await c.sendSticker(sticker);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not send sticker: $e')));
+      }
+    }
   }
 
   Future<void> _send() async {
@@ -88,6 +209,7 @@ class _ComposerState extends State<Composer> {
     final scheme = Theme.of(context).colorScheme;
     final mode = c.mode;
     final canSend = _text.text.trim().isNotEmpty;
+    final suggestions = _suggestions;
     return Material(
       color: scheme.surface,
       child: SafeArea(
@@ -97,13 +219,23 @@ class _ComposerState extends State<Composer> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (suggestions.isNotEmpty)
+                _Suggestions(items: suggestions, onPick: _complete),
               if (mode is! Composing)
                 _ModeBanner(mode: mode, onCancel: c.cancelMode),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  IconButton(
+                    tooltip: _pickerOpen ? 'Close emoji' : 'Emoji and stickers',
+                    isSelected: _pickerOpen,
+                    onPressed: () => setState(() => _pickerOpen = !_pickerOpen),
+                    icon: const Icon(Icons.emoji_emotions_outlined),
+                    selectedIcon: const Icon(Icons.keyboard_alt_outlined),
+                  ),
                   Expanded(
                     child: TextField(
+                      key: const ValueKey('composer'),
                       controller: _text,
                       focusNode: _focus,
                       minLines: 1,
@@ -130,6 +262,105 @@ class _ComposerState extends State<Composer> {
                   ),
                 ],
               ),
+              if (_pickerOpen)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: EmojiPicker(
+                      packs: c.packs,
+                      onEmoji: _insertStandard,
+                      onCustomEmoji: _insertCustom,
+                      onSticker: _sendSticker,
+                      isEverywhere: c.isEverywhere,
+                      onSetEverywhere: _setEverywhere,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One completion for `:sho`: a custom emoji (inserted as `:shortcode:`) or a
+/// standard one (inserted as the character).
+class Suggestion {
+  Suggestion.custom(PackItem this.item)
+    : emoji = null,
+      shortcode = item.shortcode;
+  Suggestion.standard(String this.emoji, this.shortcode) : item = null;
+
+  final PackItem? item;
+  final String? emoji;
+  final String shortcode;
+
+  String get insert => emoji ?? ':$shortcode:';
+}
+
+/// Matching emoji while typing `:sho`; the first is taken by Enter or Tab.
+class _Suggestions extends StatelessWidget {
+  const _Suggestions({required this.items, required this.onPick});
+  final List<Suggestion> items;
+  final void Function(Suggestion) onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(14),
+        child: SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            children: [
+              for (final (i, item) in items.indexed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 2,
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => onPick(item),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: i == 0
+                          ? BoxDecoration(
+                              color: scheme.secondaryContainer,
+                              borderRadius: BorderRadius.circular(10),
+                            )
+                          : null,
+                      child: Row(
+                        children: [
+                          if (item.item case final custom?)
+                            MxcImage(
+                              handle: custom.url,
+                              maxSize: 64,
+                              animated: true,
+                              width: 24,
+                              height: 24,
+                              fit: BoxFit.contain,
+                              semanticLabel: custom.shortcode,
+                            )
+                          else
+                            Text(
+                              item.emoji!,
+                              style: const TextStyle(fontSize: 20),
+                            ),
+                          const SizedBox(width: 6),
+                          Text(':${item.shortcode}:'),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

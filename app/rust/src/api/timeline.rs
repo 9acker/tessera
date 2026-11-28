@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
+use tessera_core::image_pack::{ImagePack as CorePack, PackImageView, PackOrigin, PackSource};
+use tessera_core::rich_text::{self, BlockKind};
 use tessera_core::timeline::{
     EntryKind, EventContent, EventEntry, FileKind, RoomTimeline, SendState, TextStyle, TimelineDiff,
     TimelineEntry,
@@ -74,6 +76,18 @@ impl ChatTimeline {
     pub async fn mark_read(&self) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move { inner.mark_read().await }).await
+    }
+
+    /// Custom emoji and sticker packs usable in this chat, in priority order.
+    pub async fn packs(&self) -> Result<Vec<ImagePack>> {
+        let inner = self.inner.clone();
+        let packs = on_runtime(async move { inner.packs().await }).await?;
+        Ok(packs.into_iter().map(ImagePack::from).collect())
+    }
+
+    pub async fn send_sticker(&self, sticker: PackItem) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.send_sticker(&sticker.into()).await }).await
     }
 
     pub async fn load_reply_details(&self, key: String) -> Result<()> {
@@ -196,6 +210,10 @@ pub struct ChatMessage {
     pub thumbnail: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// The text as blocks of styled spans, with custom emoji and mentions.
+    pub rich: Vec<RichBlock>,
+    /// Only a few emoji: show them large.
+    pub jumbo: bool,
     pub reply: Option<ReplyQuote>,
     pub reactions: Vec<ReactionCount>,
     pub delivery: DeliveryState,
@@ -219,6 +237,11 @@ pub struct ReactionCount {
 
 impl From<EventEntry> for ChatMessage {
     fn from(e: EventEntry) -> Self {
+        let rich = match &e.content {
+            EventContent::Text { body, html, .. } => rich_text::parse(body, html.as_deref()),
+            _ => Vec::new(),
+        };
+        let jumbo = rich_text::is_jumbo(&rich);
         let thumbnail = match &e.content {
             EventContent::Image { thumbnail, .. } => thumbnail.clone(),
             _ => None,
@@ -267,6 +290,8 @@ impl From<EventEntry> for ChatMessage {
             thumbnail,
             width,
             height,
+            jumbo,
+            rich: rich.into_iter().map(RichBlock::from).collect(),
             reply: e.reply_to.map(|r| ReplyQuote {
                 key: r.event_id,
                 sender_name: r.sender_name,
@@ -285,6 +310,150 @@ impl From<EventEntry> for ChatMessage {
             edited: e.edited,
             can_reply: e.can_reply,
             can_edit: e.can_edit,
+        }
+    }
+}
+
+pub enum RichBlockKind {
+    Paragraph,
+    Heading,
+    Code,
+    ListItem,
+    Rule,
+}
+
+/// A paragraph, heading, code block, list item or rule.
+pub struct RichBlock {
+    pub kind: RichBlockKind,
+    /// Heading level (1–6) or list nesting level (0 = top).
+    pub level: u8,
+    /// Set for items of numbered lists.
+    pub number: Option<u32>,
+    /// Code block language, e.g. "rust".
+    pub language: Option<String>,
+    pub quote_depth: u8,
+    pub spans: Vec<RichSpan>,
+}
+
+pub struct RichSpan {
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    pub code: bool,
+    pub spoiler: bool,
+    pub link: Option<String>,
+    /// User ID of a mention pill.
+    pub mention: Option<String>,
+    /// Custom emoji: its `mxc://` image and shortcode.
+    pub emote_url: Option<String>,
+    pub emote_shortcode: Option<String>,
+}
+
+impl From<rich_text::RichBlock> for RichBlock {
+    fn from(b: rich_text::RichBlock) -> Self {
+        let (kind, level, number, language) = match b.kind {
+            BlockKind::Paragraph => (RichBlockKind::Paragraph, 0, None, None),
+            BlockKind::Heading(l) => (RichBlockKind::Heading, l, None, None),
+            BlockKind::Code(lang) => (RichBlockKind::Code, 0, None, lang),
+            BlockKind::ListItem { level, number } => (RichBlockKind::ListItem, level, number, None),
+            BlockKind::Rule => (RichBlockKind::Rule, 0, None, None),
+        };
+        Self {
+            kind,
+            level,
+            number,
+            language,
+            quote_depth: b.quote_depth,
+            spans: b
+                .spans
+                .into_iter()
+                .map(|s| RichSpan {
+                    text: s.text,
+                    bold: s.bold,
+                    italic: s.italic,
+                    underline: s.underline,
+                    strike: s.strike,
+                    code: s.code,
+                    spoiler: s.spoiler,
+                    link: s.link,
+                    mention: s.mention,
+                    emote_shortcode: s.emote.as_ref().map(|e| e.shortcode.clone()),
+                    emote_url: s.emote.map(|e| e.url),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A pack of custom emoji and/or stickers.
+pub struct ImagePack {
+    pub name: String,
+    /// The room defining the pack; `None` for the old-style personal pack.
+    pub room_id: Option<String>,
+    pub state_key: Option<String>,
+    /// From the older `im.ponies` format.
+    pub legacy: bool,
+    /// Offered in every chat (enabled in the user's account).
+    pub everywhere: bool,
+    pub avatar_url: Option<String>,
+    pub attribution: Option<String>,
+    pub items: Vec<PackItem>,
+}
+
+pub struct PackItem {
+    pub shortcode: String,
+    /// `mxc://` image.
+    pub url: String,
+    pub description: String,
+    /// Image metadata (size, type) as JSON, passed back when sending a sticker.
+    pub info_json: Option<String>,
+    pub emoticon: bool,
+    pub sticker: bool,
+}
+
+impl From<CorePack> for ImagePack {
+    fn from(p: CorePack) -> Self {
+        let (room_id, state_key) = match &p.source {
+            PackSource::Room { room_id, state_key } => (Some(room_id.clone()), Some(state_key.clone())),
+            PackSource::LegacyUser => (None, None),
+        };
+        Self {
+            everywhere: p.origin == PackOrigin::Global,
+            legacy: p.legacy,
+            room_id,
+            state_key,
+            name: p.display_name,
+            avatar_url: p.avatar_url,
+            attribution: p.attribution,
+            items: p
+                .images
+                .into_iter()
+                .filter(|i| i.valid_shortcode)
+                .map(|i| PackItem {
+                    info_json: i.info.map(|v| v.to_string()),
+                    shortcode: i.shortcode,
+                    url: i.url,
+                    description: i.description,
+                    emoticon: i.emoticon,
+                    sticker: i.sticker,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<PackItem> for PackImageView {
+    fn from(i: PackItem) -> Self {
+        Self {
+            shortcode: i.shortcode,
+            url: i.url,
+            description: i.description,
+            info: i.info_json.and_then(|j| serde_json::from_str(&j).ok()),
+            emoticon: i.emoticon,
+            sticker: i.sticker,
+            valid_shortcode: true,
         }
     }
 }

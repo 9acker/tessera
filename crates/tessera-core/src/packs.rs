@@ -3,10 +3,11 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
-use matrix_sdk::Room;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::ruma::events::{GlobalAccountDataEventType, StateEventType};
+use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{OwnedRoomId, RoomId};
+use matrix_sdk::{Client, Room};
 use serde::Deserialize;
 
 use crate::Tessera;
@@ -19,77 +20,80 @@ use crate::image_pack::{
 const MAX_SPACE_DEPTH: usize = 5;
 
 impl Tessera {
-    /// All packs to offer while the user is in `room_id`, ordered by the spec's source
-    /// priority: globally enabled packs, then the room's own, then its canonical spaces.
+    /// All packs to offer while the user is in `room_id`; see [`packs_for_room`].
     pub async fn packs_for_room(&self, room_id: &str) -> Result<Vec<ImagePack>> {
-        let mut packs = self.global_packs().await?;
-        if let Some(room) = self.client().get_room(<&RoomId>::try_from(room_id)?) {
-            packs.extend(room_packs(&room, PackOrigin::CurrentRoom).await?);
-            for space in canonical_spaces(self, &room).await? {
-                packs.extend(room_packs(&space, PackOrigin::Space).await?);
-            }
-        }
-        Ok(merge_packs(packs))
+        packs_for_room(self.client(), room_id).await
     }
 
-    /// Packs available everywhere: the legacy personal pack and globally enabled room packs.
+    /// Packs available everywhere; see [`global_packs`].
     pub async fn global_packs(&self) -> Result<Vec<ImagePack>> {
-        let mut packs = Vec::new();
+        global_packs(self.client()).await
+    }
+}
 
-        if let Some(content) = self.account_data::<ImagePackContent>(LEGACY_USER_PACK_EVENT).await? {
-            packs.push(ImagePack::resolve(
-                PackSource::LegacyUser,
-                PackOrigin::Global,
-                true,
-                &content,
-                None,
-                None,
-            ));
+/// All packs to offer while the user is in `room_id`, ordered by the spec's source
+/// priority: globally enabled packs, then the room's own, then its canonical spaces.
+pub async fn packs_for_room(client: &Client, room_id: &str) -> Result<Vec<ImagePack>> {
+    let mut packs = global_packs(client).await?;
+    if let Some(room) = client.get_room(<&RoomId>::try_from(room_id)?) {
+        packs.extend(room_packs(&room, PackOrigin::CurrentRoom).await?);
+        for space in canonical_spaces(client, &room).await? {
+            packs.extend(room_packs(&space, PackOrigin::Space).await?);
         }
+    }
+    Ok(merge_packs(packs))
+}
 
-        for (event_type, legacy) in [(ENABLED_ROOMS_EVENT, false), (LEGACY_ENABLED_ROOMS_EVENT, true)] {
-            let Some(enabled) = self.account_data::<EnabledRoomPacks>(event_type).await? else { continue };
-            for (room_id, state_key) in enabled.references() {
-                let Ok(room_id) = <&RoomId>::try_from(room_id) else { continue };
-                // We can only see packs of rooms we are in; the UI can offer to join.
-                let Some(room) = self.client().get_room(room_id) else { continue };
-                let wanted = [(ROOM_PACK_EVENT, false), (LEGACY_ROOM_PACK_EVENT, true)];
-                for (pack_type, pack_legacy) in wanted {
-                    // Legacy references may point at either namespace; stable ones at stable packs.
-                    if !legacy && pack_legacy {
-                        continue;
-                    }
-                    for (key, content) in pack_events(&room, pack_type).await? {
-                        if key == state_key {
-                            packs.push(resolve_in_room(
-                                &room,
-                                key,
-                                PackOrigin::Global,
-                                pack_legacy,
-                                &content,
-                            ));
-                        }
+/// Packs available everywhere: the legacy personal pack and globally enabled room packs.
+pub async fn global_packs(client: &Client) -> Result<Vec<ImagePack>> {
+    let mut packs = Vec::new();
+
+    if let Some(content) = account_data::<ImagePackContent>(client, LEGACY_USER_PACK_EVENT).await? {
+        packs.push(ImagePack::resolve(
+            PackSource::LegacyUser,
+            PackOrigin::Global,
+            true,
+            &content,
+            None,
+            None,
+        ));
+    }
+
+    for (event_type, legacy) in [(ENABLED_ROOMS_EVENT, false), (LEGACY_ENABLED_ROOMS_EVENT, true)] {
+        let Some(enabled) = account_data::<EnabledRoomPacks>(client, event_type).await? else { continue };
+        for (room_id, state_key) in enabled.references() {
+            let Ok(room_id) = <&RoomId>::try_from(room_id) else { continue };
+            // We can only see packs of rooms we are in; the UI can offer to join.
+            let Some(room) = client.get_room(room_id) else { continue };
+            let wanted = [(ROOM_PACK_EVENT, false), (LEGACY_ROOM_PACK_EVENT, true)];
+            for (pack_type, pack_legacy) in wanted {
+                // Legacy references may point at either namespace; stable ones at stable packs.
+                if !legacy && pack_legacy {
+                    continue;
+                }
+                for (key, content) in pack_events(&room, pack_type).await? {
+                    if key == state_key {
+                        packs.push(resolve_in_room(&room, key, PackOrigin::Global, pack_legacy, &content));
                     }
                 }
             }
         }
-        Ok(packs)
     }
+    Ok(packs)
+}
 
-    async fn account_data<T: for<'de> Deserialize<'de>>(&self, event_type: &str) -> Result<Option<T>> {
-        let raw =
-            self.client().account().account_data_raw(GlobalAccountDataEventType::from(event_type)).await?;
-        Ok(match raw {
-            Some(raw) => match serde_json::from_str(raw.json().get()) {
-                Ok(content) => Some(content),
-                Err(err) => {
-                    tracing::warn!("ignoring malformed {event_type}: {err}");
-                    None
-                }
-            },
-            None => None,
-        })
-    }
+async fn account_data<T: for<'de> Deserialize<'de>>(client: &Client, event_type: &str) -> Result<Option<T>> {
+    let raw = client.account().account_data_raw(GlobalAccountDataEventType::from(event_type)).await?;
+    Ok(match raw {
+        Some(raw) => match serde_json::from_str(raw.json().get()) {
+            Ok(content) => Some(content),
+            Err(err) => {
+                tracing::warn!("ignoring malformed {event_type}: {err}");
+                None
+            }
+        },
+        None => None,
+    })
 }
 
 /// All packs defined in `room`, stable and legacy.
@@ -163,7 +167,7 @@ struct SpaceParentContent {
 }
 
 /// The canonical space chain above `room` that the user is a member of.
-async fn canonical_spaces(tessera: &Tessera, room: &Room) -> Result<Vec<Room>> {
+async fn canonical_spaces(client: &Client, room: &Room) -> Result<Vec<Room>> {
     let mut chain = Vec::new();
     let mut seen: HashSet<OwnedRoomId> = HashSet::from([room.room_id().to_owned()]);
     let mut current = room.clone();
@@ -180,7 +184,7 @@ async fn canonical_spaces(tessera: &Tessera, room: &Room) -> Result<Vec<Room>> {
         if !seen.insert(parent_id.clone()) {
             break; // cycle
         }
-        let Some(parent) = tessera.client().get_room(&parent_id) else { break };
+        let Some(parent) = client.get_room(&parent_id) else { break };
         if parent.state() != matrix_sdk::RoomState::Joined {
             break;
         }
@@ -188,4 +192,59 @@ async fn canonical_spaces(tessera: &Tessera, room: &Room) -> Result<Vec<Room>> {
         current = parent;
     }
     Ok(chain)
+}
+
+impl Tessera {
+    /// Makes a room's pack available in every chat (or stops that); see
+    /// [`set_pack_everywhere`].
+    pub async fn set_pack_everywhere(
+        &self,
+        room_id: &str,
+        state_key: &str,
+        legacy: bool,
+        enabled: bool,
+    ) -> Result<()> {
+        set_pack_everywhere(self.client(), room_id, state_key, legacy, enabled).await
+    }
+}
+
+/// Adds the pack to (or removes it from) the user's packs-for-every-chat list in
+/// account data, so all their clients offer it everywhere.
+///
+/// Stable packs go in `m.image_pack.rooms`; legacy ones in `im.ponies.emote_rooms`,
+/// which is what older clients read. Disabling removes the pack from both lists.
+/// The list is fetched from the server first, so concurrent edits from other
+/// clients and unknown fields are kept.
+pub async fn set_pack_everywhere(
+    client: &Client,
+    room_id: &str,
+    state_key: &str,
+    legacy: bool,
+    enabled: bool,
+) -> Result<()> {
+    let lists: &[&str] = match (enabled, legacy) {
+        (true, false) => &[ENABLED_ROOMS_EVENT],
+        (true, true) => &[LEGACY_ENABLED_ROOMS_EVENT],
+        (false, _) => &[ENABLED_ROOMS_EVENT, LEGACY_ENABLED_ROOMS_EVENT],
+    };
+    for &event_type in lists {
+        let kind = GlobalAccountDataEventType::from(event_type);
+        let current = client.account().fetch_account_data(kind.clone()).await?;
+        let mut list: EnabledRoomPacks = match &current {
+            Some(raw) => serde_json::from_str(raw.json().get()).unwrap_or_default(),
+            None => EnabledRoomPacks::default(),
+        };
+        let before = list.is_enabled(room_id, state_key);
+        if before == enabled {
+            continue;
+        }
+        if enabled {
+            list.enable(room_id, state_key);
+        } else {
+            list.disable(room_id, state_key);
+        }
+        let raw = Raw::from_json(serde_json::value::to_raw_value(&list)?);
+        client.account().set_account_data_raw(kind, raw).await?;
+    }
+    Ok(())
 }

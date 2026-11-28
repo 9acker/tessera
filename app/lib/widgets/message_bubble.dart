@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/timeline.dart';
 import 'avatar.dart';
 import 'mxc_image.dart';
+import 'rich_message.dart';
 import 'time_format.dart';
 
 /// Reactions offered in the quick-react bar.
@@ -35,7 +36,11 @@ class MessageBubble extends StatelessWidget {
     required this.last,
     required this.showSender,
     required this.actions,
+    this.ownUserId,
   });
+
+  /// Mentions of this user are highlighted.
+  final String? ownUserId;
 
   final ChatMessage message;
   final DateTime timestamp;
@@ -66,7 +71,8 @@ class MessageBubble extends StatelessWidget {
       topRight: own && !first ? tight : r,
       bottomRight: own && !last ? tight : r,
     );
-    final isMedia = m.kind == MessageKind.sticker;
+    // Stickers and big-emoji messages stand on their own, without a bubble.
+    final isMedia = m.kind == MessageKind.sticker || m.jumbo;
 
     final bubble = Container(
       constraints: const BoxConstraints(maxWidth: 520),
@@ -92,7 +98,7 @@ class MessageBubble extends StatelessWidget {
               ),
             ),
           if (m.reply != null) _Quote(m.reply!, own: own),
-          _Body(message: m, color: onBubble),
+          _Body(message: m, color: onBubble, ownUserId: ownUserId),
           const SizedBox(height: 2),
           _Meta(
             message: m,
@@ -272,7 +278,9 @@ class MessageBubble extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.message, required this.color});
+  const _Body({required this.message, required this.color, this.ownUserId});
+
+  final String? ownUserId;
 
   final ChatMessage message;
   final Color color;
@@ -288,17 +296,32 @@ class _Body extends StatelessWidget {
     switch (m.kind) {
       case MessageKind.text:
       case MessageKind.notice:
-        // Plain Text: SelectableText would swallow the long-press that opens the menu.
-        return Text(
-          m.text,
+        // Not selectable: selection would swallow the long-press that opens the menu.
+        return RichMessage(
+          blocks: m.rich,
+          jumbo: m.jumbo,
+          ownUserId: ownUserId,
           style: m.kind == MessageKind.notice
               ? base.copyWith(fontSize: 14)
               : base,
         );
       case MessageKind.emote:
-        return Text(
-          '* ${m.senderName} ${m.text}',
-          style: base.copyWith(fontStyle: FontStyle.italic),
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '* ${m.senderName} ',
+              style: base.copyWith(fontStyle: FontStyle.italic),
+            ),
+            Flexible(
+              child: RichMessage(
+                blocks: m.rich,
+                ownUserId: ownUserId,
+                style: base.copyWith(fontStyle: FontStyle.italic),
+              ),
+            ),
+          ],
         );
       case MessageKind.deleted:
         return _IconLine(Icons.block, 'Message deleted', muted);

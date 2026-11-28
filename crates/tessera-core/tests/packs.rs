@@ -233,3 +233,56 @@ async fn removed_or_non_canonical_parents_are_not_followed() {
 
     assert!(tessera.packs_for_room(ROOM).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn enabling_a_room_pack_everywhere_merges_with_the_server_list() {
+    let (server, tessera, _dir) = logged_in().await;
+    let data = common::stateful_account_data(&server).await;
+    // Another client already enabled a pack and stored a field we don't know.
+    data.lock().unwrap().insert(
+        "m.image_pack.rooms".into(),
+        json!({ "rooms": { "!other:localhost": { "": { "x": 1 } } }, "org.example.flag": true }),
+    );
+
+    tessera.set_pack_everywhere(STICKERS, "mine", false, true).await.unwrap();
+    let list = data.lock().unwrap()["m.image_pack.rooms"].clone();
+    assert_eq!(
+        list,
+        json!({
+            "rooms": { "!other:localhost": { "": { "x": 1 } }, STICKERS: { "mine": {} } },
+            "org.example.flag": true,
+        })
+    );
+    assert!(!data.lock().unwrap().contains_key("im.ponies.emote_rooms"));
+
+    tessera.set_pack_everywhere(STICKERS, "mine", false, false).await.unwrap();
+    let list = data.lock().unwrap()["m.image_pack.rooms"].clone();
+    assert_eq!(list["rooms"], json!({ "!other:localhost": { "": { "x": 1 } } }), "empty rooms are dropped");
+}
+
+#[tokio::test]
+async fn legacy_packs_use_the_legacy_list_and_disabling_clears_both() {
+    let (server, tessera, _dir) = logged_in().await;
+    let data = common::stateful_account_data(&server).await;
+
+    tessera.set_pack_everywhere(STICKERS, "blobs", true, true).await.unwrap();
+    assert_eq!(data.lock().unwrap()["im.ponies.emote_rooms"]["rooms"], json!({ STICKERS: { "blobs": {} } }));
+    assert!(!data.lock().unwrap().contains_key("m.image_pack.rooms"));
+
+    // Some other client also listed it in the stable list.
+    data.lock()
+        .unwrap()
+        .insert("m.image_pack.rooms".into(), json!({ "rooms": { STICKERS: { "blobs": {} } } }));
+    tessera.set_pack_everywhere(STICKERS, "blobs", true, false).await.unwrap();
+    for list in ["im.ponies.emote_rooms", "m.image_pack.rooms"] {
+        assert_eq!(data.lock().unwrap()[list]["rooms"], json!({}), "{list}");
+    }
+}
+
+#[tokio::test]
+async fn unchanged_lists_are_not_written() {
+    let (server, tessera, _dir) = logged_in().await;
+    let data = common::stateful_account_data(&server).await;
+    tessera.set_pack_everywhere(STICKERS, "mine", false, false).await.unwrap();
+    assert!(data.lock().unwrap().is_empty(), "disabling an unlisted pack writes nothing");
+}

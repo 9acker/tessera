@@ -7,6 +7,7 @@
 // ignore_for_file: argument_type_not_assignable
 
 import 'api/client.dart';
+import 'api/emoji.dart';
 import 'api/security.dart';
 import 'api/timeline.dart';
 
@@ -136,6 +137,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  PackItem dco_decode_box_autoadd_pack_item(dynamic raw);
+
+  @protected
   ReplyQuote dco_decode_box_autoadd_reply_quote(dynamic raw);
 
   @protected
@@ -154,13 +158,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeliveryState dco_decode_delivery_state(dynamic raw);
 
   @protected
+  EmojiCategory dco_decode_emoji_category(dynamic raw);
+
+  @protected
+  EmojiMatch dco_decode_emoji_match(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  ImagePack dco_decode_image_pack(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
   List<ChatListEntry> dco_decode_list_chat_list_entry(dynamic raw);
+
+  @protected
+  List<EmojiMatch> dco_decode_list_emoji_match(dynamic raw);
+
+  @protected
+  List<ImagePack> dco_decode_list_image_pack(dynamic raw);
+
+  @protected
+  List<PackItem> dco_decode_list_pack_item(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -169,10 +194,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReactionCount> dco_decode_list_reaction_count(dynamic raw);
 
   @protected
+  List<RichBlock> dco_decode_list_rich_block(dynamic raw);
+
+  @protected
+  List<RichSpan> dco_decode_list_rich_span(dynamic raw);
+
+  @protected
   List<TimelineChange> dco_decode_list_timeline_change(dynamic raw);
 
   @protected
   List<TimelineRow> dco_decode_list_timeline_row(dynamic raw);
+
+  @protected
+  List<UnicodeEmoji> dco_decode_list_unicode_emoji(dynamic raw);
 
   @protected
   List<VerificationEmoji> dco_decode_list_verification_emoji(dynamic raw);
@@ -202,6 +236,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
+  PackItem dco_decode_pack_item(dynamic raw);
+
+  @protected
   ReactionCount dco_decode_reaction_count(dynamic raw);
 
   @protected
@@ -209,6 +246,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReplyQuote dco_decode_reply_quote(dynamic raw);
+
+  @protected
+  RichBlock dco_decode_rich_block(dynamic raw);
+
+  @protected
+  RichBlockKind dco_decode_rich_block_kind(dynamic raw);
+
+  @protected
+  RichSpan dco_decode_rich_span(dynamic raw);
 
   @protected
   RowKind dco_decode_row_kind(dynamic raw);
@@ -230,6 +276,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_u_8(dynamic raw);
+
+  @protected
+  UnicodeEmoji dco_decode_unicode_emoji(dynamic raw);
 
   @protected
   void dco_decode_unit(dynamic raw);
@@ -345,6 +394,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  PackItem sse_decode_box_autoadd_pack_item(SseDeserializer deserializer);
+
+  @protected
   ReplyQuote sse_decode_box_autoadd_reply_quote(SseDeserializer deserializer);
 
   @protected
@@ -363,15 +415,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeliveryState sse_decode_delivery_state(SseDeserializer deserializer);
 
   @protected
+  EmojiCategory sse_decode_emoji_category(SseDeserializer deserializer);
+
+  @protected
+  EmojiMatch sse_decode_emoji_match(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  ImagePack sse_decode_image_pack(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
   List<ChatListEntry> sse_decode_list_chat_list_entry(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<EmojiMatch> sse_decode_list_emoji_match(SseDeserializer deserializer);
+
+  @protected
+  List<ImagePack> sse_decode_list_image_pack(SseDeserializer deserializer);
+
+  @protected
+  List<PackItem> sse_decode_list_pack_item(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -382,12 +455,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<RichBlock> sse_decode_list_rich_block(SseDeserializer deserializer);
+
+  @protected
+  List<RichSpan> sse_decode_list_rich_span(SseDeserializer deserializer);
+
+  @protected
   List<TimelineChange> sse_decode_list_timeline_change(
     SseDeserializer deserializer,
   );
 
   @protected
   List<TimelineRow> sse_decode_list_timeline_row(SseDeserializer deserializer);
+
+  @protected
+  List<UnicodeEmoji> sse_decode_list_unicode_emoji(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<VerificationEmoji> sse_decode_list_verification_emoji(
@@ -423,6 +507,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  PackItem sse_decode_pack_item(SseDeserializer deserializer);
+
+  @protected
   ReactionCount sse_decode_reaction_count(SseDeserializer deserializer);
 
   @protected
@@ -430,6 +517,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReplyQuote sse_decode_reply_quote(SseDeserializer deserializer);
+
+  @protected
+  RichBlock sse_decode_rich_block(SseDeserializer deserializer);
+
+  @protected
+  RichBlockKind sse_decode_rich_block_kind(SseDeserializer deserializer);
+
+  @protected
+  RichSpan sse_decode_rich_span(SseDeserializer deserializer);
 
   @protected
   RowKind sse_decode_row_kind(SseDeserializer deserializer);
@@ -451,6 +547,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
+
+  @protected
+  UnicodeEmoji sse_decode_unicode_emoji(SseDeserializer deserializer);
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
@@ -595,6 +694,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_pack_item(
+    PackItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_reply_quote(
     ReplyQuote self,
     SseSerializer serializer,
@@ -616,16 +721,43 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_delivery_state(DeliveryState self, SseSerializer serializer);
 
   @protected
+  void sse_encode_emoji_category(EmojiCategory self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_emoji_match(EmojiMatch self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_image_pack(ImagePack self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_chat_list_entry(
     List<ChatListEntry> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_emoji_match(
+    List<EmojiMatch> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_image_pack(
+    List<ImagePack> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pack_item(List<PackItem> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -640,6 +772,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_rich_block(
+    List<RichBlock> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rich_span(List<RichSpan> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_timeline_change(
     List<TimelineChange> self,
     SseSerializer serializer,
@@ -648,6 +789,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_timeline_row(
     List<TimelineRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_unicode_emoji(
+    List<UnicodeEmoji> self,
     SseSerializer serializer,
   );
 
@@ -692,6 +839,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_pack_item(PackItem self, SseSerializer serializer);
+
+  @protected
   void sse_encode_reaction_count(ReactionCount self, SseSerializer serializer);
 
   @protected
@@ -699,6 +849,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_reply_quote(ReplyQuote self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rich_block(RichBlock self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rich_block_kind(RichBlockKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rich_span(RichSpan self, SseSerializer serializer);
 
   @protected
   void sse_encode_row_kind(RowKind self, SseSerializer serializer);
@@ -723,6 +882,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_unicode_emoji(UnicodeEmoji self, SseSerializer serializer);
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);

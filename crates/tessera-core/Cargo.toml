@@ -18,6 +18,8 @@ futures-util.workspace = true
 rand.workspace = true
 eyeball-im.workspace = true
 indexmap.workspace = true
+ruma-html = "0.10"
+emojis = "0.9.1"
 keyring-core = "1.1"
 
 # One OS credential store per platform (see secrets.rs).

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:tessera/src/rust/api/client.dart';
+import 'package:tessera/src/rust/api/emoji.dart';
 import 'package:tessera/src/rust/api/security.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/src/rust/frb_generated.dart';
@@ -65,8 +66,48 @@ class FakeRust implements RustLibApi {
   }) => that.watchRooms();
 
   @override
+  List<UnicodeEmoji> crateApiEmojiStandardEmojis() => fakeStandardEmoji;
+
+  @override
+  List<EmojiMatch> crateApiEmojiSuggestStandardEmojis({
+    required String query,
+    required int limit,
+  }) => [
+    for (final e in fakeStandardEmoji)
+      for (final code in e.shortcodes)
+        if (code.startsWith(query)) EmojiMatch(emoji: e.emoji, shortcode: code),
+  ].take(limit).toList();
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+const fakeStandardEmoji = [
+  UnicodeEmoji(
+    emoji: '😄',
+    name: 'grinning face with smiling eyes',
+    shortcodes: ['smile'],
+    category: EmojiCategory.smileys,
+  ),
+  UnicodeEmoji(
+    emoji: '😊',
+    name: 'smiling face with smiling eyes',
+    shortcodes: ['blush'],
+    category: EmojiCategory.smileys,
+  ),
+  UnicodeEmoji(
+    emoji: '👍',
+    name: 'thumbs up',
+    shortcodes: ['+1', 'thumbsup'],
+    category: EmojiCategory.people,
+  ),
+  UnicodeEmoji(
+    emoji: '🐱',
+    name: 'cat face',
+    shortcodes: ['cat'],
+    category: EmojiCategory.animals,
+  ),
+];
 
 /// How a Rust `anyhow::Error` reaches Dart.
 AnyhowException rustError(String context, String cause) =>
@@ -154,12 +195,35 @@ class FakeClient implements TesseraClient {
   Future<SessionVerification> verifyWithOtherSession() async =>
       lastOutgoing = FakeVerification();
 
+  final everywhereCalls =
+      <({String roomId, String stateKey, bool legacy, bool enabled})>[];
+  bool failEverywhere = false;
+
+  @override
+  Future<void> setPackEverywhere({
+    required String roomId,
+    required String stateKey,
+    required bool legacy,
+    required bool enabled,
+  }) async {
+    everywhereCalls.add((
+      roomId: roomId,
+      stateKey: stateKey,
+      legacy: legacy,
+      enabled: enabled,
+    ));
+    if (failEverywhere) throw rustError('could not save', 'M_FORBIDDEN');
+  }
+
+  /// Packs that newly opened timelines offer.
+  List<ImagePack> packs = [];
+
   /// Timelines opened so far, by room ID.
   final timelines = <String, FakeTimeline>{};
 
   @override
   Future<ChatTimeline> openTimeline({required String roomId}) async =>
-      timelines.putIfAbsent(roomId, FakeTimeline.new);
+      timelines.putIfAbsent(roomId, () => FakeTimeline()..packList = packs);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -190,9 +254,13 @@ class FakeTimeline implements ChatTimeline {
     TimelineChange(op: ChangeOp.replace, index: index, items: [row]),
   ]);
 
+  bool failSends = false;
+
   @override
-  Future<void> sendText({required String body, String? replyTo}) async =>
-      sent.add((body: body, replyTo: replyTo));
+  Future<void> sendText({required String body, String? replyTo}) async {
+    if (failSends) throw rustError('could not send', 'offline');
+    sent.add((body: body, replyTo: replyTo));
+  }
 
   @override
   Future<void> editText({required String key, required String body}) async =>
@@ -218,6 +286,16 @@ class FakeTimeline implements ChatTimeline {
 
   @override
   Future<void> loadReplyDetails({required String key}) async {}
+
+  List<ImagePack> packList = [];
+  final stickersSent = <PackItem>[];
+
+  @override
+  Future<List<ImagePack>> packs() async => packList;
+
+  @override
+  Future<void> sendSticker({required PackItem sticker}) async =>
+      stickersSent.add(sticker);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -247,6 +325,8 @@ TimelineRow msg(
   String? media,
   String? thumbnail,
   String? avatar,
+  List<RichBlock>? rich,
+  bool jumbo = false,
 }) {
   final senderId = own ? '@alice:example.org' : sender;
   return TimelineRow(
@@ -260,6 +340,12 @@ TimelineRow msg(
       isOwn: own,
       senderAvatar: avatar,
       kind: kind,
+      rich:
+          rich ??
+          [
+            paragraph([span(text)]),
+          ],
+      jumbo: jumbo,
       media: media,
       thumbnail: thumbnail,
       text: text,
@@ -361,3 +447,53 @@ const sevenEmoji = [
   VerificationEmoji(symbol: '🍕', name: 'Pizza'),
   VerificationEmoji(symbol: '⏰', name: 'Clock'),
 ];
+
+RichBlock paragraph(
+  List<RichSpan> spans, {
+  RichBlockKind kind = RichBlockKind.paragraph,
+  int level = 0,
+  int? number,
+  int quoteDepth = 0,
+}) => RichBlock(
+  kind: kind,
+  level: level,
+  number: number,
+  quoteDepth: quoteDepth,
+  spans: spans,
+);
+
+RichSpan span(
+  String text, {
+  bool bold = false,
+  bool italic = false,
+  bool code = false,
+  bool spoiler = false,
+  String? link,
+  String? mention,
+  String? emoteUrl,
+  String? emoteShortcode,
+}) => RichSpan(
+  text: text,
+  bold: bold,
+  italic: italic,
+  underline: false,
+  strike: false,
+  code: code,
+  spoiler: spoiler,
+  link: link,
+  mention: mention,
+  emoteUrl: emoteUrl,
+  emoteShortcode: emoteShortcode,
+);
+
+PackItem packItem(
+  String shortcode, {
+  bool emoticon = true,
+  bool sticker = false,
+}) => PackItem(
+  shortcode: shortcode,
+  url: 'mxc://example.org/$shortcode',
+  description: shortcode,
+  emoticon: emoticon,
+  sticker: sticker,
+);

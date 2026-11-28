@@ -1,0 +1,460 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tessera/app.dart';
+import 'package:tessera/src/rust/api/timeline.dart';
+import 'package:tessera/state/session.dart';
+import 'package:tessera/widgets/rich_message.dart';
+
+import 'fake_rust.dart';
+
+late FakeRust rust;
+
+Future<void> settle(WidgetTester tester) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 30)),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+final catPack = ImagePack(
+  name: 'Cats',
+  roomId: '!f:example.org',
+  stateKey: 'cats',
+  legacy: false,
+  everywhere: false,
+  items: [
+    packItem('wave'),
+    packItem('wavy_cat'),
+    packItem('catjam'),
+    packItem('parrot', emoticon: false, sticker: true),
+  ],
+);
+
+/// Opens a chat whose timeline shows [rows]; the room offers [packs].
+Future<FakeTimeline> chat(
+  WidgetTester tester,
+  List<TimelineRow> rows, {
+  List<ImagePack>? packs,
+}) async {
+  tester.view.physicalSize = const Size(1200, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  rust.client.packs = packs ?? [catPack];
+  rust.onRestore = () async => rust.client;
+  final session = SessionController(dataDir: () async => '/tmp/tessera-test');
+  await tester.pumpWidget(TesseraApp(session: session));
+  await session.restore();
+  await settle(tester);
+  rust.client.rooms.add([room('Family', id: '!f:example.org')]);
+  await settle(tester);
+  await tester.tap(find.text('Family'));
+  await settle(tester);
+  final t = rust.client.timelines['!f:example.org']!;
+  t.reset(rows);
+  await settle(tester);
+  return t;
+}
+
+/// The TextSpan showing [text] inside any RichText.
+TextSpan spanWith(WidgetTester tester, String text) {
+  for (final rt in tester.widgetList<RichText>(find.byType(RichText))) {
+    TextSpan? found;
+    rt.text.visitChildren((s) {
+      if (s is TextSpan && s.text == text) {
+        found = s;
+        return false;
+      }
+      return true;
+    });
+    if (found != null) return found!;
+  }
+  throw StateError('no span "$text"');
+}
+
+TextEditingController field(WidgetTester tester) =>
+    tester.widget<TextField>(composer).controller!;
+
+final composer = find.byKey(const ValueKey('composer'));
+
+void main() {
+  setUp(() => rust = installFakeRust());
+
+  group('formatted messages', () {
+    testWidgets('styles, links, mentions and code', (tester) async {
+      final opened = <String>[];
+      linkOpener = (url) async => opened.add(url);
+      addTearDown(() => linkOpener = openExternalLink);
+      await chat(tester, [
+        msg(
+          r'$1',
+          'x',
+          rich: [
+            paragraph([
+              span('hey '),
+              span('Alice', mention: '@alice:example.org'),
+              span(', look: '),
+              span('bold', bold: true),
+              span(' '),
+              span('code', code: true),
+              span(' '),
+              span('example.org', link: 'https://example.org'),
+            ]),
+            paragraph([span('quoted')], quoteDepth: 1),
+            paragraph([span('first')], kind: RichBlockKind.listItem, number: 1),
+          ],
+        ),
+      ]);
+      expect(spanWith(tester, 'bold').style!.fontWeight, FontWeight.w700);
+      expect(spanWith(tester, 'code').style!.fontFamily, 'monospace');
+      expect(
+        spanWith(tester, 'Alice').style!.backgroundColor,
+        isNotNull,
+        reason: 'mention pill',
+      );
+      expect(find.text('1.'), findsOneWidget);
+      // Tap the link span itself.
+      final link = spanWith(tester, 'example.org');
+      (link.recognizer! as TapGestureRecognizer).onTap!();
+      expect(opened, ['https://example.org']);
+    });
+
+    testWidgets('spoilers stay hidden until tapped', (tester) async {
+      await chat(tester, [
+        msg(
+          r'$1',
+          'x',
+          rich: [
+            paragraph([span('ending: '), span('they win', spoiler: true)]),
+          ],
+        ),
+      ]);
+      expect(spanWith(tester, 'they win').style!.color, Colors.transparent);
+      (spanWith(tester, 'they win').recognizer! as TapGestureRecognizer)
+          .onTap!();
+      await tester.pump();
+      expect(
+        spanWith(tester, 'they win').style!.color,
+        isNot(Colors.transparent),
+      );
+    });
+
+    testWidgets('custom emoji render inline and animated', (tester) async {
+      await chat(tester, [
+        msg(
+          r'$1',
+          'hi :wave:',
+          rich: [
+            paragraph([
+              span('hi '),
+              span(
+                '',
+                emoteUrl: 'mxc://example.org/wave',
+                emoteShortcode: ':wave:',
+              ),
+            ]),
+          ],
+        ),
+      ]);
+      final req = rust.client.mediaRequests.singleWhere(
+        (r) => r.handle == 'mxc://example.org/wave',
+      );
+      expect(req.animated, isTrue);
+      expect(find.byTooltip(':wave:'), findsOneWidget);
+    });
+
+    testWidgets('emoji-only messages are big and have no bubble', (
+      tester,
+    ) async {
+      await chat(tester, [msg(r'$1', '🎉', jumbo: true)]);
+      expect(spanWith(tester, '🎉').style!.fontSize, 42);
+      // No bubble: the message isn't drawn on a coloured container.
+      final bubble = find.ancestor(
+        of: find.text('🎉', findRichText: true),
+        matching: find.byType(Container),
+      );
+      expect(
+        tester.widgetList<Container>(bubble).where((c) => c.decoration != null),
+        isEmpty,
+      );
+    });
+  });
+
+  group('picker', () {
+    testWidgets('inserting custom emoji and sending stickers', (tester) async {
+      final t = await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, 'hi');
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Custom'));
+      await settle(tester);
+      expect(find.text('Cats'), findsOneWidget);
+      expect(
+        find.byTooltip(':parrot:'),
+        findsNothing,
+        reason: 'stickers live in their own tab',
+      );
+
+      await tester.tap(find.byTooltip(':wave:'));
+      await tester.pump();
+      expect(field(tester).text, 'hi :wave: ');
+
+      await tester.tap(find.text('Stickers'));
+      await settle(tester);
+      await tester.tap(find.byTooltip(':parrot:'));
+      await settle(tester);
+      expect(t.stickersSent.single.shortcode, 'parrot');
+      expect(
+        find.text('Cats'),
+        findsNothing,
+        reason: 'the picker closes after a sticker',
+      );
+    });
+
+    testWidgets('search filters by shortcode', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Custom'));
+      await settle(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Search'), 'cat');
+      await settle(tester);
+      expect(find.byTooltip(':wavy_cat:'), findsOneWidget);
+      expect(find.byTooltip(':catjam:'), findsOneWidget);
+      expect(find.byTooltip(':wave:'), findsNothing);
+    });
+
+    testWidgets('explains where packs come from when there are none', (
+      tester,
+    ) async {
+      await chat(tester, [msg(r'$1', 'hello')], packs: []);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Custom'));
+      await settle(tester);
+      expect(find.textContaining('No custom emoji yet'), findsOneWidget);
+    });
+  });
+
+  group('shortcode completion', () {
+    testWidgets('Enter completes instead of sending; then Enter sends', (
+      tester,
+    ) async {
+      final t = await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, 'hi :wav');
+      await settle(tester);
+      expect(find.text(':wave:'), findsOneWidget);
+      expect(find.text(':wavy_cat:'), findsOneWidget);
+      expect(find.text(':catjam:'), findsNothing);
+      expect(find.text(':wave:').evaluate().length, 1);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(field(tester).text, 'hi :wave: ');
+      expect(t.sent, isEmpty);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(
+        t.sent.single.body,
+        'hi :wave:',
+        reason: 'sending trims the trailing space',
+      );
+    });
+
+    testWidgets('tapping a suggestion picks it; Escape hides them', (
+      tester,
+    ) async {
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, ':cat');
+      await settle(tester);
+      await tester.tap(find.text(':wavy_cat:'));
+      await settle(tester);
+      expect(field(tester).text, ':wavy_cat: ');
+
+      await tester.enterText(composer, 'x :ca');
+      await settle(tester);
+      expect(find.text(':catjam:'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      expect(find.text(':catjam:'), findsNothing);
+    });
+
+    testWidgets('one letter or a time does not trigger suggestions', (
+      tester,
+    ) async {
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, 'at 10:wa');
+      await settle(tester);
+      expect(
+        find.text(':wave:'),
+        findsNothing,
+        reason: 'needs a space before the colon',
+      );
+      await tester.enterText(composer, ':w');
+      await settle(tester);
+      expect(find.text(':wave:'), findsNothing);
+    });
+  });
+
+  group('standard emoji', () {
+    testWidgets(
+      'the Emoji tab lists them by category and inserts the character',
+      (tester) async {
+        await chat(tester, [msg(r'$1', 'hello')]);
+        await tester.enterText(composer, 'nice');
+        await tester.tap(find.byTooltip('Emoji and stickers'));
+        await settle(tester);
+        await tester.tap(find.text('Emoji'));
+        await settle(tester);
+        expect(find.text('Smileys & emotion'), findsOneWidget);
+        expect(find.text('Animals & nature'), findsOneWidget);
+        await tester.tap(find.text('👍'));
+        await tester.pump();
+        expect(field(tester).text, 'nice👍');
+      },
+    );
+
+    testWidgets('search finds them by name and shortcode', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Emoji'));
+      await settle(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search'),
+        'thumbs',
+      );
+      await settle(tester);
+      expect(find.text('👍'), findsOneWidget);
+      expect(find.text('😄'), findsNothing);
+    });
+
+    testWidgets(':smi completes to the character; custom emoji come first', (
+      tester,
+    ) async {
+      final t = await chat(
+        tester,
+        [msg(r'$1', 'hello')],
+        packs: [
+          ImagePack(
+            name: 'Mine',
+            legacy: false,
+            everywhere: false,
+            items: [packItem('smirk_cat')],
+          ),
+        ],
+      );
+      await tester.enterText(composer, 'hi :smi');
+      await settle(tester);
+      final chips = tester
+          .widgetList<Text>(find.textContaining(RegExp(r'^:smi')))
+          .map((t) => t.data)
+          .toList();
+      expect(chips, [':smirk_cat:', ':smile:']);
+
+      await tester.tap(find.text(':smile:'));
+      await settle(tester);
+      expect(field(tester).text, 'hi 😄 ');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(t.sent.single.body, 'hi 😄');
+    });
+
+    testWidgets(':+1 works', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, ':+1');
+      await settle(tester);
+      expect(find.text(':+1:'), findsOneWidget);
+    });
+
+    testWidgets('the picker reopens on the tab used last', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Stickers'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Close emoji'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      expect(
+        find.byTooltip(':parrot:'),
+        findsOneWidget,
+        reason: 'opened on Stickers again',
+      );
+    });
+  });
+
+  group('packs in all chats', () {
+    Future<void> openStickers(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Stickers'));
+      await settle(tester);
+    }
+
+    testWidgets('a room pack can be offered in every chat', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await openStickers(tester);
+      await tester.tap(find.text('Use in all chats'));
+      await settle(tester);
+      expect(rust.client.everywhereCalls.single, (
+        roomId: '!f:example.org',
+        stateKey: 'cats',
+        legacy: false,
+        enabled: true,
+      ));
+      expect(
+        find.text('In all chats'),
+        findsOneWidget,
+        reason: 'shown at once, before the next sync',
+      );
+      expect(
+        find.text('Cats is now available in all your chats.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('In all chats'));
+      await settle(tester);
+      expect(rust.client.everywhereCalls.last.enabled, isFalse);
+      expect(find.text('Use in all chats'), findsOneWidget);
+    });
+
+    testWidgets('a failed change is undone and explained', (tester) async {
+      rust.client.failEverywhere = true;
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await openStickers(tester);
+      await tester.tap(find.text('Use in all chats'));
+      await settle(tester);
+      expect(find.text('Use in all chats'), findsOneWidget);
+      expect(find.textContaining('Could not change Cats'), findsOneWidget);
+    });
+
+    testWidgets('the personal pack has no toggle (it is everywhere already)', (
+      tester,
+    ) async {
+      await chat(
+        tester,
+        [msg(r'$1', 'hello')],
+        packs: [
+          ImagePack(
+            name: 'Personal',
+            legacy: true,
+            everywhere: true,
+            items: [packItem('me')],
+          ),
+        ],
+      );
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Custom'));
+      await settle(tester);
+      expect(find.text('Personal'), findsOneWidget);
+      expect(find.text('Use in all chats'), findsNothing);
+      expect(find.text('In all chats'), findsNothing);
+    });
+  });
+}

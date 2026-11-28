@@ -12,19 +12,21 @@ use eyeball_im::VectorDiff;
 use futures_util::StreamExt;
 use matrix_sdk::room::edit::EditedContent;
 use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
-use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk::ruma::events::room::message::{
     MessageFormat, MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
 };
+use matrix_sdk::ruma::events::room::{ImageInfo, MediaSource};
+use matrix_sdk::ruma::events::sticker::StickerEventContent;
 use matrix_sdk::ruma::events::sticker::StickerMediaSource;
-use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedTransactionId, OwnedUserId, RoomId};
+use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedMxcUri, OwnedTransactionId, OwnedUserId, RoomId};
 use matrix_sdk_ui::timeline::{
     EventSendState, EventTimelineItem, MembershipChange, MsgLikeKind, Profile, RoomExt, Timeline,
     TimelineDetails, TimelineEventItemId, TimelineItem, TimelineItemContent, TimelineItemKind,
     VirtualTimelineItem,
 };
 
-use crate::{Tessera, media};
+use crate::image_pack::{ImagePack, PackImageView};
+use crate::{Tessera, compose, media, packs};
 
 /// One row of a room's timeline.
 #[derive(Clone, Debug, PartialEq)]
@@ -171,6 +173,8 @@ pub struct MessagePreview {
 pub struct RoomTimeline {
     timeline: Arc<Timeline>,
     own_user: OwnedUserId,
+    client: matrix_sdk::Client,
+    room_id: String,
 }
 
 impl Tessera {
@@ -180,7 +184,12 @@ impl Tessera {
         let room = self.client().get_room(room_id).context("unknown room")?;
         let timeline = room.timeline().await.context("could not open the timeline")?;
         let own_user = self.client().user_id().context("not logged in")?.to_owned();
-        Ok(RoomTimeline { timeline: Arc::new(timeline), own_user })
+        Ok(RoomTimeline {
+            timeline: Arc::new(timeline),
+            own_user,
+            client: self.client().clone(),
+            room_id: room_id.to_string(),
+        })
     }
 }
 
@@ -208,22 +217,45 @@ impl RoomTimeline {
     }
 
     /// Sends a Markdown message, optionally as a reply to the event with `reply_to` key.
+    /// `:shortcode:`s of the user's custom emoji become inline emoji.
     pub async fn send_text(&self, body: &str, reply_to: Option<&str>) -> Result<()> {
+        let message = self.compose(body).await;
         match reply_to.map(event_id_of).transpose()? {
             Some(event_id) => {
-                let content = RoomMessageEventContentWithoutRelation::new(MessageType::text_markdown(body));
+                let content = RoomMessageEventContentWithoutRelation::new(message);
                 self.timeline.send_reply(content, event_id).await?;
             }
             None => {
-                self.timeline.send(RoomMessageEventContent::text_markdown(body).into()).await?;
+                self.timeline.send(RoomMessageEventContent::new(message).into()).await?;
             }
         }
         Ok(())
     }
 
+    /// The image packs usable in this room, in priority order.
+    pub async fn packs(&self) -> Result<Vec<ImagePack>> {
+        packs::packs_for_room(&self.client, &self.room_id).await
+    }
+
+    /// Sends a sticker from a pack.
+    pub async fn send_sticker(&self, sticker: &PackImageView) -> Result<()> {
+        let info: ImageInfo =
+            sticker.info.clone().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+        let url = OwnedMxcUri::from(sticker.url.as_str());
+        let content = StickerEventContent::new(sticker.description.clone(), info, url);
+        self.timeline.send(content.into()).await?;
+        Ok(())
+    }
+
+    async fn compose(&self, body: &str) -> MessageType {
+        // Without packs (or if loading fails) the message just has no custom emoji.
+        let packs = self.packs().await.unwrap_or_default();
+        compose::compose_text(body, &compose::emote_table(&packs))
+    }
+
     /// Replaces the text of an own message.
     pub async fn edit_text(&self, key: &str, body: &str) -> Result<()> {
-        let content = RoomMessageEventContentWithoutRelation::new(MessageType::text_markdown(body));
+        let content = RoomMessageEventContentWithoutRelation::new(self.compose(body).await);
         self.timeline.edit(&item_id(key), EditedContent::RoomMessage(content)).await?;
         Ok(())
     }

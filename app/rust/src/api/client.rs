@@ -108,6 +108,19 @@ impl TesseraClient {
         on_runtime(async move { inner.media(&handle, max_size, animated).await }).await
     }
 
+    /// Offers a room's pack in every chat (`enabled`), or only in its room again.
+    pub async fn set_pack_everywhere(
+        &self,
+        room_id: String,
+        state_key: String,
+        legacy: bool,
+        enabled: bool,
+    ) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.set_pack_everywhere(&room_id, &state_key, legacy, enabled).await })
+            .await
+    }
+
     pub async fn logout(&self) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move { inner.logout().await }).await

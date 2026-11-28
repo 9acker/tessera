@@ -353,4 +353,20 @@ void main() {
       expect(t.reactions.single, (key: r'$1', reaction: '😂'));
     });
   });
+
+  testWidgets('on wide screens a snackbar shows once, not under both panes', (
+    tester,
+  ) async {
+    setWindow(tester, const Size(1200, 800));
+    await home(tester);
+    await openFamily(tester, [msg(r'$1', 'regret', own: true)]);
+    // Any snackbar from the chat pane: a failed send restores the text and explains.
+    final t = rust.client.timelines['!family:example.org']!;
+    t.failSends = true;
+    await tester.enterText(find.byType(TextField), 'oops');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await settle(tester);
+    expect(find.textContaining('Could not send'), findsOneWidget);
+  });
 }

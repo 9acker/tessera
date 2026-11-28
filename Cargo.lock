@@ -4372,6 +4372,7 @@ dependencies = [
  "android-native-keyring-store",
  "anyhow",
  "apple-native-keyring-store",
+ "emojis",
  "eyeball-im",
  "futures-util",
  "indexmap",
@@ -4381,6 +4382,7 @@ dependencies = [
  "matrix-sdk-test",
  "matrix-sdk-ui",
  "rand 0.9.5",
+ "ruma-html",
  "serde",
  "serde_json",
  "tempfile",
@@ -4398,6 +4400,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
+ "serde_json",
  "tessera-core",
  "tokio",
  "tracing",

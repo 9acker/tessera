@@ -33,6 +33,7 @@ class ChatView extends StatefulWidget {
 
 class _ChatViewState extends State<ChatView> {
   late TimelineController _c;
+  late final String _ownUserId = widget.client.userId();
   final _scroll = ScrollController();
   String? _lastNewestKey;
 
@@ -180,6 +181,7 @@ class _ChatViewState extends State<ChatView> {
               last: !_sameRun(rows, index, index + 1),
               showSender: showSender,
               actions: actions,
+              ownUserId: _ownUserId,
             ),
           },
         );

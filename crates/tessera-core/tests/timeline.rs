@@ -380,3 +380,96 @@ async fn unknown_rooms_are_an_error() {
     let (_server, tessera, _dir) = logged_in().await;
     assert!(tessera.timeline("!nope:localhost").await.is_err());
 }
+
+fn pack_state(
+    images: serde_json::Value,
+) -> matrix_sdk::ruma::serde::Raw<matrix_sdk::ruma::events::AnySyncStateEvent> {
+    serde_json::from_value(json!({
+        "type": "m.room.image_pack",
+        "state_key": "",
+        "content": { "pack": { "display_name": "Room pack" }, "images": images },
+        "sender": ALICE,
+        "event_id": "$pack",
+        "origin_server_ts": 1_700_000_000_000u64,
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn shortcodes_of_room_emotes_are_sent_as_inline_images() {
+    let (server, tessera, _dir) = logged_in().await;
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id()).add_state_event(pack_state(json!({
+                "wave": { "url": "mxc://localhost/wave", "body": "waving hand" },
+            }))),
+        )
+        .await;
+    server
+        .mock_room_send()
+        .body_matches_partial_json(
+            json!({ "body": "hi :wave: :unknown:", "format": "org.matrix.custom.html" }),
+        )
+        .ok(ev("$sent"))
+        .expect(1)
+        .named("message with emote")
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    timeline.send_text("hi :wave: :unknown:", None).await.unwrap();
+    let events = watched.until("sent", |e| e.iter().any(|e| e.send_state == SendState::Sent)).await;
+    match &events[0].content {
+        EventContent::Text { html: Some(html), .. } => {
+            assert!(
+                html.contains("data-mx-emoticon") && html.contains(r#"src="mxc://localhost/wave""#),
+                "{html}"
+            );
+            assert!(html.contains(":unknown:"), "unknown shortcodes stay text");
+        }
+        other => panic!("{other:?}"),
+    }
+    let packs = timeline.packs().await.unwrap();
+    assert_eq!(packs[0].display_name, "Room pack");
+}
+
+#[tokio::test]
+async fn stickers_are_sent_as_sticker_events() {
+    let (server, tessera, _dir) = logged_in().await;
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id()).add_state_event(pack_state(json!({
+                "parrot": {
+                    "url": "mxc://localhost/parrot",
+                    "body": "party parrot",
+                    "info": { "w": 128, "h": 128, "mimetype": "image/gif" },
+                    "usage": ["sticker"],
+                },
+            }))),
+        )
+        .await;
+    server
+        .mock_room_send()
+        .for_type("m.sticker".into())
+        .body_matches_partial_json(json!({
+            "body": "party parrot",
+            "url": "mxc://localhost/parrot",
+            "info": { "w": 128, "h": 128, "mimetype": "image/gif" },
+        }))
+        .ok(ev("$sticker"))
+        .expect(1)
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    let packs = timeline.packs().await.unwrap();
+    let parrot = packs[0].images.iter().find(|i| i.shortcode == "parrot").unwrap();
+    assert!(parrot.sticker && !parrot.emoticon);
+    timeline.send_sticker(parrot).await.unwrap();
+    let events = watched.until("sticker sent", |e| e.iter().any(|e| e.send_state == SendState::Sent)).await;
+    assert!(matches!(events[0].content, EventContent::Sticker { .. }));
+}

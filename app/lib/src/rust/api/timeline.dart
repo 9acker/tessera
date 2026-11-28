@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ChatTimeline>>
 abstract class ChatTimeline implements RustOpaqueInterface {
@@ -21,6 +21,11 @@ abstract class ChatTimeline implements RustOpaqueInterface {
   Future<void> loadReplyDetails({required String key});
 
   Future<void> markRead();
+
+  /// Custom emoji and sticker packs usable in this chat, in priority order.
+  Future<List<ImagePack>> packs();
+
+  Future<void> sendSticker({required PackItem sticker});
 
   /// Sends Markdown text, optionally as a reply (`reply_to` is a message `key`).
   Future<void> sendText({required String body, String? replyTo});
@@ -66,6 +71,12 @@ class ChatMessage {
   final String? thumbnail;
   final int? width;
   final int? height;
+
+  /// The text as blocks of styled spans, with custom emoji and mentions.
+  final List<RichBlock> rich;
+
+  /// Only a few emoji: show them large.
+  final bool jumbo;
   final ReplyQuote? reply;
   final List<ReactionCount> reactions;
   final DeliveryState delivery;
@@ -86,6 +97,8 @@ class ChatMessage {
     this.thumbnail,
     this.width,
     this.height,
+    required this.rich,
+    required this.jumbo,
     this.reply,
     required this.reactions,
     required this.delivery,
@@ -108,6 +121,8 @@ class ChatMessage {
       thumbnail.hashCode ^
       width.hashCode ^
       height.hashCode ^
+      rich.hashCode ^
+      jumbo.hashCode ^
       reply.hashCode ^
       reactions.hashCode ^
       delivery.hashCode ^
@@ -132,6 +147,8 @@ class ChatMessage {
           thumbnail == other.thumbnail &&
           width == other.width &&
           height == other.height &&
+          rich == other.rich &&
+          jumbo == other.jumbo &&
           reply == other.reply &&
           reactions == other.reactions &&
           delivery == other.delivery &&
@@ -141,6 +158,60 @@ class ChatMessage {
 }
 
 enum DeliveryState { sent, sending, failed }
+
+/// A pack of custom emoji and/or stickers.
+class ImagePack {
+  final String name;
+
+  /// The room defining the pack; `None` for the old-style personal pack.
+  final String? roomId;
+  final String? stateKey;
+
+  /// From the older `im.ponies` format.
+  final bool legacy;
+
+  /// Offered in every chat (enabled in the user's account).
+  final bool everywhere;
+  final String? avatarUrl;
+  final String? attribution;
+  final List<PackItem> items;
+
+  const ImagePack({
+    required this.name,
+    this.roomId,
+    this.stateKey,
+    required this.legacy,
+    required this.everywhere,
+    this.avatarUrl,
+    this.attribution,
+    required this.items,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      roomId.hashCode ^
+      stateKey.hashCode ^
+      legacy.hashCode ^
+      everywhere.hashCode ^
+      avatarUrl.hashCode ^
+      attribution.hashCode ^
+      items.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImagePack &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          roomId == other.roomId &&
+          stateKey == other.stateKey &&
+          legacy == other.legacy &&
+          everywhere == other.everywhere &&
+          avatarUrl == other.avatarUrl &&
+          attribution == other.attribution &&
+          items == other.items;
+}
 
 enum MessageKind {
   text,
@@ -158,6 +229,49 @@ enum MessageKind {
   /// Joins, renames, settings: shown centred and small.
   roomEvent,
   unsupported,
+}
+
+class PackItem {
+  final String shortcode;
+
+  /// `mxc://` image.
+  final String url;
+  final String description;
+
+  /// Image metadata (size, type) as JSON, passed back when sending a sticker.
+  final String? infoJson;
+  final bool emoticon;
+  final bool sticker;
+
+  const PackItem({
+    required this.shortcode,
+    required this.url,
+    required this.description,
+    this.infoJson,
+    required this.emoticon,
+    required this.sticker,
+  });
+
+  @override
+  int get hashCode =>
+      shortcode.hashCode ^
+      url.hashCode ^
+      description.hashCode ^
+      infoJson.hashCode ^
+      emoticon.hashCode ^
+      sticker.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PackItem &&
+          runtimeType == other.runtimeType &&
+          shortcode == other.shortcode &&
+          url == other.url &&
+          description == other.description &&
+          infoJson == other.infoJson &&
+          emoticon == other.emoticon &&
+          sticker == other.sticker;
 }
 
 class ReactionCount {
@@ -204,6 +318,117 @@ class ReplyQuote {
           key == other.key &&
           senderName == other.senderName &&
           text == other.text;
+}
+
+/// A paragraph, heading, code block, list item or rule.
+class RichBlock {
+  final RichBlockKind kind;
+
+  /// Heading level (1–6) or list nesting level (0 = top).
+  final int level;
+
+  /// Set for items of numbered lists.
+  final int? number;
+
+  /// Code block language, e.g. "rust".
+  final String? language;
+  final int quoteDepth;
+  final List<RichSpan> spans;
+
+  const RichBlock({
+    required this.kind,
+    required this.level,
+    this.number,
+    this.language,
+    required this.quoteDepth,
+    required this.spans,
+  });
+
+  @override
+  int get hashCode =>
+      kind.hashCode ^
+      level.hashCode ^
+      number.hashCode ^
+      language.hashCode ^
+      quoteDepth.hashCode ^
+      spans.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RichBlock &&
+          runtimeType == other.runtimeType &&
+          kind == other.kind &&
+          level == other.level &&
+          number == other.number &&
+          language == other.language &&
+          quoteDepth == other.quoteDepth &&
+          spans == other.spans;
+}
+
+enum RichBlockKind { paragraph, heading, code, listItem, rule }
+
+class RichSpan {
+  final String text;
+  final bool bold;
+  final bool italic;
+  final bool underline;
+  final bool strike;
+  final bool code;
+  final bool spoiler;
+  final String? link;
+
+  /// User ID of a mention pill.
+  final String? mention;
+
+  /// Custom emoji: its `mxc://` image and shortcode.
+  final String? emoteUrl;
+  final String? emoteShortcode;
+
+  const RichSpan({
+    required this.text,
+    required this.bold,
+    required this.italic,
+    required this.underline,
+    required this.strike,
+    required this.code,
+    required this.spoiler,
+    this.link,
+    this.mention,
+    this.emoteUrl,
+    this.emoteShortcode,
+  });
+
+  @override
+  int get hashCode =>
+      text.hashCode ^
+      bold.hashCode ^
+      italic.hashCode ^
+      underline.hashCode ^
+      strike.hashCode ^
+      code.hashCode ^
+      spoiler.hashCode ^
+      link.hashCode ^
+      mention.hashCode ^
+      emoteUrl.hashCode ^
+      emoteShortcode.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RichSpan &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          bold == other.bold &&
+          italic == other.italic &&
+          underline == other.underline &&
+          strike == other.strike &&
+          code == other.code &&
+          spoiler == other.spoiler &&
+          link == other.link &&
+          mention == other.mention &&
+          emoteUrl == other.emoteUrl &&
+          emoteShortcode == other.emoteShortcode;
 }
 
 enum RowKind { dayDivider, readMarker, timelineStart, message }

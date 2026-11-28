@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs the last Linux debug build from a private copy, so rebuilding while the app
+# is open can't overwrite the libraries it has loaded (that crashes it).
+#
+#   scripts/run-desktop              # log goes to target/run/tessera.log
+#
+# Refuses to start a second instance: two processes on one account would share the
+# encrypted store.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+bundle="$root/app/build/linux/x64/debug/bundle"
+run="$root/target/run"
+
+if pgrep -f '/tessera$' -a | grep -qE '(bundle|target/run)/tessera$'; then
+  echo "Tessera is already running; close it first." >&2
+  exit 1
+fi
+[ -x "$bundle/tessera" ] || { echo "No build at $bundle; run flutter build linux --debug." >&2; exit 1; }
+
+rm -rf "$run/bundle"
+mkdir -p "$run"
+cp -r --reflink=auto "$bundle" "$run/bundle"
+exec "$run/bundle/tessera" >"$run/tessera.log" 2>&1

@@ -53,6 +53,14 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// for the user ("That recovery key or passphrase doesn't match").
   Future<void> recover({required String key});
 
+  /// Offers a room's pack in every chat (`enabled`), or only in its room again.
+  Future<void> setPackEverywhere({
+    required String roomId,
+    required String stateKey,
+    required bool legacy,
+    required bool enabled,
+  });
+
   Future<void> startSync();
 
   Future<void> stopSync();

@@ -44,6 +44,12 @@ class TimelineController extends ChangeNotifier {
   String? error;
   ComposerMode mode = const Composing();
 
+  /// Custom emoji and sticker packs usable here, in priority order.
+  List<ImagePack> packs = const [];
+
+  /// Shortcode → custom emoji; the first pack with a shortcode wins, as when sending.
+  Map<String, PackItem> emotes = const {};
+
   bool _disposed = false;
 
   Future<void> _open() async {
@@ -51,6 +57,7 @@ class TimelineController extends ChangeNotifier {
       final t = await client.openTimeline(roomId: roomId);
       if (_disposed) return;
       _timeline = t;
+      _loadPacks(t);
       _sub = t.watch().listen(
         _apply,
         onError: (Object e) {
@@ -103,6 +110,74 @@ class TimelineController extends ChangeNotifier {
   }
 
   int get _messageCount => rows.where((r) => r.kind == RowKind.message).length;
+
+  Future<void> _loadPacks(ChatTimeline t) async {
+    try {
+      packs = await t.packs();
+      final table = <String, PackItem>{};
+      for (final p in packs) {
+        for (final i in p.items.where((i) => i.emoticon)) {
+          table.putIfAbsent(i.shortcode, () => i);
+        }
+      }
+      emotes = table;
+      _notify();
+    } catch (e) {
+      debugPrint('loading packs failed: $e');
+    }
+  }
+
+  /// Custom emoji matching [query] for `:shortcode` completion: exact match first,
+  /// then prefix matches, then the rest, each alphabetical.
+  List<PackItem> suggest(String query, {int limit = 8}) {
+    final q = query.toLowerCase();
+    int rank(PackItem i) {
+      final c = i.shortcode.toLowerCase();
+      return c == q ? 0 : (c.startsWith(q) ? 1 : 2);
+    }
+
+    final hits =
+        emotes.values
+            .where((i) => i.shortcode.toLowerCase().contains(q))
+            .toList()
+          ..sort((a, b) {
+            final r = rank(a).compareTo(rank(b));
+            return r != 0 ? r : a.shortcode.compareTo(b.shortcode);
+          });
+    return hits.take(limit).toList();
+  }
+
+  Future<void> sendSticker(PackItem sticker) async =>
+      _timeline?.sendSticker(sticker: sticker);
+
+  /// Changes not yet reflected in [packs]: the server list updates locally only
+  /// with the next sync, so the UI shows the user's choice right away.
+  final _everywhere = <String, bool>{};
+
+  static String _packKey(ImagePack p) => '${p.roomId}|${p.stateKey}';
+
+  bool isEverywhere(ImagePack p) => _everywhere[_packKey(p)] ?? p.everywhere;
+
+  /// Offers a room pack in all the user's chats, or only in its own room again.
+  Future<void> setPackEverywhere(ImagePack p, bool enabled) async {
+    final roomId = p.roomId, stateKey = p.stateKey;
+    if (roomId == null || stateKey == null) return;
+    final key = _packKey(p);
+    _everywhere[key] = enabled;
+    _notify();
+    try {
+      await client.setPackEverywhere(
+        roomId: roomId,
+        stateKey: stateKey,
+        legacy: p.legacy,
+        enabled: enabled,
+      );
+    } catch (e) {
+      _everywhere.remove(key);
+      _notify();
+      rethrow;
+    }
+  }
 
   Future<void> loadOlder() async {
     final t = _timeline;

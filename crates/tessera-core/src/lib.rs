@@ -4,13 +4,16 @@
 //! only deals with plain data and streams. This crate has no FFI concerns and can be
 //! tested and used on its own.
 
+pub mod compose;
 pub mod image_pack;
 pub mod media;
 pub mod packs;
+pub mod rich_text;
 pub mod rooms;
 pub mod secrets;
 pub mod security;
 pub mod session;
+pub mod std_emoji;
 pub mod timeline;
 
 pub use rooms::RoomSummary;

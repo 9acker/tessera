@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 413230545;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1433554325;
 
 // Section: executor
 
@@ -313,6 +313,111 @@ fn wire__crate__api__timeline__ChatTimeline_mark_read_impl(
                         let api_that_guard = api_that_guard.unwrap();
                         let output_ok =
                             crate::api::timeline::ChatTimeline::mark_read(&*api_that_guard).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__timeline__ChatTimeline_packs_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ChatTimeline_packs",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ChatTimeline>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::timeline::ChatTimeline::packs(&*api_that_guard).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__timeline__ChatTimeline_send_sticker_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ChatTimeline_send_sticker",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ChatTimeline>,
+            >>::sse_decode(&mut deserializer);
+            let api_sticker = <crate::api::timeline::PackItem>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::timeline::ChatTimeline::send_sticker(&*api_that_guard, api_sticker)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -1080,6 +1185,68 @@ fn wire__crate__api__client__TesseraClient_recover_impl(
         },
     )
 }
+fn wire__crate__api__client__TesseraClient_set_pack_everywhere_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "TesseraClient_set_pack_everywhere",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_room_id = <String>::sse_decode(&mut deserializer);
+            let api_state_key = <String>::sse_decode(&mut deserializer);
+            let api_legacy = <bool>::sse_decode(&mut deserializer);
+            let api_enabled = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::client::TesseraClient::set_pack_everywhere(
+                            &*api_that_guard,
+                            api_room_id,
+                            api_state_key,
+                            api_legacy,
+                            api_enabled,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__client__TesseraClient_start_sync_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1561,6 +1728,65 @@ fn wire__crate__api__client__restore_impl(
         },
     )
 }
+fn wire__crate__api__emoji__standard_emojis_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "standard_emojis",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::emoji::standard_emojis())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__emoji__suggest_standard_emojis_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "suggest_standard_emojis",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_query = <String>::sse_decode(&mut deserializer);
+            let api_limit = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::emoji::suggest_standard_emojis(api_query, api_limit))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 
 // Section: related_funcs
 
@@ -1763,6 +1989,8 @@ impl SseDecode for crate::api::timeline::ChatMessage {
         let mut var_thumbnail = <Option<String>>::sse_decode(deserializer);
         let mut var_width = <Option<u32>>::sse_decode(deserializer);
         let mut var_height = <Option<u32>>::sse_decode(deserializer);
+        let mut var_rich = <Vec<crate::api::timeline::RichBlock>>::sse_decode(deserializer);
+        let mut var_jumbo = <bool>::sse_decode(deserializer);
         let mut var_reply = <Option<crate::api::timeline::ReplyQuote>>::sse_decode(deserializer);
         let mut var_reactions = <Vec<crate::api::timeline::ReactionCount>>::sse_decode(deserializer);
         let mut var_delivery = <crate::api::timeline::DeliveryState>::sse_decode(deserializer);
@@ -1782,6 +2010,8 @@ impl SseDecode for crate::api::timeline::ChatMessage {
             thumbnail: var_thumbnail,
             width: var_width,
             height: var_height,
+            rich: var_rich,
+            jumbo: var_jumbo,
             reply: var_reply,
             reactions: var_reactions,
             delivery: var_delivery,
@@ -1805,6 +2035,34 @@ impl SseDecode for crate::api::timeline::DeliveryState {
     }
 }
 
+impl SseDecode for crate::api::emoji::EmojiCategory {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::emoji::EmojiCategory::Smileys,
+            1 => crate::api::emoji::EmojiCategory::People,
+            2 => crate::api::emoji::EmojiCategory::Animals,
+            3 => crate::api::emoji::EmojiCategory::Food,
+            4 => crate::api::emoji::EmojiCategory::Travel,
+            5 => crate::api::emoji::EmojiCategory::Activities,
+            6 => crate::api::emoji::EmojiCategory::Objects,
+            7 => crate::api::emoji::EmojiCategory::Symbols,
+            8 => crate::api::emoji::EmojiCategory::Flags,
+            _ => unreachable!("Invalid variant for EmojiCategory: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::emoji::EmojiMatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_emoji = <String>::sse_decode(deserializer);
+        let mut var_shortcode = <String>::sse_decode(deserializer);
+        return crate::api::emoji::EmojiMatch { emoji: var_emoji, shortcode: var_shortcode };
+    }
+}
+
 impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1819,6 +2077,42 @@ impl SseDecode for i64 {
     }
 }
 
+impl SseDecode for crate::api::timeline::ImagePack {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_roomId = <Option<String>>::sse_decode(deserializer);
+        let mut var_stateKey = <Option<String>>::sse_decode(deserializer);
+        let mut var_legacy = <bool>::sse_decode(deserializer);
+        let mut var_everywhere = <bool>::sse_decode(deserializer);
+        let mut var_avatarUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_attribution = <Option<String>>::sse_decode(deserializer);
+        let mut var_items = <Vec<crate::api::timeline::PackItem>>::sse_decode(deserializer);
+        return crate::api::timeline::ImagePack {
+            name: var_name,
+            room_id: var_roomId,
+            state_key: var_stateKey,
+            legacy: var_legacy,
+            everywhere: var_everywhere,
+            avatar_url: var_avatarUrl,
+            attribution: var_attribution,
+            items: var_items,
+        };
+    }
+}
+
+impl SseDecode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::client::ChatListEntry> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1826,6 +2120,42 @@ impl SseDecode for Vec<crate::api::client::ChatListEntry> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::client::ChatListEntry>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::emoji::EmojiMatch> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::emoji::EmojiMatch>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::timeline::ImagePack> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::timeline::ImagePack>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::timeline::PackItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::timeline::PackItem>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -1855,6 +2185,30 @@ impl SseDecode for Vec<crate::api::timeline::ReactionCount> {
     }
 }
 
+impl SseDecode for Vec<crate::api::timeline::RichBlock> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::timeline::RichBlock>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::timeline::RichSpan> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::timeline::RichSpan>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::timeline::TimelineChange> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1874,6 +2228,18 @@ impl SseDecode for Vec<crate::api::timeline::TimelineRow> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::timeline::TimelineRow>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::emoji::UnicodeEmoji> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::emoji::UnicodeEmoji>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -1980,6 +2346,26 @@ impl SseDecode for Option<u32> {
     }
 }
 
+impl SseDecode for crate::api::timeline::PackItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_shortcode = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_description = <String>::sse_decode(deserializer);
+        let mut var_infoJson = <Option<String>>::sse_decode(deserializer);
+        let mut var_emoticon = <bool>::sse_decode(deserializer);
+        let mut var_sticker = <bool>::sse_decode(deserializer);
+        return crate::api::timeline::PackItem {
+            shortcode: var_shortcode,
+            url: var_url,
+            description: var_description,
+            info_json: var_infoJson,
+            emoticon: var_emoticon,
+            sticker: var_sticker,
+        };
+    }
+}
+
 impl SseDecode for crate::api::timeline::ReactionCount {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2014,6 +2400,71 @@ impl SseDecode for crate::api::timeline::ReplyQuote {
             key: var_key,
             sender_name: var_senderName,
             text: var_text,
+        };
+    }
+}
+
+impl SseDecode for crate::api::timeline::RichBlock {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_kind = <crate::api::timeline::RichBlockKind>::sse_decode(deserializer);
+        let mut var_level = <u8>::sse_decode(deserializer);
+        let mut var_number = <Option<u32>>::sse_decode(deserializer);
+        let mut var_language = <Option<String>>::sse_decode(deserializer);
+        let mut var_quoteDepth = <u8>::sse_decode(deserializer);
+        let mut var_spans = <Vec<crate::api::timeline::RichSpan>>::sse_decode(deserializer);
+        return crate::api::timeline::RichBlock {
+            kind: var_kind,
+            level: var_level,
+            number: var_number,
+            language: var_language,
+            quote_depth: var_quoteDepth,
+            spans: var_spans,
+        };
+    }
+}
+
+impl SseDecode for crate::api::timeline::RichBlockKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::timeline::RichBlockKind::Paragraph,
+            1 => crate::api::timeline::RichBlockKind::Heading,
+            2 => crate::api::timeline::RichBlockKind::Code,
+            3 => crate::api::timeline::RichBlockKind::ListItem,
+            4 => crate::api::timeline::RichBlockKind::Rule,
+            _ => unreachable!("Invalid variant for RichBlockKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::timeline::RichSpan {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_bold = <bool>::sse_decode(deserializer);
+        let mut var_italic = <bool>::sse_decode(deserializer);
+        let mut var_underline = <bool>::sse_decode(deserializer);
+        let mut var_strike = <bool>::sse_decode(deserializer);
+        let mut var_code = <bool>::sse_decode(deserializer);
+        let mut var_spoiler = <bool>::sse_decode(deserializer);
+        let mut var_link = <Option<String>>::sse_decode(deserializer);
+        let mut var_mention = <Option<String>>::sse_decode(deserializer);
+        let mut var_emoteUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_emoteShortcode = <Option<String>>::sse_decode(deserializer);
+        return crate::api::timeline::RichSpan {
+            text: var_text,
+            bold: var_bold,
+            italic: var_italic,
+            underline: var_underline,
+            strike: var_strike,
+            code: var_code,
+            spoiler: var_spoiler,
+            link: var_link,
+            mention: var_mention,
+            emote_url: var_emoteUrl,
+            emote_shortcode: var_emoteShortcode,
         };
     }
 }
@@ -2093,6 +2544,22 @@ impl SseDecode for u8 {
     }
 }
 
+impl SseDecode for crate::api::emoji::UnicodeEmoji {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_emoji = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_shortcodes = <Vec<String>>::sse_decode(deserializer);
+        let mut var_category = <crate::api::emoji::EmojiCategory>::sse_decode(deserializer);
+        return crate::api::emoji::UnicodeEmoji {
+            emoji: var_emoji,
+            name: var_name,
+            shortcodes: var_shortcodes,
+            category: var_category,
+        };
+    }
+}
+
 impl SseDecode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
@@ -2163,43 +2630,51 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         5 => wire__crate__api__timeline__ChatTimeline_mark_read_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__timeline__ChatTimeline_send_text_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__timeline__ChatTimeline_toggle_reaction_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__timeline__ChatTimeline_watch_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__security__SessionVerification_accept_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__security__SessionVerification_cancel_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__security__SessionVerification_confirm_impl(port, ptr, rust_vec_len, data_len),
-        12 => {
+        6 => wire__crate__api__timeline__ChatTimeline_packs_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__timeline__ChatTimeline_send_sticker_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__timeline__ChatTimeline_send_text_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__timeline__ChatTimeline_toggle_reaction_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__timeline__ChatTimeline_watch_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__security__SessionVerification_accept_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__security__SessionVerification_cancel_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__security__SessionVerification_confirm_impl(port, ptr, rust_vec_len, data_len),
+        14 => {
             wire__crate__api__security__SessionVerification_mismatch_impl(port, ptr, rust_vec_len, data_len)
         }
-        13 => wire__crate__api__security__SessionVerification_watch_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__client__TesseraClient_enable_recovery_impl(port, ptr, rust_vec_len, data_len),
-        15 => {
+        15 => wire__crate__api__security__SessionVerification_watch_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__client__TesseraClient_enable_recovery_impl(port, ptr, rust_vec_len, data_len),
+        17 => {
             wire__crate__api__client__TesseraClient_has_other_sessions_impl(port, ptr, rust_vec_len, data_len)
         }
-        16 => wire__crate__api__client__TesseraClient_logout_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__client__TesseraClient_media_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__client__TesseraClient_open_timeline_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__client__TesseraClient_recover_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__client__TesseraClient_start_sync_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__client__TesseraClient_stop_sync_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
+        18 => wire__crate__api__client__TesseraClient_logout_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__client__TesseraClient_media_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__client__TesseraClient_open_timeline_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__client__TesseraClient_recover_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__client__TesseraClient_set_pack_everywhere_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        24 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
+        23 => wire__crate__api__client__TesseraClient_start_sync_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__client__TesseraClient_stop_sync_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        27 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        30 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2212,7 +2687,9 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        22 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2328,6 +2805,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::timeline::ChatMessage {
             self.thumbnail.into_into_dart().into_dart(),
             self.width.into_into_dart().into_dart(),
             self.height.into_into_dart().into_dart(),
+            self.rich.into_into_dart().into_dart(),
+            self.jumbo.into_into_dart().into_dart(),
             self.reply.into_into_dart().into_dart(),
             self.reactions.into_into_dart().into_dart(),
             self.delivery.into_into_dart().into_dart(),
@@ -2366,6 +2845,65 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::DeliveryState>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::emoji::EmojiCategory {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Smileys => 0.into_dart(),
+            Self::People => 1.into_dart(),
+            Self::Animals => 2.into_dart(),
+            Self::Food => 3.into_dart(),
+            Self::Travel => 4.into_dart(),
+            Self::Activities => 5.into_dart(),
+            Self::Objects => 6.into_dart(),
+            Self::Symbols => 7.into_dart(),
+            Self::Flags => 8.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::emoji::EmojiCategory {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::emoji::EmojiCategory>
+    for crate::api::emoji::EmojiCategory
+{
+    fn into_into_dart(self) -> crate::api::emoji::EmojiCategory {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::emoji::EmojiMatch {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [self.emoji.into_into_dart().into_dart(), self.shortcode.into_into_dart().into_dart()].into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::emoji::EmojiMatch {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::emoji::EmojiMatch> for crate::api::emoji::EmojiMatch {
+    fn into_into_dart(self) -> crate::api::emoji::EmojiMatch {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::timeline::ImagePack {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.room_id.into_into_dart().into_dart(),
+            self.state_key.into_into_dart().into_dart(),
+            self.legacy.into_into_dart().into_dart(),
+            self.everywhere.into_into_dart().into_dart(),
+            self.avatar_url.into_into_dart().into_dart(),
+            self.attribution.into_into_dart().into_dart(),
+            self.items.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::timeline::ImagePack {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::ImagePack> for crate::api::timeline::ImagePack {
+    fn into_into_dart(self) -> crate::api::timeline::ImagePack {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::timeline::MessageKind {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -2391,6 +2929,26 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::MessageKind>
     for crate::api::timeline::MessageKind
 {
     fn into_into_dart(self) -> crate::api::timeline::MessageKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::timeline::PackItem {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.shortcode.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.description.into_into_dart().into_dart(),
+            self.info_json.into_into_dart().into_dart(),
+            self.emoticon.into_into_dart().into_dart(),
+            self.sticker.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::timeline::PackItem {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::PackItem> for crate::api::timeline::PackItem {
+    fn into_into_dart(self) -> crate::api::timeline::PackItem {
         self
     }
 }
@@ -2449,6 +3007,72 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::ReplyQuote>
     for crate::api::timeline::ReplyQuote
 {
     fn into_into_dart(self) -> crate::api::timeline::ReplyQuote {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::timeline::RichBlock {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.kind.into_into_dart().into_dart(),
+            self.level.into_into_dart().into_dart(),
+            self.number.into_into_dart().into_dart(),
+            self.language.into_into_dart().into_dart(),
+            self.quote_depth.into_into_dart().into_dart(),
+            self.spans.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::timeline::RichBlock {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::RichBlock> for crate::api::timeline::RichBlock {
+    fn into_into_dart(self) -> crate::api::timeline::RichBlock {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::timeline::RichBlockKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Paragraph => 0.into_dart(),
+            Self::Heading => 1.into_dart(),
+            Self::Code => 2.into_dart(),
+            Self::ListItem => 3.into_dart(),
+            Self::Rule => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::timeline::RichBlockKind {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::RichBlockKind>
+    for crate::api::timeline::RichBlockKind
+{
+    fn into_into_dart(self) -> crate::api::timeline::RichBlockKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::timeline::RichSpan {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.text.into_into_dart().into_dart(),
+            self.bold.into_into_dart().into_dart(),
+            self.italic.into_into_dart().into_dart(),
+            self.underline.into_into_dart().into_dart(),
+            self.strike.into_into_dart().into_dart(),
+            self.code.into_into_dart().into_dart(),
+            self.spoiler.into_into_dart().into_dart(),
+            self.link.into_into_dart().into_dart(),
+            self.mention.into_into_dart().into_dart(),
+            self.emote_url.into_into_dart().into_dart(),
+            self.emote_shortcode.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::timeline::RichSpan {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::RichSpan> for crate::api::timeline::RichSpan {
+    fn into_into_dart(self) -> crate::api::timeline::RichSpan {
         self
     }
 }
@@ -2525,6 +3149,24 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::TimelineRow>
     for crate::api::timeline::TimelineRow
 {
     fn into_into_dart(self) -> crate::api::timeline::TimelineRow {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::emoji::UnicodeEmoji {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.emoji.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.shortcodes.into_into_dart().into_dart(),
+            self.category.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::emoji::UnicodeEmoji {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::emoji::UnicodeEmoji> for crate::api::emoji::UnicodeEmoji {
+    fn into_into_dart(self) -> crate::api::emoji::UnicodeEmoji {
         self
     }
 }
@@ -2763,6 +3405,8 @@ impl SseEncode for crate::api::timeline::ChatMessage {
         <Option<String>>::sse_encode(self.thumbnail, serializer);
         <Option<u32>>::sse_encode(self.width, serializer);
         <Option<u32>>::sse_encode(self.height, serializer);
+        <Vec<crate::api::timeline::RichBlock>>::sse_encode(self.rich, serializer);
+        <bool>::sse_encode(self.jumbo, serializer);
         <Option<crate::api::timeline::ReplyQuote>>::sse_encode(self.reply, serializer);
         <Vec<crate::api::timeline::ReactionCount>>::sse_encode(self.reactions, serializer);
         <crate::api::timeline::DeliveryState>::sse_encode(self.delivery, serializer);
@@ -2789,6 +3433,37 @@ impl SseEncode for crate::api::timeline::DeliveryState {
     }
 }
 
+impl SseEncode for crate::api::emoji::EmojiCategory {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::emoji::EmojiCategory::Smileys => 0,
+                crate::api::emoji::EmojiCategory::People => 1,
+                crate::api::emoji::EmojiCategory::Animals => 2,
+                crate::api::emoji::EmojiCategory::Food => 3,
+                crate::api::emoji::EmojiCategory::Travel => 4,
+                crate::api::emoji::EmojiCategory::Activities => 5,
+                crate::api::emoji::EmojiCategory::Objects => 6,
+                crate::api::emoji::EmojiCategory::Symbols => 7,
+                crate::api::emoji::EmojiCategory::Flags => 8,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::emoji::EmojiMatch {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.emoji, serializer);
+        <String>::sse_encode(self.shortcode, serializer);
+    }
+}
+
 impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2803,12 +3478,66 @@ impl SseEncode for i64 {
     }
 }
 
+impl SseEncode for crate::api::timeline::ImagePack {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <Option<String>>::sse_encode(self.room_id, serializer);
+        <Option<String>>::sse_encode(self.state_key, serializer);
+        <bool>::sse_encode(self.legacy, serializer);
+        <bool>::sse_encode(self.everywhere, serializer);
+        <Option<String>>::sse_encode(self.avatar_url, serializer);
+        <Option<String>>::sse_encode(self.attribution, serializer);
+        <Vec<crate::api::timeline::PackItem>>::sse_encode(self.items, serializer);
+    }
+}
+
+impl SseEncode for Vec<String> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <String>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::client::ChatListEntry> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::client::ChatListEntry>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::emoji::EmojiMatch> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::emoji::EmojiMatch>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::timeline::ImagePack> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::timeline::ImagePack>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::timeline::PackItem> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::timeline::PackItem>::sse_encode(item, serializer);
         }
     }
 }
@@ -2833,6 +3562,26 @@ impl SseEncode for Vec<crate::api::timeline::ReactionCount> {
     }
 }
 
+impl SseEncode for Vec<crate::api::timeline::RichBlock> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::timeline::RichBlock>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::timeline::RichSpan> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::timeline::RichSpan>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::timeline::TimelineChange> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2849,6 +3598,16 @@ impl SseEncode for Vec<crate::api::timeline::TimelineRow> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::timeline::TimelineRow>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::emoji::UnicodeEmoji> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::emoji::UnicodeEmoji>::sse_encode(item, serializer);
         }
     }
 }
@@ -2950,6 +3709,18 @@ impl SseEncode for Option<u32> {
     }
 }
 
+impl SseEncode for crate::api::timeline::PackItem {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.shortcode, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <String>::sse_encode(self.description, serializer);
+        <Option<String>>::sse_encode(self.info_json, serializer);
+        <bool>::sse_encode(self.emoticon, serializer);
+        <bool>::sse_encode(self.sticker, serializer);
+    }
+}
+
 impl SseEncode for crate::api::timeline::ReactionCount {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2983,6 +3754,54 @@ impl SseEncode for crate::api::timeline::ReplyQuote {
         <String>::sse_encode(self.key, serializer);
         <Option<String>>::sse_encode(self.sender_name, serializer);
         <Option<String>>::sse_encode(self.text, serializer);
+    }
+}
+
+impl SseEncode for crate::api::timeline::RichBlock {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::timeline::RichBlockKind>::sse_encode(self.kind, serializer);
+        <u8>::sse_encode(self.level, serializer);
+        <Option<u32>>::sse_encode(self.number, serializer);
+        <Option<String>>::sse_encode(self.language, serializer);
+        <u8>::sse_encode(self.quote_depth, serializer);
+        <Vec<crate::api::timeline::RichSpan>>::sse_encode(self.spans, serializer);
+    }
+}
+
+impl SseEncode for crate::api::timeline::RichBlockKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::timeline::RichBlockKind::Paragraph => 0,
+                crate::api::timeline::RichBlockKind::Heading => 1,
+                crate::api::timeline::RichBlockKind::Code => 2,
+                crate::api::timeline::RichBlockKind::ListItem => 3,
+                crate::api::timeline::RichBlockKind::Rule => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::timeline::RichSpan {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.text, serializer);
+        <bool>::sse_encode(self.bold, serializer);
+        <bool>::sse_encode(self.italic, serializer);
+        <bool>::sse_encode(self.underline, serializer);
+        <bool>::sse_encode(self.strike, serializer);
+        <bool>::sse_encode(self.code, serializer);
+        <bool>::sse_encode(self.spoiler, serializer);
+        <Option<String>>::sse_encode(self.link, serializer);
+        <Option<String>>::sse_encode(self.mention, serializer);
+        <Option<String>>::sse_encode(self.emote_url, serializer);
+        <Option<String>>::sse_encode(self.emote_shortcode, serializer);
     }
 }
 
@@ -3050,6 +3869,16 @@ impl SseEncode for u8 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_u8(self).unwrap();
+    }
+}
+
+impl SseEncode for crate::api::emoji::UnicodeEmoji {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.emoji, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <Vec<String>>::sse_encode(self.shortcodes, serializer);
+        <crate::api::emoji::EmojiCategory>::sse_encode(self.category, serializer);
     }
 }
 
