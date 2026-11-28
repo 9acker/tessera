@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'security.dart';
 import 'timeline.dart';
 
 // These functions are ignored because they are not marked as `pub`: `on_runtime`
@@ -31,6 +32,11 @@ Future<TesseraClient?> restore({required String dataDir}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>>
 abstract class TesseraClient implements RustOpaqueInterface {
+  /// Sets up recovery and returns the recovery key to show the user once.
+  Future<String> enableRecovery();
+
+  Future<bool> hasOtherSessions();
+
   Future<void> logout();
 
   /// Bytes of an image (avatar, photo, sticker) by media handle or `mxc://` URI.
@@ -43,15 +49,28 @@ abstract class TesseraClient implements RustOpaqueInterface {
 
   Future<ChatTimeline> openTimeline({required String roomId});
 
+  /// Unlocks this session with the recovery key or passphrase. Errors are worded
+  /// for the user ("That recovery key or passphrase doesn't match").
+  Future<void> recover({required String key});
+
   Future<void> startSync();
 
   Future<void> stopSync();
 
   String userId();
 
+  /// Asks the user's other sessions to confirm this one.
+  Future<SessionVerification> verifyWithOtherSession();
+
   /// Emits the full chat list whenever it changes. Stops when the Dart stream is
   /// cancelled.
   Stream<List<ChatListEntry>> watchRooms();
+
+  /// Emits the current security status, then every change.
+  Stream<SecurityInfo> watchSecurity();
+
+  /// Emits every request from the user's other sessions to verify this one.
+  Stream<SessionVerification> watchVerificationRequests();
 }
 
 /// One row of the chat list.

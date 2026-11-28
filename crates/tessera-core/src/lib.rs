@@ -9,6 +9,7 @@ pub mod media;
 pub mod packs;
 pub mod rooms;
 pub mod secrets;
+pub mod security;
 pub mod session;
 pub mod timeline;
 

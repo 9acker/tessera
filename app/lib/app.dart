@@ -2,18 +2,30 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/chat_list_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/security_screens.dart';
+import 'state/security.dart';
 import 'state/session.dart';
 import 'theme.dart';
 import 'widgets/mxc_image.dart';
 
-class TesseraApp extends StatelessWidget {
+class TesseraApp extends StatefulWidget {
   const TesseraApp({super.key, required this.session});
 
   final SessionController session;
 
   @override
+  State<TesseraApp> createState() => _TesseraAppState();
+}
+
+class _TesseraAppState extends State<TesseraApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  SessionController get session => widget.session;
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navigator,
       title: 'Tessera',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
@@ -23,9 +35,18 @@ class TesseraApp extends StatelessWidget {
         listenable: session,
         builder: (context, _) {
           final media = session.media;
+          final security = session.security;
+          var content = child!;
+          if (security != null) {
+            content = _IncomingVerifications(
+              security: security,
+              navigator: _navigator,
+              child: content,
+            );
+          }
           return media == null
-              ? child!
-              : MediaScope(cache: media, child: child!);
+              ? content
+              : MediaScope(cache: media, child: content);
         },
       ),
       home: ListenableBuilder(
@@ -41,6 +62,57 @@ class TesseraApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shows requests from the user's other devices wherever they are in the app.
+class _IncomingVerifications extends StatefulWidget {
+  const _IncomingVerifications({
+    required this.security,
+    required this.navigator,
+    required this.child,
+  });
+  final SecurityController security;
+  final GlobalKey<NavigatorState> navigator;
+  final Widget child;
+
+  @override
+  State<_IncomingVerifications> createState() => _IncomingVerificationsState();
+}
+
+class _IncomingVerificationsState extends State<_IncomingVerifications> {
+  @override
+  void initState() {
+    super.initState();
+    widget.security.addListener(_check);
+  }
+
+  @override
+  void didUpdateWidget(_IncomingVerifications old) {
+    super.didUpdateWidget(old);
+    if (old.security != widget.security) {
+      old.security.removeListener(_check);
+      widget.security.addListener(_check);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.security.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    final v = widget.security.takeIncoming();
+    if (v == null) return;
+    widget.navigator.currentState?.push(
+      MaterialPageRoute<bool>(
+        builder: (_) => VerificationScreen(verification: v),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _Splash extends StatelessWidget {

@@ -286,8 +286,8 @@ async fn reactions_toggle() {
                 .add_timeline_event(f.text_msg("nice").sender(alice()).event_id(ev("$m"))),
         )
         .await;
-    server.mock_room_send().ok(ev("$reaction")).mount().await;
-    server.mock_room_redact().ok(ev("$unreact")).mount().await;
+    server.mock_room_send().ok(ev("$reaction")).expect(1).mount().await;
+    server.mock_room_redact().ok(ev("$unreact")).expect(1).mount().await;
 
     let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
     let mut watched = Watched::start(timeline.clone());
@@ -299,8 +299,47 @@ async fn reactions_toggle() {
             e[0].reactions == [Reaction { key: "❤️".into(), count: 1, own: true }]
         })
         .await;
+
+    // As on a real server, the sent reaction comes back down the sync.
+    let txn = sent_transaction_id(&server, "/send/m.reaction/").await;
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id()).add_timeline_event(
+                f.reaction(ev("$m"), "❤️")
+                    .sender(me())
+                    .event_id(ev("$reaction"))
+                    .unsigned_transaction_id(&txn),
+            ),
+        )
+        .await;
+
     timeline.toggle_reaction("$m", "❤️").await.unwrap();
     watched.until("reaction removed", |e| e[0].reactions.is_empty()).await;
+    // Leave time for the redaction to reach the server (`expect(1)` checks on drop).
+    for _ in 0..100 {
+        let requests = server.received_requests().await.unwrap_or_default();
+        if requests.iter().any(|r| r.url.path().contains("/redact/$reaction/")) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the reaction was never redacted on the server");
+}
+
+/// Waits for a send request to `path_part` and returns its transaction ID.
+async fn sent_transaction_id(
+    server: &MatrixMockServer,
+    path_part: &str,
+) -> matrix_sdk::ruma::OwnedTransactionId {
+    for _ in 0..100 {
+        let requests = server.received_requests().await.unwrap_or_default();
+        if let Some(r) = requests.iter().find(|r| r.url.path().contains(path_part)) {
+            return r.url.path_segments().unwrap().next_back().unwrap().into();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("nothing was sent to {path_part}");
 }
 
 #[tokio::test]

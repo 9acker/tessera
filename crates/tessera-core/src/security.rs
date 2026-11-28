@@ -1,0 +1,369 @@
+//! Proving that a new session belongs to the user, so it can read old messages.
+//!
+//! Two ways in, both ending with this device trusted (cross-signed) and holding the
+//! key to the server-side message backup, from which old room keys are fetched as
+//! messages fail to decrypt:
+//!
+//! * **Recovery key / passphrase** unlocks the secrets kept in secret storage.
+//! * **Another session** (e.g. a phone) verifies this one by comparing emoji; it then
+//!   sends the secrets over.
+//!
+//! Accounts without recovery can set it up here and get a recovery key to keep.
+
+use std::ops::ControlFlow;
+
+use anyhow::{Context, Result};
+use futures_util::StreamExt;
+use matrix_sdk::Client;
+use matrix_sdk::encryption::VerificationState;
+use matrix_sdk::encryption::recovery::{RecoveryError, RecoveryState};
+use matrix_sdk::encryption::secret_storage::SecretStorageError;
+use matrix_sdk::encryption::verification::{
+    SasState, SasVerification, Verification as SdkVerification, VerificationRequest, VerificationRequestState,
+};
+use matrix_sdk::ruma::events::key::verification::request::ToDeviceKeyVerificationRequestEvent;
+use tokio::sync::{Mutex, mpsc};
+
+use crate::Tessera;
+
+/// What the app should offer about this session's security.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SecurityStatus {
+    /// Trusted by the user's identity; `false` means old messages stay locked.
+    pub verified: bool,
+    pub recovery: Recovery,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recovery {
+    /// Still starting up.
+    Unknown,
+    /// Set up, and this session holds all the secrets.
+    Ready,
+    /// Set up on the account, but this session still needs the recovery key.
+    NeedsKey,
+    /// The account has no recovery. Offer to set it up.
+    NotSetUp,
+}
+
+impl SecurityStatus {
+    /// Whether the user should be asked to confirm this session.
+    pub fn needs_confirmation(&self) -> bool {
+        !self.verified || self.recovery == Recovery::NeedsKey
+    }
+}
+
+/// Why entering a recovery key failed, worded for the user.
+#[derive(Debug, thiserror::Error)]
+pub enum RecoverError {
+    #[error("That recovery key or passphrase doesn't match")]
+    WrongKey,
+    #[error("This account has no recovery set up")]
+    NotSetUp,
+    #[error("{0:#}")]
+    Other(anyhow::Error),
+}
+
+impl Tessera {
+    /// Calls `on_change` with the current status and then whenever it changes.
+    pub async fn watch_security(&self, mut on_change: impl FnMut(SecurityStatus) -> ControlFlow<()>) {
+        let encryption = self.client().encryption();
+        encryption.wait_for_e2ee_initialization_tasks().await;
+        let mut verification = encryption.verification_state();
+        let mut recovery = std::pin::pin!(encryption.recovery().state_stream());
+        let mut last = None;
+        loop {
+            let status = security_status(self.client());
+            if last != Some(status) {
+                last = Some(status);
+                if on_change(status).is_break() {
+                    return;
+                }
+            }
+            tokio::select! {
+                v = verification.next() => if v.is_none() { return },
+                r = recovery.next() => if r.is_none() { return },
+            }
+        }
+    }
+
+    /// Unlocks this session with the recovery key (or passphrase).
+    pub async fn recover(&self, key: &str) -> Result<(), RecoverError> {
+        recover(self.client(), key).await
+    }
+
+    /// Sets up recovery (and the message backup) and returns the new recovery key,
+    /// which the user must keep somewhere safe.
+    pub async fn enable_recovery(&self) -> Result<String> {
+        enable_recovery(self.client()).await
+    }
+
+    /// Whether other sessions exist that could confirm this one.
+    pub async fn has_other_sessions(&self) -> Result<bool> {
+        Ok(!self.client().encryption().recovery().is_last_device().await?)
+    }
+
+    /// Asks the user's other sessions to confirm this one.
+    pub async fn verify_with_other_session(&self) -> Result<Verification> {
+        Verification::request_self(self.client()).await
+    }
+
+    /// Calls `on_request` for every verification request from the user's other
+    /// sessions, until it returns [`ControlFlow::Break`].
+    pub async fn watch_verification_requests(&self, on_request: impl FnMut(Verification) -> ControlFlow<()>) {
+        watch_requests(self.client(), on_request).await
+    }
+}
+
+/// Exposed for tests that drive raw clients; the app uses [`Tessera::recover`].
+pub async fn recover(client: &Client, key: &str) -> Result<(), RecoverError> {
+    client.encryption().recovery().recover(key.trim()).await.map_err(|err| match err {
+        RecoveryError::SecretStorage(SecretStorageError::SecretStorageKey(_)) => RecoverError::WrongKey,
+        RecoveryError::SecretStorage(SecretStorageError::MissingKeyInfo { .. }) => RecoverError::NotSetUp,
+        other => RecoverError::Other(other.into()),
+    })
+}
+
+/// Exposed for tests that drive raw clients; the app uses [`Tessera::enable_recovery`].
+pub async fn enable_recovery(client: &Client) -> Result<String> {
+    client
+        .encryption()
+        .recovery()
+        .enable()
+        .wait_for_backups_to_upload()
+        .await
+        .context("could not set up recovery")
+}
+
+/// The current status, without waiting for changes.
+pub fn security_status(client: &Client) -> SecurityStatus {
+    let encryption = client.encryption();
+    SecurityStatus {
+        verified: encryption.verification_state().get() == VerificationState::Verified,
+        recovery: map_recovery(encryption.recovery().state()),
+    }
+}
+
+fn map_recovery(state: RecoveryState) -> Recovery {
+    match state {
+        RecoveryState::Unknown => Recovery::Unknown,
+        RecoveryState::Enabled => Recovery::Ready,
+        RecoveryState::Incomplete => Recovery::NeedsKey,
+        RecoveryState::Disabled => Recovery::NotSetUp,
+    }
+}
+
+/// One emoji of the comparison.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VerificationEmoji {
+    pub symbol: String,
+    /// The spec's English name, e.g. "Dog".
+    pub name: String,
+}
+
+/// Where a verification stands, from this side's point of view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VerificationStep {
+    /// Another session asks to verify; [`Verification::accept`] or `cancel`.
+    Incoming,
+    /// Waiting for the other session to respond.
+    Waiting,
+    /// Compare these with the other screen; then `confirm` or `mismatch`.
+    Compare(Vec<VerificationEmoji>),
+    /// Confirmed here, waiting for the other side.
+    Confirmed,
+    Done,
+    Cancelled(String),
+}
+
+/// A running verification with another of the user's sessions.
+pub struct Verification {
+    request: VerificationRequest,
+    sas: Mutex<Option<SasVerification>>,
+}
+
+impl Verification {
+    /// Exposed for tests that drive raw clients; the app uses [`Tessera`].
+    pub async fn request_self(client: &Client) -> Result<Verification> {
+        let user = client.user_id().context("not logged in")?;
+        let identity = client
+            .encryption()
+            .request_user_identity(user)
+            .await?
+            .context("this account has no cross-signing identity yet")?;
+        let request = identity.request_verification().await?;
+        Ok(Self::new(request))
+    }
+
+    fn new(request: VerificationRequest) -> Self {
+        Self { request, sas: Mutex::new(None) }
+    }
+
+    /// Accepts an incoming request.
+    pub async fn accept(&self) -> Result<()> {
+        Ok(self.request.accept().await?)
+    }
+
+    /// The emoji match.
+    pub async fn confirm(&self) -> Result<()> {
+        let sas = self.sas.lock().await.clone().context("nothing to confirm yet")?;
+        Ok(sas.confirm().await?)
+    }
+
+    /// The emoji don't match: stops, as someone may be interfering.
+    pub async fn mismatch(&self) -> Result<()> {
+        let sas = self.sas.lock().await.clone().context("nothing to compare yet")?;
+        Ok(sas.mismatch().await?)
+    }
+
+    pub async fn cancel(&self) -> Result<()> {
+        match self.sas.lock().await.clone() {
+            Some(sas) => Ok(sas.cancel().await?),
+            None => Ok(self.request.cancel().await?),
+        }
+    }
+
+    /// Calls `on_step` with every step until the verification ends or `on_step`
+    /// returns [`ControlFlow::Break`].
+    pub async fn watch(&self, mut on_step: impl FnMut(VerificationStep) -> ControlFlow<()>) {
+        let mut emit = |step: VerificationStep| on_step(step).is_break();
+        let mut last: Option<VerificationStep> = None;
+        let mut emit_new = |step: VerificationStep, last: &mut Option<VerificationStep>| {
+            if last.as_ref() == Some(&step) {
+                return false;
+            }
+            *last = Some(step.clone());
+            emit(step)
+        };
+
+        // Phase 1: the request, until it turns into an emoji comparison.
+        let sas = 'request: {
+            let mut changes = std::pin::pin!(self.request.changes());
+            let mut state = Some(self.request.state());
+            loop {
+                let Some(current) = state.take() else {
+                    match changes.next().await {
+                        Some(s) => state = Some(s),
+                        None => return,
+                    }
+                    continue;
+                };
+                match current {
+                    VerificationRequestState::Created { .. } | VerificationRequestState::Requested { .. } => {
+                        let step = if self.request.we_started() {
+                            VerificationStep::Waiting
+                        } else {
+                            VerificationStep::Incoming
+                        };
+                        if emit_new(step, &mut last) {
+                            return;
+                        }
+                    }
+                    VerificationRequestState::Ready { .. } => {
+                        if self.request.we_started() {
+                            // We asked, they accepted: we start the comparison.
+                            match self.request.start_sas().await {
+                                Ok(Some(sas)) => break 'request sas,
+                                Ok(None) => {}
+                                Err(err) => tracing::warn!("could not start emoji verification: {err}"),
+                            }
+                        }
+                        if emit_new(VerificationStep::Waiting, &mut last) {
+                            return;
+                        }
+                    }
+                    VerificationRequestState::Transitioned { verification } => {
+                        if let SdkVerification::SasV1(sas) = verification {
+                            break 'request sas;
+                        }
+                        let _ = self.request.cancel().await;
+                        emit_new(
+                            VerificationStep::Cancelled("Only emoji verification is supported".into()),
+                            &mut last,
+                        );
+                        return;
+                    }
+                    VerificationRequestState::Done => {
+                        emit_new(VerificationStep::Done, &mut last);
+                        return;
+                    }
+                    VerificationRequestState::Cancelled(info) => {
+                        emit_new(VerificationStep::Cancelled(info.reason().to_owned()), &mut last);
+                        return;
+                    }
+                }
+            }
+        };
+
+        // Phase 2: the emoji comparison.
+        *self.sas.lock().await = Some(sas.clone());
+        if !sas.we_started()
+            && let Err(err) = sas.accept().await
+        {
+            tracing::warn!("could not accept emoji verification: {err}");
+        }
+        let mut changes = std::pin::pin!(sas.changes());
+        let mut state = Some(sas.state());
+        loop {
+            let current = match state.take() {
+                Some(s) => s,
+                None => match changes.next().await {
+                    Some(s) => s,
+                    None => return,
+                },
+            };
+            let step = match current {
+                SasState::Created { .. } | SasState::Started { .. } | SasState::Accepted { .. } => {
+                    VerificationStep::Waiting
+                }
+                SasState::KeysExchanged { .. } => match sas.emoji() {
+                    Some(emoji) => VerificationStep::Compare(
+                        emoji
+                            .iter()
+                            .map(|e| VerificationEmoji {
+                                symbol: e.symbol.to_owned(),
+                                name: e.description.to_owned(),
+                            })
+                            .collect(),
+                    ),
+                    None => {
+                        let _ = sas.cancel().await;
+                        VerificationStep::Cancelled("The other session can't show emoji".into())
+                    }
+                },
+                SasState::Confirmed => VerificationStep::Confirmed,
+                SasState::Done { .. } => VerificationStep::Done,
+                SasState::Cancelled(info) => VerificationStep::Cancelled(info.reason().to_owned()),
+            };
+            let finished = matches!(step, VerificationStep::Done | VerificationStep::Cancelled(_));
+            if emit_new(step, &mut last) || finished {
+                return;
+            }
+        }
+    }
+}
+
+/// Exposed for tests that drive raw clients; the app uses [`Tessera`].
+pub async fn watch_requests(client: &Client, mut on_request: impl FnMut(Verification) -> ControlFlow<()>) {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let handle = client.add_event_handler(move |ev: ToDeviceKeyVerificationRequestEvent, client: Client| {
+        let tx = tx.clone();
+        async move {
+            // Only the user's own sessions; verifying other people comes later.
+            if Some(ev.sender.as_ref()) != client.user_id() {
+                return;
+            }
+            if let Some(request) =
+                client.encryption().get_verification_request(&ev.sender, &ev.content.transaction_id).await
+            {
+                let _ = tx.send(request);
+            }
+        }
+    });
+    while let Some(request) = rx.recv().await {
+        if on_request(Verification::new(request)).is_break() {
+            break;
+        }
+    }
+    client.remove_event_handler(handle);
+}

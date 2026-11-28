@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:tessera/src/rust/api/client.dart';
+import 'package:tessera/src/rust/api/security.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/src/rust/frb_generated.dart';
 
@@ -111,6 +112,47 @@ class FakeClient implements TesseraClient {
     }
     return tinyPng;
   }
+
+  // Security: tests push statuses and requests, and script recovery results.
+  final security = StreamController<SecurityInfo>.broadcast();
+  final verificationRequests =
+      StreamController<SessionVerification>.broadcast();
+  bool otherSessions = true;
+  final recoverAttempts = <String>[];
+  String? validRecoveryKey = 'EsTj 3yST y93F';
+  int recoveryEnabled = 0;
+  FakeVerification? lastOutgoing;
+
+  @override
+  Stream<SecurityInfo> watchSecurity() => security.stream;
+
+  @override
+  Stream<SessionVerification> watchVerificationRequests() =>
+      verificationRequests.stream;
+
+  @override
+  Future<bool> hasOtherSessions() async => otherSessions;
+
+  @override
+  Future<void> recover({required String key}) async {
+    recoverAttempts.add(key);
+    if (key.trim() != validRecoveryKey) {
+      throw rustError(
+        'That recovery key or passphrase doesn\'t match',
+        'mac mismatch',
+      );
+    }
+  }
+
+  @override
+  Future<String> enableRecovery() async {
+    recoveryEnabled++;
+    return 'EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd';
+  }
+
+  @override
+  Future<SessionVerification> verifyWithOtherSession() async =>
+      lastOutgoing = FakeVerification();
 
   /// Timelines opened so far, by room ID.
   final timelines = <String, FakeTimeline>{};
@@ -268,3 +310,54 @@ FakeRust installFakeRust() {
 final tinyPng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
 );
+
+SecurityInfo securityInfo({
+  required bool verified,
+  required RecoveryState recovery,
+}) => SecurityInfo(
+  verified: verified,
+  recovery: recovery,
+  needsConfirmation: !verified || recovery == RecoveryState.needsKey,
+);
+
+/// A verification the test steps through by pushing [updates].
+class FakeVerification implements SessionVerification {
+  final updates = StreamController<VerificationUpdate>.broadcast();
+  final calls = <String>[];
+
+  void step(
+    VerificationStage stage, {
+    List<VerificationEmoji> emojis = const [],
+    String? reason,
+  }) => updates.add(
+    VerificationUpdate(stage: stage, emojis: emojis, reason: reason),
+  );
+
+  @override
+  Stream<VerificationUpdate> watch() => updates.stream;
+
+  @override
+  Future<void> accept() async => calls.add('accept');
+
+  @override
+  Future<void> confirm() async => calls.add('confirm');
+
+  @override
+  Future<void> mismatch() async => calls.add('mismatch');
+
+  @override
+  Future<void> cancel() async => calls.add('cancel');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const sevenEmoji = [
+  VerificationEmoji(symbol: '🐶', name: 'Dog'),
+  VerificationEmoji(symbol: '🔑', name: 'Key'),
+  VerificationEmoji(symbol: '🚀', name: 'Rocket'),
+  VerificationEmoji(symbol: '🎸', name: 'Guitar'),
+  VerificationEmoji(symbol: '🌵', name: 'Cactus'),
+  VerificationEmoji(symbol: '🍕', name: 'Pizza'),
+  VerificationEmoji(symbol: '⏰', name: 'Clock'),
+];

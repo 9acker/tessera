@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
+import '../state/security.dart';
 import '../state/session.dart';
 import '../widgets/avatar.dart';
 import '../widgets/time_format.dart';
 import 'chat_view.dart';
+import 'security_screens.dart';
 
 /// Wide windows show the chat list and the open chat side by side.
 const twoPaneMinWidth = 720.0;
@@ -26,6 +28,33 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// The chat open in the right pane (wide layout only).
   String? _openId;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session.security?.addListener(_offerConfirmation);
+  }
+
+  @override
+  void dispose() {
+    widget.session.security?.removeListener(_offerConfirmation);
+    super.dispose();
+  }
+
+  /// Right after signing in, ask once to confirm the new session.
+  void _offerConfirmation() {
+    final security = widget.session.security;
+    if (security == null ||
+        !widget.session.freshLogin ||
+        security.info == null) {
+      return;
+    }
+    widget.session.freshLogin = false;
+    if (!security.needsConfirmation) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) openConfirmIdentity(context, widget.session);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -111,32 +140,152 @@ class _ChatList extends StatelessWidget {
             icon: const Icon(Icons.more_vert),
             itemBuilder: (_) => [
               PopupMenuItem(enabled: false, child: Text(client.userId())),
+              const PopupMenuItem(
+                value: 'security',
+                child: Text('This device'),
+              ),
               const PopupMenuItem(value: 'logout', child: Text('Sign out')),
             ],
             onSelected: (v) {
+              if (v == 'security') openSecurity(context, session);
               if (v == 'logout') session.logout();
             },
           ),
         ],
       ),
-      body: switch ((error, rooms)) {
-        (final Object e, _) => Center(child: Text('Could not load chats: $e')),
-        (_, null) => const Center(child: CircularProgressIndicator()),
-        (_, final List<ChatListEntry> r) when r.isEmpty => const _EmptyState(),
-        (_, final List<ChatListEntry> r) => ListView.builder(
-          itemCount: r.length,
-          itemBuilder: (context, i) => _ChatTile(
-            room: r[i],
-            selected: r[i].id == selectedId,
-            onTap: () => onOpen(r[i]),
+      body: Column(
+        children: [
+          if (session.security case final security?)
+            _SecurityBanner(session: session, security: security),
+          Expanded(
+            child: switch ((error, rooms)) {
+              (final Object e, _) => Center(
+                child: Text('Could not load chats: $e'),
+              ),
+              (_, null) => const Center(child: CircularProgressIndicator()),
+              (_, final List<ChatListEntry> r) when r.isEmpty =>
+                const _EmptyState(),
+              (_, final List<ChatListEntry> r) => ListView.builder(
+                itemCount: r.length,
+                itemBuilder: (context, i) => _ChatTile(
+                  room: r[i],
+                  selected: r[i].id == selectedId,
+                  onTap: () => onOpen(r[i]),
+                ),
+              ),
+            },
           ),
-        ),
-      },
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: () {},
         tooltip: 'New chat',
         child: const Icon(Icons.edit_outlined),
       ),
+    );
+  }
+}
+
+/// Opens "Confirm it's you" and reports the outcome.
+Future<void> openConfirmIdentity(
+  BuildContext context,
+  SessionController session,
+) async {
+  final client = session.client, security = session.security;
+  if (client == null || security == null) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final done = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      builder: (_) => ConfirmIdentityScreen(client: client, security: security),
+    ),
+  );
+  if (done == true) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'This device is confirmed. Older messages will unlock shortly.',
+        ),
+      ),
+    );
+  }
+}
+
+/// The "This device" menu entry: confirm, set up recovery, or say all is well.
+Future<void> openSecurity(
+  BuildContext context,
+  SessionController session,
+) async {
+  final client = session.client, security = session.security;
+  if (client == null || security == null) return;
+  if (security.needsConfirmation) return openConfirmIdentity(context, session);
+  if (security.canSetUpRecovery) {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => SetUpRecoveryScreen(client: client)),
+    );
+    return;
+  }
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text(
+        'This device is confirmed and your messages are backed up.',
+      ),
+    ),
+  );
+}
+
+class _SecurityBanner extends StatelessWidget {
+  const _SecurityBanner({required this.session, required this.security});
+  final SessionController session;
+  final SecurityController security;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: security,
+      builder: (context, _) {
+        if (security.bannerDismissed) return const SizedBox.shrink();
+        final scheme = Theme.of(context).colorScheme;
+        final (icon, text, action, onTap) = security.needsConfirmation
+            ? (
+                Icons.lock_outline,
+                'Confirm it’s you to read your older messages.',
+                'Confirm',
+                () => openConfirmIdentity(context, session),
+              )
+            : security.canSetUpRecovery
+            ? (
+                Icons.shield_outlined,
+                'Set up recovery so you never lose your messages.',
+                'Set up',
+                () => openSecurity(context, session),
+              )
+            : (null, null, null, null);
+        if (icon == null) return const SizedBox.shrink();
+        return Material(
+          color: scheme.secondaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: scheme.onSecondaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text!,
+                    style: TextStyle(color: scheme.onSecondaryContainer),
+                  ),
+                ),
+                TextButton(onPressed: onTap, child: Text(action!)),
+                IconButton(
+                  tooltip: 'Dismiss',
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: security.dismissBanner,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

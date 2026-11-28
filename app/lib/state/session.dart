@@ -3,6 +3,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/client.dart' as rust;
 import '../widgets/mxc_image.dart';
+import 'security.dart';
 
 enum SessionStatus { restoring, loggedOut, loggedIn }
 
@@ -17,6 +18,13 @@ class SessionController extends ChangeNotifier {
 
   /// Media of the logged-in account, shared by every screen.
   MediaCache? media;
+
+  /// Trust state of this session; `null` while logged out.
+  SecurityController? security;
+
+  /// Set right after a password login, so the app can offer to confirm the new
+  /// session once. Restored sessions don't get the prompt again.
+  bool freshLogin = false;
 
   final Future<String> Function() _dataDir;
 
@@ -49,6 +57,7 @@ class SessionController extends ChangeNotifier {
       user: user,
       password: password,
     );
+    freshLogin = true;
     await _activate(c);
   }
 
@@ -56,6 +65,9 @@ class SessionController extends ChangeNotifier {
     final c = client;
     client = null;
     media = null;
+    security?.dispose();
+    security = null;
+    freshLogin = false;
     status = SessionStatus.loggedOut;
     notifyListeners();
     await c?.logout();
@@ -67,6 +79,7 @@ class SessionController extends ChangeNotifier {
       (handle, maxSize, animated) =>
           c.media(handle: handle, maxSize: maxSize, animated: animated),
     );
+    security = SecurityController(c);
     status = SessionStatus.loggedIn;
     notifyListeners();
     await c.startSync();

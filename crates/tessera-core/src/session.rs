@@ -6,6 +6,7 @@ use std::sync::Arc;
 use anyhow::{Context, Result, anyhow};
 use matrix_sdk::authentication::SessionTokens;
 use matrix_sdk::authentication::matrix::MatrixSession;
+use matrix_sdk::encryption::{BackupDownloadStrategy, EncryptionSettings};
 use matrix_sdk::sliding_sync::VersionBuilder;
 use matrix_sdk::{AuthSession, Client, ClientBuildError, SessionMeta};
 use matrix_sdk_ui::sync_service::SyncService;
@@ -174,6 +175,13 @@ async fn build_client(data_dir: &Path, passphrase: &str, server: Server<'_>) -> 
     let mut builder = Client::builder()
         .sqlite_store(data_dir.join(STORE_DIR), Some(passphrase))
         .sliding_sync_version_builder(VersionBuilder::Discover)
+        .with_encryption_settings(EncryptionSettings {
+            // New accounts get an identity and a backup right away.
+            auto_enable_cross_signing: true,
+            auto_enable_backups: true,
+            // Old messages: fetch their keys from the backup when they fail to decrypt.
+            backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,
+        })
         .handle_refresh_tokens();
     builder = match server {
         Server::Discover(name) => builder.server_name_or_homeserver_url(name.trim()),
