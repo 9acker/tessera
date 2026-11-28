@@ -7,6 +7,7 @@
 pub mod image_pack;
 pub mod packs;
 pub mod rooms;
+pub mod secrets;
 pub mod session;
 
 pub use rooms::RoomSummary;

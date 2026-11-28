@@ -30,6 +30,9 @@ pub fn init_app() {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| "info,matrix_sdk=warn,matrix_sdk_ui=warn".into());
     let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+    if let Err(err) = tessera_core::secrets::use_platform_store() {
+        tracing::warn!("{err:#}; sessions will be kept in a private file instead");
+    }
 }
 
 /// A logged-in account. Opaque on the Dart side.

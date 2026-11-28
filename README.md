@@ -55,7 +55,7 @@ Your server must support sliding sync (Synapse ≥ 1.114, Conduit/continuwuity, 
 - [x] Toolchain, workspace, Flutter ↔ Rust bridge, CI
 - [x] Password login, session restore, sliding sync, chat list
 - [x] Image pack model (stable `m.room.image_pack` / `m.image_pack.rooms` + legacy `im.ponies.*`)
-- [ ] Secrets in the OS keyring instead of `session.json`
+- [x] Secrets in the OS keyring instead of `session.json`
 - [ ] OIDC login (next-gen auth / MAS)
 - [ ] Timeline: text, replies, edits, reactions, media, read receipts, typing
 - [ ] E2EE UX: recovery key setup, device verification (QR / emoji), key backup

@@ -4,12 +4,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result, anyhow};
+use matrix_sdk::authentication::SessionTokens;
 use matrix_sdk::authentication::matrix::MatrixSession;
 use matrix_sdk::sliding_sync::VersionBuilder;
-use matrix_sdk::{AuthSession, Client, ClientBuildError};
+use matrix_sdk::{AuthSession, Client, ClientBuildError, SessionMeta};
 use matrix_sdk_ui::sync_service::SyncService;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
+
+use crate::secrets::{self, Secrets};
 
 const SESSION_FILE: &str = "session.json";
 const STORE_DIR: &str = "store";
@@ -17,15 +20,37 @@ const DEVICE_NAME: &str = "Tessera";
 /// The SDK retries failing requests with backoff; logging out must not hang on a dead server.
 const LOGOUT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// What we persist between app starts.
-///
-/// TODO(security): the access token and store passphrase belong in the OS keyring
-/// (Secret Service / Keychain / Android Keystore). Until then the file is written 0600.
+/// What `session.json` holds. Secrets live in the OS keyring when there is one.
 #[derive(Serialize, Deserialize)]
-struct StoredSession {
+struct SessionFile {
+    homeserver: String,
+    #[serde(flatten)]
+    meta: SessionMeta,
+    secrets: SecretsAt,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SecretsAt {
+    /// In the OS keyring under this id (one per login, so devices never share an entry).
+    Keyring { id: String },
+    /// Inline, because the platform offered no keyring. The file is 0600.
+    File(Secrets),
+}
+
+/// The format before secrets moved to the keyring; migrated on restore.
+#[derive(Deserialize)]
+struct LegacySessionFile {
     homeserver: String,
     store_passphrase: String,
     session: MatrixSession,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AnySessionFile {
+    Current(SessionFile),
+    Legacy(LegacySessionFile),
 }
 
 /// A logged-in account and its sync machinery.
@@ -48,13 +73,10 @@ impl Tessera {
     ) -> Result<Self> {
         let data_dir = data_dir.as_ref().to_owned();
         // A fresh login always gets a fresh store: never mix keys of two devices.
-        let store = data_dir.join(STORE_DIR);
-        if store.exists() {
-            tokio::fs::remove_dir_all(&store).await.context("clearing old store")?;
-        }
+        forget_local_session(&data_dir).await;
         tokio::fs::create_dir_all(&data_dir).await?;
 
-        let passphrase = random_passphrase();
+        let passphrase = random_hex();
         let client = build_client(&data_dir, &passphrase, Server::Discover(server)).await?;
         client
             .matrix_auth()
@@ -64,12 +86,22 @@ impl Tessera {
             .context("login failed")?;
 
         let session = client.matrix_auth().session().context("no session after login")?;
-        let stored = StoredSession {
-            homeserver: client.homeserver().to_string(),
-            store_passphrase: passphrase,
-            session,
+        let secrets = Secrets { store_passphrase: passphrase, tokens: session.tokens };
+        let secrets = if secrets::available() {
+            let id = random_hex();
+            match secrets::save(&id, &secrets).await {
+                Ok(()) => SecretsAt::Keyring { id },
+                Err(err) => {
+                    tracing::warn!("keeping secrets in session.json: {err:#}");
+                    SecretsAt::File(secrets)
+                }
+            }
+        } else {
+            tracing::warn!("no OS keyring available; keeping secrets in session.json");
+            SecretsAt::File(secrets)
         };
-        write_session(&data_dir, &stored).await?;
+        let file = SessionFile { homeserver: client.homeserver().to_string(), meta: session.meta, secrets };
+        write_session(&data_dir, &file).await?;
 
         Self::finish(client, data_dir).await
     }
@@ -77,15 +109,15 @@ impl Tessera {
     /// Restores the session stored in `data_dir`, if there is one.
     pub async fn restore(data_dir: impl AsRef<Path>) -> Result<Option<Self>> {
         let data_dir = data_dir.as_ref().to_owned();
-        let path = data_dir.join(SESSION_FILE);
-        if !path.exists() {
-            return Ok(None);
-        }
-        let stored: StoredSession =
-            serde_json::from_slice(&tokio::fs::read(&path).await?).context("corrupt session file")?;
+        let Some(file) = read_session(&data_dir).await? else { return Ok(None) };
+        let secrets = match &file.secrets {
+            SecretsAt::Keyring { id } => secrets::load(id).await?,
+            SecretsAt::File(secrets) => secrets.clone(),
+        };
         let client =
-            build_client(&data_dir, &stored.store_passphrase, Server::Url(&stored.homeserver)).await?;
-        client.restore_session(AuthSession::Matrix(stored.session)).await?;
+            build_client(&data_dir, &secrets.store_passphrase, Server::Url(&file.homeserver)).await?;
+        let session = MatrixSession { meta: file.meta, tokens: secrets.tokens };
+        client.restore_session(AuthSession::Matrix(session)).await?;
         Ok(Some(Self::finish(client, data_dir).await?))
     }
 
@@ -127,6 +159,7 @@ impl Tessera {
             Ok(Err(err)) => tracing::warn!("server-side logout failed, wiping local data anyway: {err}"),
             Err(_) => tracing::warn!("server-side logout timed out, wiping local data anyway"),
         }
+        forget_local_session(&self.data_dir).await;
         tokio::fs::remove_dir_all(&self.data_dir).await.ok();
         Ok(())
     }
@@ -155,7 +188,51 @@ async fn build_client(data_dir: &Path, passphrase: &str, server: Server<'_>) -> 
     })
 }
 
-/// Keeps `session.json` up to date when the SDK refreshes the access token.
+/// Reads `session.json`, moving secrets of the legacy format into the keyring.
+async fn read_session(data_dir: &Path) -> Result<Option<SessionFile>> {
+    let path = data_dir.join(SESSION_FILE);
+    let bytes = match tokio::fs::read(&path).await {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err.into()),
+    };
+    match serde_json::from_slice(&bytes).context("corrupt session file")? {
+        AnySessionFile::Current(file) => Ok(Some(file)),
+        AnySessionFile::Legacy(legacy) => {
+            let secrets =
+                Secrets { store_passphrase: legacy.store_passphrase, tokens: legacy.session.tokens };
+            let mut file = SessionFile {
+                homeserver: legacy.homeserver,
+                meta: legacy.session.meta,
+                secrets: SecretsAt::File(secrets.clone()),
+            };
+            if secrets::available() {
+                let id = random_hex();
+                match secrets::save(&id, &secrets).await {
+                    Ok(()) => file.secrets = SecretsAt::Keyring { id },
+                    Err(err) => tracing::warn!("could not move secrets to the keyring: {err:#}"),
+                }
+            }
+            write_session(data_dir, &file).await?;
+            tracing::info!("migrated session.json to the current format");
+            Ok(Some(file))
+        }
+    }
+}
+
+/// Deletes the stored session and store of `data_dir`, including its keyring entry.
+async fn forget_local_session(data_dir: &Path) {
+    if let Ok(bytes) = tokio::fs::read(data_dir.join(SESSION_FILE)).await
+        && let Ok(SessionFile { secrets: SecretsAt::Keyring { id }, .. }) = serde_json::from_slice(&bytes)
+        && let Err(err) = secrets::delete(&id).await
+    {
+        tracing::warn!("could not delete old keyring entry: {err:#}");
+    }
+    tokio::fs::remove_file(data_dir.join(SESSION_FILE)).await.ok();
+    tokio::fs::remove_dir_all(data_dir.join(STORE_DIR)).await.ok();
+}
+
+/// Keeps the stored tokens up to date when the SDK refreshes the access token.
 fn persist_token_refreshes(client: &Client, data_dir: &Path) {
     let client = client.clone();
     let data_dir = data_dir.to_owned();
@@ -166,24 +243,32 @@ fn persist_token_refreshes(client: &Client, data_dir: &Path) {
                 continue;
             }
             let Some(session) = client.matrix_auth().session() else { continue };
-            let path = data_dir.join(SESSION_FILE);
-            let result = async {
-                let mut stored: StoredSession = serde_json::from_slice(&tokio::fs::read(&path).await?)?;
-                stored.session = session;
-                write_session(&data_dir, &stored).await
-            }
-            .await;
-            if let Err(err) = result {
+            if let Err(err) = store_tokens(&data_dir, session.tokens).await {
                 tracing::error!("failed to persist refreshed tokens: {err:#}");
             }
         }
     });
 }
 
-async fn write_session(data_dir: &Path, stored: &StoredSession) -> Result<()> {
+async fn store_tokens(data_dir: &Path, tokens: SessionTokens) -> Result<()> {
+    let mut file = read_session(data_dir).await?.context("session file disappeared")?;
+    match &mut file.secrets {
+        SecretsAt::Keyring { id } => {
+            let mut secrets = secrets::load(id).await?;
+            secrets.tokens = tokens;
+            secrets::save(id, &secrets).await
+        }
+        SecretsAt::File(secrets) => {
+            secrets.tokens = tokens;
+            write_session(data_dir, &file).await
+        }
+    }
+}
+
+async fn write_session(data_dir: &Path, file: &SessionFile) -> Result<()> {
     let path = data_dir.join(SESSION_FILE);
     let tmp = path.with_extension("json.tmp");
-    tokio::fs::write(&tmp, serde_json::to_vec(stored)?).await?;
+    tokio::fs::write(&tmp, serde_json::to_vec(file)?).await?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -193,7 +278,7 @@ async fn write_session(data_dir: &Path, stored: &StoredSession) -> Result<()> {
     Ok(())
 }
 
-fn random_passphrase() -> String {
+fn random_hex() -> String {
     let mut bytes = [0u8; 32];
     rand::rng().fill_bytes(&mut bytes);
     bytes.iter().map(|b| format!("{b:02x}")).collect()

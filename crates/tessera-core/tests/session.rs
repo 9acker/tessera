@@ -25,7 +25,9 @@ async fn login_persists_a_private_session_that_restores() {
     }
     let stored = read_session(dir.path());
     assert_eq!(stored["homeserver"].as_str().unwrap().trim_end_matches('/'), server.uri());
-    assert_eq!(stored["store_passphrase"].as_str().unwrap().len(), 64);
+    // No keyring in this test binary: secrets fall back to the private file.
+    assert_eq!(stored["secrets"]["file"]["store_passphrase"].as_str().unwrap().len(), 64);
+    assert_eq!(stored["user_id"], "@example:localhost");
     drop(tessera);
 
     let restored = Tessera::restore(dir.path()).await.unwrap().expect("session should restore");
@@ -110,7 +112,7 @@ async fn refreshed_tokens_are_written_back() {
     let mut tokens = None;
     for _ in 0..50 {
         let stored = read_session(dir.path());
-        let tok = &stored["session"];
+        let tok = &stored["secrets"]["file"];
         if tok["access_token"] == "access-2" {
             tokens = Some(tok.clone());
             break;
@@ -146,4 +148,17 @@ async fn logout_wipes_local_data_even_if_the_server_fails() {
     let tessera = Tessera::login_password(&data, &server.uri(), "example", "pw").await.unwrap();
     tessera.logout().await.unwrap();
     assert!(!data.exists());
+}
+
+#[tokio::test]
+async fn legacy_session_files_are_migrated() {
+    let server = server_with_sliding_sync().await;
+    let dir = tempfile::tempdir().unwrap();
+    common::write_legacy_session(dir.path(), &server.uri());
+
+    let restored = Tessera::restore(dir.path()).await.unwrap().expect("legacy session should restore");
+    assert_eq!(restored.user_id(), "@example:localhost");
+    let stored = read_session(dir.path());
+    assert!(stored.get("session").is_none(), "old layout must be gone: {stored}");
+    assert_eq!(stored["secrets"]["file"]["access_token"], "legacy-token");
 }
