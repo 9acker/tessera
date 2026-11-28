@@ -1,5 +1,7 @@
 //! The chat list.
 
+use std::ops::ControlFlow;
+
 use anyhow::Result;
 use eyeball_im::Vector;
 use futures_util::StreamExt;
@@ -9,6 +11,7 @@ use matrix_sdk_ui::room_list_service::filters::{
 };
 
 use crate::Tessera;
+use crate::timeline::{MessagePreview, preview};
 
 /// One row in the chat list.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,17 +25,22 @@ pub struct RoomSummary {
     pub unread_mentions: u64,
     /// Milliseconds since the Unix epoch.
     pub last_activity: Option<u64>,
+    pub last_message: Option<MessagePreview>,
 }
 
 const PAGE_SIZE: usize = 200;
 
 impl Tessera {
     /// Watches the chat list (sorted by recency) and calls `on_update` with a full
-    /// snapshot whenever it changes. Runs until the room list stream ends.
+    /// snapshot whenever it changes. Runs until the room list stream ends or
+    /// `on_update` returns [`ControlFlow::Break`] (the UI stopped listening).
     ///
     /// Snapshots keep the Dart side trivial; switch to forwarding diffs if large
     /// accounts make this measurable.
-    pub async fn watch_rooms(&self, mut on_update: impl FnMut(Vec<RoomSummary>)) -> Result<()> {
+    pub async fn watch_rooms(
+        &self,
+        mut on_update: impl FnMut(Vec<RoomSummary>) -> ControlFlow<()>,
+    ) -> Result<()> {
         let room_list = self.sync_service().room_list_service().all_rooms().await?;
         let (stream, controller) = room_list.entries_with_dynamic_adapters(PAGE_SIZE);
         controller.set_filter(Box::new(new_filter_all(vec![
@@ -50,7 +58,9 @@ impl Tessera {
             for room in rooms.iter() {
                 snapshot.push(summarize(room).await);
             }
-            on_update(snapshot);
+            if on_update(snapshot).is_break() {
+                break;
+            }
         }
         Ok(())
     }
@@ -71,5 +81,6 @@ async fn summarize(room: &RoomListItem) -> RoomSummary {
         unread_messages: room.num_unread_messages(),
         unread_mentions: counts.highlight_count,
         last_activity: room.latest_event_timestamp().map(|ts| u64::from(ts.0)),
+        last_message: preview(room).await,
     }
 }

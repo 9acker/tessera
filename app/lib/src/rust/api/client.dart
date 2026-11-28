@@ -7,6 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'timeline.dart';
+
 // These functions are ignored because they are not marked as `pub`: `on_runtime`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
@@ -31,13 +33,16 @@ Future<TesseraClient?> restore({required String dataDir}) =>
 abstract class TesseraClient implements RustOpaqueInterface {
   Future<void> logout();
 
+  Future<ChatTimeline> openTimeline({required String roomId});
+
   Future<void> startSync();
 
   Future<void> stopSync();
 
   String userId();
 
-  /// Emits the full chat list whenever it changes.
+  /// Emits the full chat list whenever it changes. Stops when the Dart stream is
+  /// cancelled.
   Stream<List<ChatListEntry>> watchRooms();
 }
 
@@ -54,6 +59,12 @@ class ChatListEntry {
   /// Milliseconds since the Unix epoch.
   final PlatformInt64? lastActivity;
 
+  /// One line of the newest message, e.g. "See you tomorrow!".
+  final String? lastMessage;
+
+  /// Who sent it: a display name, or empty when it was the user.
+  final String? lastMessageSender;
+
   const ChatListEntry({
     required this.id,
     required this.name,
@@ -63,6 +74,8 @@ class ChatListEntry {
     required this.unreadMessages,
     required this.unreadMentions,
     this.lastActivity,
+    this.lastMessage,
+    this.lastMessageSender,
   });
 
   @override
@@ -74,7 +87,9 @@ class ChatListEntry {
       isInvite.hashCode ^
       unreadMessages.hashCode ^
       unreadMentions.hashCode ^
-      lastActivity.hashCode;
+      lastActivity.hashCode ^
+      lastMessage.hashCode ^
+      lastMessageSender.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -88,5 +103,7 @@ class ChatListEntry {
           isInvite == other.isInvite &&
           unreadMessages == other.unreadMessages &&
           unreadMentions == other.unreadMentions &&
-          lastActivity == other.lastActivity;
+          lastActivity == other.lastActivity &&
+          lastMessage == other.lastMessage &&
+          lastMessageSender == other.lastMessageSender;
 }

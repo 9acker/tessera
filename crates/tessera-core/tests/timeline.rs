@@ -1,0 +1,343 @@
+//! Room timelines against a mocked homeserver.
+
+mod common;
+
+use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::time::Duration;
+
+use common::server_with_sliding_sync;
+use matrix_sdk::ruma::{EventId, RoomId, UserId};
+use matrix_sdk::test_utils::mocks::{MatrixMockServer, RoomMessagesResponseTemplate};
+use matrix_sdk_test::JoinedRoomBuilder;
+use matrix_sdk_test::event_factory::EventFactory;
+use serde_json::json;
+use tessera_core::Tessera;
+use tessera_core::timeline::{
+    EntryKind, EventContent, EventEntry, Reaction, RoomTimeline, SendState, TextStyle, TimelineDiff,
+    TimelineEntry,
+};
+use tokio::sync::mpsc;
+
+const ROOM: &str = "!chat:localhost";
+const ME: &str = "@example:localhost";
+const ALICE: &str = "@alice:localhost";
+
+fn room_id() -> &'static RoomId {
+    <&RoomId>::try_from(ROOM).unwrap()
+}
+
+fn ev(id: &str) -> &EventId {
+    <&EventId>::try_from(id).unwrap()
+}
+
+fn factory() -> EventFactory {
+    EventFactory::new().room(room_id())
+}
+
+fn alice() -> &'static UserId {
+    <&UserId>::try_from(ALICE).unwrap()
+}
+
+fn me() -> &'static UserId {
+    <&UserId>::try_from(ME).unwrap()
+}
+
+async fn logged_in() -> (MatrixMockServer, Tessera, tempfile::TempDir) {
+    let server = server_with_sliding_sync().await;
+    server.mock_login().ok().mount().await;
+    server.mock_room_state_encryption().plain().mount().await;
+    let dir = tempfile::tempdir().unwrap();
+    let tessera = Tessera::login_password(dir.path(), &server.uri(), "example", "pw").await.unwrap();
+    (server, tessera, dir)
+}
+
+/// Applies diffs exactly as the UI does, so the tests check the diff stream too.
+struct Watched {
+    rx: mpsc::UnboundedReceiver<Vec<TimelineDiff>>,
+    items: Vec<TimelineEntry>,
+}
+
+impl Watched {
+    fn start(timeline: Arc<RoomTimeline>) -> Self {
+        let (tx, rx) = mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            timeline
+                .watch(move |diffs| match tx.send(diffs) {
+                    Ok(()) => ControlFlow::Continue(()),
+                    Err(_) => ControlFlow::Break(()),
+                })
+                .await;
+        });
+        Self { rx, items: Vec::new() }
+    }
+
+    fn apply(&mut self, diff: TimelineDiff) {
+        let items = &mut self.items;
+        match diff {
+            TimelineDiff::Reset(v) => *items = v,
+            TimelineDiff::Append(v) => items.extend(v),
+            TimelineDiff::Clear => items.clear(),
+            TimelineDiff::PushFront(e) => items.insert(0, e),
+            TimelineDiff::PushBack(e) => items.push(e),
+            TimelineDiff::PopFront => {
+                items.remove(0);
+            }
+            TimelineDiff::PopBack => {
+                items.pop();
+            }
+            TimelineDiff::Insert(i, e) => items.insert(i, e),
+            TimelineDiff::Set(i, e) => items[i] = e,
+            TimelineDiff::Remove(i) => {
+                items.remove(i);
+            }
+            TimelineDiff::Truncate(n) => items.truncate(n),
+        }
+    }
+
+    /// Applies updates until `done` holds for the event list.
+    async fn until(&mut self, what: &str, done: impl Fn(&[&EventEntry]) -> bool) -> Vec<EventEntry> {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let events = self.events();
+            if done(&events.iter().collect::<Vec<_>>()) {
+                return events;
+            }
+            match tokio::time::timeout_at(deadline, self.rx.recv()).await {
+                Ok(Some(diffs)) => diffs.into_iter().for_each(|d| self.apply(d)),
+                _ => panic!("timed out waiting for: {what}\nevents: {:#?}", self.events()),
+            }
+        }
+    }
+
+    fn events(&self) -> Vec<EventEntry> {
+        self.items
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EntryKind::Event(ev) => Some((**ev).clone()),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+fn body(e: &EventEntry) -> &str {
+    match &e.content {
+        EventContent::Text { body, .. } => body,
+        EventContent::Notice(text) => text,
+        _ => "",
+    }
+}
+
+#[tokio::test]
+async fn renders_messages_reactions_edits_replies_and_redactions() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_state_event(f.member(alice()).display_name("Alice").into_raw_sync_state())
+                .add_timeline_event(f.text_msg("hello").sender(alice()).event_id(ev("$1")))
+                .add_timeline_event(f.emote("waves").sender(alice()).event_id(ev("$2")))
+                .add_timeline_event(f.notice("build passed").sender(alice()).event_id(ev("$3")))
+                .add_timeline_event(f.text_html("**bold**", "<b>bold</b>").sender(me()).event_id(ev("$4")))
+                .add_timeline_event(f.reaction(ev("$1"), "👍").sender(me()).event_id(ev("$r1")))
+                .add_timeline_event(f.reaction(ev("$1"), "👍").sender(alice()).event_id(ev("$r2")))
+                .add_timeline_event(f.reaction(ev("$1"), "🎉").sender(alice()).event_id(ev("$r3")))
+                .add_timeline_event(f.text_msg("typo").sender(alice()).event_id(ev("$5")))
+                .add_timeline_event(
+                    f.text_msg("* fixed")
+                        .sender(alice())
+                        .edit(ev("$5"), msg_content("fixed"))
+                        .event_id(ev("$6")),
+                )
+                .add_timeline_event(f.text_msg("oops").sender(alice()).event_id(ev("$7")))
+                .add_timeline_event(f.redaction(ev("$7")).sender(alice()).event_id(ev("$8")))
+                .add_timeline_event(f.text_msg("reply!").sender(me()).reply_to(ev("$1")).event_id(ev("$9"))),
+        )
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline);
+    let events = watched.until("all messages", |e| e.iter().any(|e| e.key == "$9")).await;
+
+    let by_key = |k: &str| events.iter().find(|e| e.key == k).unwrap_or_else(|| panic!("no {k}"));
+
+    let hello = by_key("$1");
+    assert_eq!(body(hello), "hello");
+    assert_eq!(hello.sender.name, "Alice");
+    assert!(!hello.is_own);
+    let mut reactions = hello.reactions.clone();
+    reactions.sort_by(|a, b| a.key.cmp(&b.key));
+    assert_eq!(
+        reactions,
+        [
+            Reaction { key: "🎉".into(), count: 1, own: false },
+            Reaction { key: "👍".into(), count: 2, own: true },
+        ]
+    );
+
+    assert!(matches!(by_key("$2").content, EventContent::Text { style: TextStyle::Emote, .. }));
+    assert!(matches!(by_key("$3").content, EventContent::Text { style: TextStyle::Notice, .. }));
+    match &by_key("$4").content {
+        EventContent::Text { html, .. } => assert_eq!(html.as_deref(), Some("<b>bold</b>")),
+        other => panic!("{other:?}"),
+    }
+    assert!(by_key("$4").is_own && by_key("$4").can_edit);
+
+    let edited = by_key("$5");
+    assert_eq!(body(edited), "fixed");
+    assert!(edited.edited);
+    assert!(events.iter().all(|e| e.key != "$6"), "edits fold into the original");
+
+    assert_eq!(by_key("$7").content, EventContent::Redacted);
+
+    let reply = by_key("$9").reply_to.clone().expect("reply details");
+    assert_eq!(reply.event_id, "$1");
+    assert_eq!(reply.sender_name.as_deref(), Some("Alice"));
+    assert_eq!(reply.text.as_deref(), Some("hello"));
+}
+
+fn msg_content(
+    body: &str,
+) -> matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation {
+    matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation::text_plain(body)
+}
+
+#[tokio::test]
+async fn sent_messages_show_up_immediately_and_then_as_sent() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id())).await;
+    server
+        .mock_room_send()
+        .body_matches_partial_json(json!({ "body": "hi **there**", "format": "org.matrix.custom.html" }))
+        .ok(ev("$sent"))
+        .expect(1)
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    timeline.send_text("hi **there**", None).await.unwrap();
+
+    let events = watched.until("local echo", |e| e.iter().any(|e| body(e) == "hi **there**")).await;
+    let echo = events.iter().find(|e| body(e) == "hi **there**").unwrap();
+    assert!(echo.is_own);
+    watched
+        .until("sent", |e| e.iter().any(|e| body(e) == "hi **there**" && e.send_state == SendState::Sent))
+        .await;
+}
+
+#[tokio::test]
+async fn rejected_messages_are_marked_failed() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id())).await;
+    server
+        .mock_room_send()
+        .respond_with_code_and_json(403, json!({ "errcode": "M_FORBIDDEN", "error": "not allowed" }))
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    timeline.send_text("nope", None).await.unwrap();
+    watched
+        .until("failed", |e| e.iter().any(|e| body(e) == "nope" && e.send_state == SendState::Failed))
+        .await;
+}
+
+#[tokio::test]
+async fn replies_reference_the_original() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_timeline_event(f.text_msg("question?").sender(alice()).event_id(ev("$q"))),
+        )
+        .await;
+    server
+        .mock_room_send()
+        .body_matches_partial_json(json!({ "m.relates_to": { "m.in_reply_to": { "event_id": "$q" } } }))
+        .ok(ev("$a"))
+        .expect(1)
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    watched.until("question", |e| !e.is_empty()).await;
+    timeline.send_text("answer", Some("$q")).await.unwrap();
+    let events = watched.until("reply echo", |e| e.iter().any(|e| body(e) == "answer")).await;
+    let reply = events.iter().find(|e| body(e) == "answer").unwrap();
+    assert_eq!(reply.reply_to.as_ref().unwrap().event_id, "$q");
+}
+
+#[tokio::test]
+async fn reactions_toggle() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_timeline_event(f.text_msg("nice").sender(alice()).event_id(ev("$m"))),
+        )
+        .await;
+    server.mock_room_send().ok(ev("$reaction")).mount().await;
+    server.mock_room_redact().ok(ev("$unreact")).mount().await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    watched.until("message", |e| !e.is_empty()).await;
+
+    timeline.toggle_reaction("$m", "❤️").await.unwrap();
+    watched
+        .until("reaction added", |e| {
+            e[0].reactions == [Reaction { key: "❤️".into(), count: 1, own: true }]
+        })
+        .await;
+    timeline.toggle_reaction("$m", "❤️").await.unwrap();
+    watched.until("reaction removed", |e| e[0].reactions.is_empty()).await;
+}
+
+#[tokio::test]
+async fn older_messages_load_on_demand() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_timeline_event(f.text_msg("newest").sender(alice()).event_id(ev("$new")))
+                .set_timeline_limited()
+                .set_timeline_prev_batch("before-new"),
+        )
+        .await;
+    server
+        .mock_room_messages()
+        .match_from("before-new")
+        .ok(RoomMessagesResponseTemplate::default().events(vec![
+            f.text_msg("older").sender(alice()).event_id(ev("$old2")).into_raw_timeline(),
+            f.text_msg("oldest").sender(alice()).event_id(ev("$old1")).into_raw_timeline(),
+        ]))
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    watched.until("newest", |e| e.len() == 1).await;
+
+    let reached_start = timeline.load_older(20).await.unwrap();
+    assert!(reached_start, "no end token means there is nothing older");
+    let events = watched.until("older messages", |e| e.len() == 3).await;
+    assert_eq!(events.iter().map(body).collect::<Vec<_>>(), ["oldest", "older", "newest"]);
+}
+
+#[tokio::test]
+async fn unknown_rooms_are_an_error() {
+    let (_server, tessera, _dir) = logged_in().await;
+    assert!(tessera.timeline("!nope:localhost").await.is_err());
+}

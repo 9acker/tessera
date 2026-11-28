@@ -1,5 +1,6 @@
 //! The API the Flutter app sees. Keep this thin: logic belongs in `tessera-core`.
 
+use std::ops::ControlFlow;
 use std::sync::{Arc, LazyLock};
 
 use anyhow::Result;
@@ -18,7 +19,7 @@ static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
         .expect("failed to start tokio runtime")
 });
 
-async fn on_runtime<T: Send + 'static>(
+pub(crate) async fn on_runtime<T: Send + 'static>(
     fut: impl std::future::Future<Output = Result<T>> + Send + 'static,
 ) -> Result<T> {
     RUNTIME.spawn(fut).await?
@@ -38,7 +39,7 @@ pub fn init_app() {
 /// A logged-in account. Opaque on the Dart side.
 #[frb(opaque)]
 pub struct TesseraClient {
-    inner: Arc<Tessera>,
+    pub(crate) inner: Arc<Tessera>,
 }
 
 /// Logs in with a password. `server` is a server name or homeserver URL.
@@ -83,13 +84,17 @@ impl TesseraClient {
         .await
     }
 
-    /// Emits the full chat list whenever it changes.
+    /// Emits the full chat list whenever it changes. Stops when the Dart stream is
+    /// cancelled.
     pub async fn watch_rooms(&self, sink: StreamSink<Vec<ChatListEntry>>) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move {
             inner
                 .watch_rooms(move |rooms| {
-                    let _ = sink.add(rooms.into_iter().map(ChatListEntry::from).collect());
+                    match sink.add(rooms.into_iter().map(ChatListEntry::from).collect()) {
+                        Ok(()) => ControlFlow::Continue(()),
+                        Err(_) => ControlFlow::Break(()),
+                    }
                 })
                 .await
         })
@@ -113,6 +118,10 @@ pub struct ChatListEntry {
     pub unread_mentions: u32,
     /// Milliseconds since the Unix epoch.
     pub last_activity: Option<i64>,
+    /// One line of the newest message, e.g. "See you tomorrow!".
+    pub last_message: Option<String>,
+    /// Who sent it: a display name, or empty when it was the user.
+    pub last_message_sender: Option<String>,
 }
 
 impl From<RoomSummary> for ChatListEntry {
@@ -126,6 +135,14 @@ impl From<RoomSummary> for ChatListEntry {
             unread_messages: r.unread_messages.try_into().unwrap_or(u32::MAX),
             unread_mentions: r.unread_mentions.try_into().unwrap_or(u32::MAX),
             last_activity: r.last_activity.and_then(|t| t.try_into().ok()),
+            last_message_sender: r.last_message.as_ref().map(|m| {
+                if m.is_own {
+                    String::new()
+                } else {
+                    m.sender_name.clone()
+                }
+            }),
+            last_message: r.last_message.map(|m| m.text),
         }
     }
 }

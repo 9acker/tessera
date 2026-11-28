@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:tessera/src/rust/api/client.dart';
+import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/src/rust/frb_generated.dart';
 
 /// Stands in for the Rust core so widget tests run without the native library.
@@ -92,8 +93,117 @@ class FakeClient implements TesseraClient {
   @override
   Future<void> logout() async => logouts++;
 
+  /// Timelines opened so far, by room ID.
+  final timelines = <String, FakeTimeline>{};
+
+  @override
+  Future<ChatTimeline> openTimeline({required String roomId}) async =>
+      timelines.putIfAbsent(roomId, FakeTimeline.new);
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Records actions; tests push diffs into [changes] as Rust would.
+class FakeTimeline implements ChatTimeline {
+  final changes = StreamController<List<TimelineChange>>.broadcast();
+  final sent = <({String body, String? replyTo})>[];
+  final edits = <({String key, String body})>[];
+  final reactions = <({String key, String reaction})>[];
+  final deleted = <String>[];
+  int markReads = 0;
+  int olderLoads = 0;
+  bool startReached = false;
+
+  @override
+  Stream<List<TimelineChange>> watch() => changes.stream;
+
+  void reset(List<TimelineRow> rows) =>
+      changes.add([TimelineChange(op: ChangeOp.reset, index: 0, items: rows)]);
+
+  void push(TimelineRow row) => changes.add([
+    TimelineChange(op: ChangeOp.pushBack, index: 0, items: [row]),
+  ]);
+
+  void replace(int index, TimelineRow row) => changes.add([
+    TimelineChange(op: ChangeOp.replace, index: index, items: [row]),
+  ]);
+
+  @override
+  Future<void> sendText({required String body, String? replyTo}) async =>
+      sent.add((body: body, replyTo: replyTo));
+
+  @override
+  Future<void> editText({required String key, required String body}) async =>
+      edits.add((key: key, body: body));
+
+  @override
+  Future<void> toggleReaction({
+    required String key,
+    required String reaction,
+  }) async => reactions.add((key: key, reaction: reaction));
+
+  @override
+  Future<void> delete({required String key}) async => deleted.add(key);
+
+  @override
+  Future<void> markRead() async => markReads++;
+
+  @override
+  Future<bool> loadOlder({required int count}) async {
+    olderLoads++;
+    return startReached;
+  }
+
+  @override
+  Future<void> loadReplyDetails({required String key}) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Today at [hour]:[minute], so day dividers and clock times are predictable.
+int today(int hour, [int minute = 0]) {
+  final n = DateTime.now();
+  return DateTime(n.year, n.month, n.day, hour, minute).millisecondsSinceEpoch;
+}
+
+TimelineRow dayRow(int ts) =>
+    TimelineRow(id: 'day-$ts', kind: RowKind.dayDivider, timestamp: ts);
+
+TimelineRow msg(
+  String key,
+  String text, {
+  String sender = '@bob:example.org',
+  String? name,
+  bool own = false,
+  int? ts,
+  MessageKind kind = MessageKind.text,
+  ReplyQuote? reply,
+  List<ReactionCount> reactions = const [],
+  DeliveryState delivery = DeliveryState.sent,
+  bool edited = false,
+}) {
+  final senderId = own ? '@alice:example.org' : sender;
+  return TimelineRow(
+    id: 'row-$key',
+    kind: RowKind.message,
+    timestamp: ts ?? today(12),
+    message: ChatMessage(
+      key: key,
+      senderId: senderId,
+      senderName: name ?? (own ? 'Alice' : 'Bob'),
+      isOwn: own,
+      kind: kind,
+      text: text,
+      reply: reply,
+      reactions: reactions,
+      delivery: delivery,
+      edited: edited,
+      canReply: true,
+      canEdit: own,
+    ),
+  );
 }
 
 ChatListEntry room(
@@ -104,6 +214,8 @@ ChatListEntry room(
   bool direct = false,
   bool invite = false,
   int? lastActivity,
+  String? lastMessage,
+  String? lastSender,
 }) => ChatListEntry(
   id: id ?? '!$name:example.org',
   name: name,
@@ -112,6 +224,8 @@ ChatListEntry room(
   unreadMessages: unread,
   unreadMentions: mentions,
   lastActivity: lastActivity,
+  lastMessage: lastMessage,
+  lastMessageSender: lastSender,
 );
 
 FakeRust? _installed;

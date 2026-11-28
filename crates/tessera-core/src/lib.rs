@@ -9,6 +9,7 @@ pub mod packs;
 pub mod rooms;
 pub mod secrets;
 pub mod session;
+pub mod timeline;
 
 pub use rooms::RoomSummary;
 pub use session::Tessera;

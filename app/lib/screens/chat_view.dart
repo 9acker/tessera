@@ -1,0 +1,283 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../src/rust/api/client.dart';
+import '../src/rust/api/timeline.dart';
+import '../state/timeline_controller.dart';
+import '../widgets/avatar.dart';
+import '../widgets/composer.dart';
+import '../widgets/message_bubble.dart';
+import '../widgets/time_format.dart';
+
+/// Messages from the same sender within this gap are grouped into one run.
+const _groupGap = Duration(minutes: 5);
+
+/// An open chat: header, messages and composer. Used as the right pane on wide
+/// screens and inside [ChatScreen] on phones.
+class ChatView extends StatefulWidget {
+  const ChatView({
+    super.key,
+    required this.client,
+    required this.room,
+    this.showBack = false,
+  });
+
+  final TesseraClient client;
+  final ChatListEntry room;
+
+  /// Phones show a back arrow; the desktop sidebar doesn't need one.
+  final bool showBack;
+
+  @override
+  State<ChatView> createState() => _ChatViewState();
+}
+
+class _ChatViewState extends State<ChatView> {
+  late TimelineController _c;
+  final _scroll = ScrollController();
+  String? _lastNewestKey;
+
+  @override
+  void initState() {
+    super.initState();
+    _open();
+    _scroll.addListener(_maybeLoadOlder);
+  }
+
+  void _open() {
+    _c = TimelineController(client: widget.client, roomId: widget.room.id)
+      ..addListener(_onChange);
+    _lastNewestKey = null;
+  }
+
+  @override
+  void didUpdateWidget(ChatView old) {
+    super.didUpdateWidget(old);
+    if (old.room.id != widget.room.id) {
+      _c
+        ..removeListener(_onChange)
+        ..dispose();
+      _open();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c
+      ..removeListener(_onChange)
+      ..dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onChange() {
+    // A new newest message while the chat is open: it has been seen.
+    final key = _c.rows.reversed
+        .map((r) => r.message?.key)
+        .nonNulls
+        .firstOrNull;
+    if (key != null && key != _lastNewestKey) {
+      _lastNewestKey = key;
+      _c.markRead();
+    }
+    setState(() {});
+  }
+
+  /// The list is reversed (newest at the bottom, offset 0), so "older" is the far end.
+  void _maybeLoadOlder() {
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position;
+    if (pos.pixels > pos.maxScrollExtent - 600) _c.loadOlder();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final room = widget.room;
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: widget.showBack,
+        titleSpacing: widget.showBack ? 0 : 16,
+        title: Row(
+          children: [
+            InitialsAvatar(name: room.name, seed: room.id, size: 36),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                room.name.isEmpty ? 'Unnamed chat' : room.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        shape: Border(
+          bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(child: _messages(context)),
+          Composer(controller: _c),
+        ],
+      ),
+    );
+  }
+
+  Widget _messages(BuildContext context) {
+    if (_c.error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Could not open this chat.\n${_c.error}',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+    if (!_c.loaded) return const Center(child: CircularProgressIndicator());
+
+    final rows = _c.rows;
+    final actions = MessageActions(
+      onReply: _c.replyTo,
+      onReact: (m, r) => _c.react(m, r),
+      onEdit: _c.edit,
+      onDelete: (m) => _confirmDelete(context, m),
+    );
+    final showSender = !widget.room.isDirect;
+    // +1 for the "loading older" / "start of chat" footer at the top.
+    return ListView.builder(
+      controller: _scroll,
+      reverse: true,
+      padding: const EdgeInsets.only(bottom: 8),
+      itemCount: rows.length + 1,
+      itemBuilder: (context, i) {
+        if (i == rows.length) {
+          return _Top(loading: _c.loadingOlder, reachedStart: _c.reachedStart);
+        }
+        final index = rows.length - 1 - i;
+        final row = rows[index];
+        return KeyedSubtree(
+          key: ValueKey(row.id),
+          child: switch (row.kind) {
+            RowKind.dayDivider => _DayDivider(
+              DateTime.fromMillisecondsSinceEpoch(row.timestamp.toInt()),
+            ),
+            RowKind.readMarker => const SizedBox.shrink(),
+            RowKind.timelineStart => const SizedBox.shrink(),
+            RowKind.message => MessageBubble(
+              message: row.message!,
+              timestamp: DateTime.fromMillisecondsSinceEpoch(
+                row.timestamp.toInt(),
+              ),
+              first: !_sameRun(rows, index - 1, index),
+              last: !_sameRun(rows, index, index + 1),
+              showSender: showSender,
+              actions: actions,
+            ),
+          },
+        );
+      },
+    );
+  }
+
+  /// Whether rows [a] and [b] (adjacent) are messages in one run from the same sender.
+  static bool _sameRun(List<TimelineRow> rows, int a, int b) {
+    if (a < 0 || b >= rows.length) return false;
+    final x = rows[a], y = rows[b];
+    final mx = x.message, my = y.message;
+    if (mx == null || my == null) return false;
+    if (mx.kind == MessageKind.roomEvent || my.kind == MessageKind.roomEvent) {
+      return false;
+    }
+    final gap = Duration(
+      milliseconds: (y.timestamp - x.timestamp).toInt().abs(),
+    );
+    return mx.senderId == my.senderId && gap < _groupGap;
+  }
+
+  Future<void> _confirmDelete(BuildContext context, ChatMessage m) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete message?'),
+        content: const Text('It will be removed for everyone in this chat.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _c.delete(m);
+  }
+}
+
+/// Phone route around [ChatView].
+class ChatScreen extends StatelessWidget {
+  const ChatScreen({super.key, required this.client, required this.room});
+  final TesseraClient client;
+  final ChatListEntry room;
+
+  @override
+  Widget build(BuildContext context) =>
+      ChatView(client: client, room: room, showBack: true);
+}
+
+class _DayDivider extends StatelessWidget {
+  const _DayDivider(this.day);
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(dayLabel(day), style: theme.textTheme.labelMedium),
+        ),
+      ),
+    );
+  }
+}
+
+class _Top extends StatelessWidget {
+  const _Top({required this.loading, required this.reachedStart});
+  final bool loading;
+  final bool reachedStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      height: 56,
+      child: Center(
+        child: loading
+            ? const SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              )
+            : reachedStart
+            ? Text(
+                'This is the beginning of the chat',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              )
+            : null,
+      ),
+    );
+  }
+}

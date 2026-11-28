@@ -38,9 +38,18 @@ class InitialsAvatar extends StatelessWidget {
     return s.isEmpty ? '?' : s;
   }
 
+  /// Stable per [seed] across runs (`String.hashCode` is not guaranteed to be).
+  static Color colorFor(String seed) {
+    var h = 0;
+    for (final c in seed.codeUnits) {
+      h = (h * 31 + c) & 0x7fffffff;
+    }
+    return _palette[h % _palette.length];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final color = _palette[seed.hashCode.abs() % _palette.length];
+    final color = colorFor(seed);
     return CircleAvatar(
       radius: size / 2,
       backgroundColor: color,

@@ -1,0 +1,356 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tessera/app.dart';
+import 'package:tessera/src/rust/api/timeline.dart';
+import 'package:tessera/state/session.dart';
+
+import 'fake_rust.dart';
+
+late FakeRust rust;
+
+Future<void> settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+void setWindow(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+final family = room(
+  'Family',
+  id: '!family:example.org',
+  lastMessage: 'Dinner at 7?',
+  lastSender: 'Bob',
+);
+
+/// Logged in, chat list showing [family] (and a DM), nothing opened yet.
+Future<void> home(WidgetTester tester) async {
+  rust.onRestore = () async => rust.client;
+  final session = SessionController(dataDir: () async => '/tmp/tessera-test');
+  await tester.pumpWidget(TesseraApp(session: session));
+  await session.restore();
+  await settle(tester);
+  rust.client.rooms.add([
+    family,
+    room(
+      'Carol',
+      id: '!carol:example.org',
+      direct: true,
+      lastMessage: 'ok!',
+      lastSender: 'Carol',
+    ),
+  ]);
+  await settle(tester);
+}
+
+/// Opens [family] and fills its timeline with [rows].
+Future<FakeTimeline> openFamily(
+  WidgetTester tester,
+  List<TimelineRow> rows,
+) async {
+  await tester.tap(find.text('Family').first);
+  await settle(tester);
+  final t = rust.client.timelines['!family:example.org']!;
+  t.reset(rows);
+  await settle(tester);
+  return t;
+}
+
+void main() {
+  setUp(() => rust = installFakeRust());
+
+  group('layout', () {
+    testWidgets('wide windows show the list and the open chat side by side', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      expect(find.text('Pick a chat to start'), findsOneWidget);
+
+      await openFamily(tester, [msg(r'$1', 'hello')]);
+      expect(find.text('Chats'), findsOneWidget, reason: 'list stays visible');
+      expect(find.text('hello'), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+
+      // Switching chats replaces the right pane.
+      await tester.tap(find.text('Carol'));
+      await settle(tester);
+      expect(
+        rust.client.timelines.keys,
+        containsAll(['!family:example.org', '!carol:example.org']),
+      );
+      expect(find.text('hello'), findsNothing);
+    });
+
+    testWidgets('phones open a chat as its own screen', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      await openFamily(tester, [msg(r'$1', 'hello')]);
+      expect(find.text('Chats'), findsNothing);
+      expect(find.byType(BackButton), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(find.text('Chats'), findsOneWidget);
+    });
+
+    testWidgets('the chat list previews the last message', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      expect(find.text('Bob: Dinner at 7?'), findsOneWidget);
+      expect(find.text('ok!'), findsOneWidget, reason: 'DMs skip the name');
+    });
+  });
+
+  group('messages', () {
+    testWidgets('render text, runs, dividers, quotes, reactions and states', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 900));
+      await home(tester);
+      await openFamily(tester, [
+        dayRow(today(0)),
+        msg(r'$1', 'first', ts: today(12, 0)),
+        msg(r'$2', 'second', ts: today(12, 1)),
+        msg(
+          r'$3',
+          'mine',
+          own: true,
+          ts: today(12, 2),
+          reactions: [ReactionCount(key: '👍', count: 2, own: true)],
+        ),
+        msg(
+          r'$4',
+          'answer',
+          ts: today(12, 3),
+          reply: const ReplyQuote(
+            key: r'$3',
+            senderName: 'Alice',
+            text: 'mine',
+          ),
+        ),
+        msg(r'$5', '', kind: MessageKind.deleted, ts: today(12, 4)),
+        msg(r'$6', '', kind: MessageKind.undecryptable, ts: today(12, 5)),
+        msg(
+          r'$7',
+          'Carol joined',
+          kind: MessageKind.roomEvent,
+          ts: today(12, 6),
+        ),
+        msg(
+          r'$8',
+          'fixed',
+          own: true,
+          edited: true,
+          ts: today(12, 7),
+          delivery: DeliveryState.failed,
+        ),
+      ]);
+
+      expect(find.text('Today'), findsOneWidget);
+      // Bob's two messages form one run: his name appears once for it.
+      expect(
+        find.text('Bob'),
+        findsNWidgets(2),
+        reason: 'one run for the first two, then again after Alice',
+      );
+      expect(find.text('👍 2'), findsOneWidget);
+      expect(find.text('Alice'), findsOneWidget, reason: 'quote header');
+      expect(find.text('Message deleted'), findsOneWidget);
+      expect(find.text('Waiting for this message’s key'), findsOneWidget);
+      expect(find.text('Carol joined'), findsOneWidget);
+      expect(find.textContaining('edited'), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    });
+
+    testWidgets('live updates add and change messages', (tester) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+
+      t.push(
+        msg('txn1', 'on its way', own: true, delivery: DeliveryState.sending),
+      );
+      await settle(tester);
+      expect(find.text('on its way'), findsOneWidget);
+      expect(find.byIcon(Icons.schedule), findsOneWidget);
+
+      t.replace(1, msg(r'$2', 'on its way', own: true));
+      await settle(tester);
+      expect(find.byIcon(Icons.schedule), findsNothing);
+      expect(find.byIcon(Icons.check), findsOneWidget);
+    });
+
+    testWidgets('opening a chat and new messages mark it read', (tester) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      expect(t.markReads, 1);
+      t.push(msg(r'$2', 'new'));
+      await settle(tester);
+      expect(t.markReads, 2);
+    });
+
+    testWidgets('short chats load older messages to fill the screen', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      expect(t.olderLoads, 1);
+    });
+  });
+
+  group('composer', () {
+    testWidgets('Enter sends, Shift+Enter does not', (tester) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+
+      await tester.enterText(find.byType(TextField), 'hi **all**');
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await settle(tester);
+      expect(t.sent, isEmpty);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(t.sent.single, (body: 'hi **all**', replyTo: null));
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+    });
+
+    testWidgets('the send button sends; empty text cannot be sent', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      final send = find.widgetWithIcon(IconButton, Icons.send_rounded);
+      expect(tester.widget<IconButton>(send).onPressed, isNull);
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      expect(tester.widget<IconButton>(send).onPressed, isNull);
+      await tester.enterText(find.byType(TextField), 'from my phone');
+      await tester.pump();
+      await tester.tap(send);
+      await settle(tester);
+      expect(t.sent.single.body, 'from my phone');
+    });
+
+    testWidgets('reply from the message menu', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'question?')]);
+
+      await tester.longPress(find.text('question?'));
+      await settle(tester);
+      await tester.tap(find.text('Reply'));
+      await settle(tester);
+      expect(find.text('Replying to Bob'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'answer');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await settle(tester);
+      expect(t.sent.single, (body: 'answer', replyTo: r'$1'));
+      expect(find.text('Replying to Bob'), findsNothing);
+    });
+
+    testWidgets('cancelling a reply keeps it a plain message', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'question?')]);
+      await tester.longPress(find.text('question?'));
+      await settle(tester);
+      await tester.tap(find.text('Reply'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Cancel'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'unrelated');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await settle(tester);
+      expect(t.sent.single.replyTo, isNull);
+    });
+
+    testWidgets('edit an own message', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'teh plan', own: true)]);
+
+      await tester.longPress(find.text('teh plan'));
+      await settle(tester);
+      expect(find.text('Delete'), findsOneWidget);
+      await tester.tap(find.text('Edit'));
+      await settle(tester);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, 'teh plan');
+
+      await tester.enterText(find.byType(TextField), 'the plan');
+      await tester.tap(find.byTooltip('Save'));
+      await settle(tester);
+      expect(t.edits.single, (key: r'$1', body: 'the plan'));
+      expect(t.sent, isEmpty);
+    });
+
+    testWidgets("others' messages cannot be edited or deleted", (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      await openFamily(tester, [msg(r'$1', 'not yours')]);
+      await tester.longPress(find.text('not yours'));
+      await settle(tester);
+      expect(find.text('Reply'), findsOneWidget);
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Delete'), findsNothing);
+    });
+
+    testWidgets('delete asks first', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'regret', own: true)]);
+      await tester.longPress(find.text('regret'));
+      await settle(tester);
+      await tester.tap(find.text('Delete'));
+      await settle(tester);
+      expect(find.text('Delete message?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await settle(tester);
+      expect(t.deleted, [r'$1']);
+    });
+  });
+
+  group('reactions', () {
+    testWidgets('tapping a reaction toggles it', (tester) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [
+        msg(
+          r'$1',
+          'nice',
+          reactions: [ReactionCount(key: '🎉', count: 1, own: false)],
+        ),
+      ]);
+      await tester.tap(find.text('🎉'));
+      await settle(tester);
+      expect(t.reactions.single, (key: r'$1', reaction: '🎉'));
+    });
+
+    testWidgets('quick reactions from the menu', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'nice')]);
+      await tester.longPress(find.text('nice'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('React 😂'));
+      await settle(tester);
+      expect(t.reactions.single, (key: r'$1', reaction: '😂'));
+    });
+  });
+}
