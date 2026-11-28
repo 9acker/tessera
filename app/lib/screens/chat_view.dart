@@ -99,7 +99,12 @@ class _ChatViewState extends State<ChatView> {
         titleSpacing: widget.showBack ? 0 : 16,
         title: Row(
           children: [
-            InitialsAvatar(name: room.name, seed: room.id, size: 36),
+            InitialsAvatar(
+              name: room.name,
+              seed: room.id,
+              size: 36,
+              image: room.avatarUrl,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(

@@ -33,6 +33,14 @@ Future<TesseraClient?> restore({required String dataDir}) =>
 abstract class TesseraClient implements RustOpaqueInterface {
   Future<void> logout();
 
+  /// Bytes of an image (avatar, photo, sticker) by media handle or `mxc://` URI.
+  /// `max_size` asks for a server thumbnail at least that many pixels wide.
+  Future<Uint8List> media({
+    required String handle,
+    int? maxSize,
+    required bool animated,
+  });
+
   Future<ChatTimeline> openTimeline({required String roomId});
 
   Future<void> startSync();

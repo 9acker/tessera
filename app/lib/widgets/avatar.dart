@@ -1,18 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Initials on a stable colour derived from [seed]. Image avatars come later
-/// (they need authenticated media from the Rust side).
+import 'mxc_image.dart';
+
+/// A round avatar: the picture at [image] (a media handle) when there is one,
+/// otherwise initials on a stable colour derived from [seed]. The initials also
+/// show while the picture loads or if it fails.
 class InitialsAvatar extends StatelessWidget {
   const InitialsAvatar({
     super.key,
     required this.name,
     required this.seed,
     this.size = 48,
+    this.image,
   });
 
   final String name;
   final String seed;
   final double size;
+  final String? image;
 
   static const _palette = [
     Color(0xFF2E7D6B),
@@ -50,7 +55,7 @@ class InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = colorFor(seed);
-    return CircleAvatar(
+    final initials = CircleAvatar(
       radius: size / 2,
       backgroundColor: color,
       child: Text(
@@ -60,6 +65,18 @@ class InitialsAvatar extends StatelessWidget {
           fontWeight: FontWeight.w600,
           fontSize: size * 0.36,
         ),
+      ),
+    );
+    final image = this.image;
+    if (image == null || image.isEmpty) return initials;
+    final px = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
+    return ClipOval(
+      child: MxcImage(
+        handle: image,
+        maxSize: px,
+        width: size,
+        height: size,
+        placeholder: initials,
       ),
     );
   }

@@ -101,6 +101,13 @@ impl TesseraClient {
         .await
     }
 
+    /// Bytes of an image (avatar, photo, sticker) by media handle or `mxc://` URI.
+    /// `max_size` asks for a server thumbnail at least that many pixels wide.
+    pub async fn media(&self, handle: String, max_size: Option<u32>, animated: bool) -> Result<Vec<u8>> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.media(&handle, max_size, animated).await }).await
+    }
+
     pub async fn logout(&self) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move { inner.logout().await }).await

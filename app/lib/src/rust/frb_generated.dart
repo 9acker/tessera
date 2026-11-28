@@ -70,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1231007797;
+  int get rustContentHash => -686825064;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -124,6 +124,13 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<void> crateApiClientTesseraClientLogout({required TesseraClient that});
+
+  Future<Uint8List> crateApiClientTesseraClientMedia({
+    required TesseraClient that,
+    required String handle,
+    int? maxSize,
+    required bool animated,
+  });
 
   Future<ChatTimeline> crateApiClientTesseraClientOpenTimeline({
     required TesseraClient that,
@@ -529,6 +536,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<Uint8List> crateApiClientTesseraClientMedia({
+    required TesseraClient that,
+    required String handle,
+    int? maxSize,
+    required bool animated,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(handle, serializer);
+          sse_encode_opt_box_autoadd_u_32(maxSize, serializer);
+          sse_encode_bool(animated, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientMediaConstMeta,
+        argValues: [that, handle, maxSize, animated],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientMediaConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_media",
+        argNames: ["that", "handle", "maxSize", "animated"],
+      );
+
+  @override
   Future<ChatTimeline> crateApiClientTesseraClientOpenTimeline({
     required TesseraClient that,
     required String roomId,
@@ -545,7 +594,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 11,
             port: port_,
           );
         },
@@ -582,7 +631,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -618,7 +667,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 13,
             port: port_,
           );
         },
@@ -649,7 +698,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -686,7 +735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 14,
+              funcId: 15,
               port: port_,
             );
           },
@@ -718,7 +767,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -754,7 +803,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -785,7 +834,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -971,8 +1020,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChatMessage dco_decode_chat_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return ChatMessage(
       key: dco_decode_String(arr[0]),
       senderId: dco_decode_String(arr[1]),
@@ -982,15 +1031,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: dco_decode_message_kind(arr[5]),
       text: dco_decode_String(arr[6]),
       html: dco_decode_opt_String(arr[7]),
-      mediaUrl: dco_decode_opt_String(arr[8]),
-      width: dco_decode_opt_box_autoadd_u_32(arr[9]),
-      height: dco_decode_opt_box_autoadd_u_32(arr[10]),
-      reply: dco_decode_opt_box_autoadd_reply_quote(arr[11]),
-      reactions: dco_decode_list_reaction_count(arr[12]),
-      delivery: dco_decode_delivery_state(arr[13]),
-      edited: dco_decode_bool(arr[14]),
-      canReply: dco_decode_bool(arr[15]),
-      canEdit: dco_decode_bool(arr[16]),
+      media: dco_decode_opt_String(arr[8]),
+      thumbnail: dco_decode_opt_String(arr[9]),
+      width: dco_decode_opt_box_autoadd_u_32(arr[10]),
+      height: dco_decode_opt_box_autoadd_u_32(arr[11]),
+      reply: dco_decode_opt_box_autoadd_reply_quote(arr[12]),
+      reactions: dco_decode_list_reaction_count(arr[13]),
+      delivery: dco_decode_delivery_state(arr[14]),
+      edited: dco_decode_bool(arr[15]),
+      canReply: dco_decode_bool(arr[16]),
+      canEdit: dco_decode_bool(arr[17]),
     );
   }
 
@@ -1368,7 +1418,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_kind = sse_decode_message_kind(deserializer);
     var var_text = sse_decode_String(deserializer);
     var var_html = sse_decode_opt_String(deserializer);
-    var var_mediaUrl = sse_decode_opt_String(deserializer);
+    var var_media = sse_decode_opt_String(deserializer);
+    var var_thumbnail = sse_decode_opt_String(deserializer);
     var var_width = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_height = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_reply = sse_decode_opt_box_autoadd_reply_quote(deserializer);
@@ -1386,7 +1437,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       kind: var_kind,
       text: var_text,
       html: var_html,
-      mediaUrl: var_mediaUrl,
+      media: var_media,
+      thumbnail: var_thumbnail,
       width: var_width,
       height: var_height,
       reply: var_reply,
@@ -1852,7 +1904,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_message_kind(self.kind, serializer);
     sse_encode_String(self.text, serializer);
     sse_encode_opt_String(self.html, serializer);
-    sse_encode_opt_String(self.mediaUrl, serializer);
+    sse_encode_opt_String(self.media, serializer);
+    sse_encode_opt_String(self.thumbnail, serializer);
     sse_encode_opt_box_autoadd_u_32(self.width, serializer);
     sse_encode_opt_box_autoadd_u_32(self.height, serializer);
     sse_encode_opt_box_autoadd_reply_quote(self.reply, serializer);
@@ -2174,6 +2227,19 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
 
   Future<void> logout() =>
       RustLib.instance.api.crateApiClientTesseraClientLogout(that: this);
+
+  /// Bytes of an image (avatar, photo, sticker) by media handle or `mxc://` URI.
+  /// `max_size` asks for a server thumbnail at least that many pixels wide.
+  Future<Uint8List> media({
+    required String handle,
+    int? maxSize,
+    required bool animated,
+  }) => RustLib.instance.api.crateApiClientTesseraClientMedia(
+    that: this,
+    handle: handle,
+    maxSize: maxSize,
+    animated: animated,
+  );
 
   Future<ChatTimeline> openTimeline({required String roomId}) => RustLib
       .instance

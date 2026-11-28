@@ -37,4 +37,5 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 matrix-sdk = { workspace = true, features = ["testing"] }
 matrix-sdk-test = "0.20.0"
 tempfile = "3"
+matrix-sdk-crypto = "0.20.0"
 serde_json.workspace = true

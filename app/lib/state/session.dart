@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/client.dart' as rust;
+import '../widgets/mxc_image.dart';
 
 enum SessionStatus { restoring, loggedOut, loggedIn }
 
@@ -13,6 +14,9 @@ class SessionController extends ChangeNotifier {
 
   SessionStatus status = SessionStatus.restoring;
   rust.TesseraClient? client;
+
+  /// Media of the logged-in account, shared by every screen.
+  MediaCache? media;
 
   final Future<String> Function() _dataDir;
 
@@ -51,6 +55,7 @@ class SessionController extends ChangeNotifier {
   Future<void> logout() async {
     final c = client;
     client = null;
+    media = null;
     status = SessionStatus.loggedOut;
     notifyListeners();
     await c?.logout();
@@ -58,6 +63,10 @@ class SessionController extends ChangeNotifier {
 
   Future<void> _activate(rust.TesseraClient c) async {
     client = c;
+    media = MediaCache(
+      (handle, maxSize, animated) =>
+          c.media(handle: handle, maxSize: maxSize, animated: animated),
+    );
     status = SessionStatus.loggedIn;
     notifyListeners();
     await c.startSync();

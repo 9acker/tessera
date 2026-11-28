@@ -5,6 +5,7 @@
 //! tested and used on its own.
 
 pub mod image_pack;
+pub mod media;
 pub mod packs;
 pub mod rooms;
 pub mod secrets;

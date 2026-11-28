@@ -16,6 +16,7 @@ use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk::ruma::events::room::message::{
     MessageFormat, MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
 };
+use matrix_sdk::ruma::events::sticker::StickerMediaSource;
 use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedTransactionId, OwnedUserId, RoomId};
 use matrix_sdk_ui::timeline::{
     EventSendState, EventTimelineItem, MembershipChange, MsgLikeKind, Profile, RoomExt, Timeline,
@@ -23,7 +24,7 @@ use matrix_sdk_ui::timeline::{
     VirtualTimelineItem,
 };
 
-use crate::Tessera;
+use crate::{Tessera, media};
 
 /// One row of a room's timeline.
 #[derive(Clone, Debug, PartialEq)]
@@ -76,15 +77,17 @@ pub enum EventContent {
         html: Option<String>,
         style: TextStyle,
     },
+    /// `media` and `thumbnail` are media handles, see [`crate::media`].
     Image {
         body: String,
-        url: Option<String>,
+        media: String,
+        thumbnail: Option<String>,
         width: Option<u32>,
         height: Option<u32>,
     },
     Sticker {
         body: String,
-        url: Option<String>,
+        media: Option<String>,
         width: Option<u32>,
         height: Option<u32>,
     },
@@ -340,14 +343,6 @@ fn sender(user_id: &str, profile: &TimelineDetails<Profile>) -> Sender {
     }
 }
 
-fn media_url(source: &MediaSource) -> Option<String> {
-    match source {
-        MediaSource::Plain(uri) => Some(uri.to_string()),
-        // Encrypted media needs decryption; handled when media loading lands.
-        MediaSource::Encrypted(file) => Some(file.url.to_string()),
-    }
-}
-
 fn content(content: &TimelineItemContent) -> EventContent {
     match content {
         TimelineItemContent::MsgLike(msg) => match &msg.kind {
@@ -359,7 +354,8 @@ fn content(content: &TimelineItemContent) -> EventContent {
                     let info = img.info.as_deref();
                     EventContent::Image {
                         body: img.body.clone(),
-                        url: media_url(&img.source),
+                        media: media::handle(&img.source),
+                        thumbnail: info.and_then(|i| i.thumbnail_source.as_ref()).map(media::handle),
                         width: info.and_then(|i| i.width).and_then(|w| w.try_into().ok()),
                         height: info.and_then(|i| i.height).and_then(|h| h.try_into().ok()),
                     }
@@ -378,12 +374,10 @@ fn content(content: &TimelineItemContent) -> EventContent {
                 let s = sticker.content();
                 EventContent::Sticker {
                     body: s.body.clone(),
-                    url: match &s.source {
-                        matrix_sdk::ruma::events::sticker::StickerMediaSource::Plain(uri) => {
-                            Some(uri.to_string())
-                        }
-                        matrix_sdk::ruma::events::sticker::StickerMediaSource::Encrypted(f) => {
-                            Some(f.url.to_string())
+                    media: match &s.source {
+                        StickerMediaSource::Plain(uri) => Some(uri.to_string()),
+                        StickerMediaSource::Encrypted(f) => {
+                            Some(media::handle(&MediaSource::Encrypted(f.clone())))
                         }
                         _ => None,
                     },

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/timeline.dart';
 import 'avatar.dart';
+import 'mxc_image.dart';
 import 'time_format.dart';
 
 /// Reactions offered in the quick-react bar.
@@ -106,7 +107,12 @@ class MessageBubble extends StatelessWidget {
         ? SizedBox(
             width: 36,
             child: last
-                ? InitialsAvatar(name: m.senderName, seed: m.senderId, size: 30)
+                ? InitialsAvatar(
+                    name: m.senderName,
+                    seed: m.senderId,
+                    size: 30,
+                    image: m.senderAvatar,
+                  )
                 : null,
           )
         : const SizedBox.shrink();
@@ -303,19 +309,13 @@ class _Body extends StatelessWidget {
           muted,
         );
       case MessageKind.image:
-        return _MediaPlaceholder(
-          icon: Icons.image_outlined,
-          label: m.text,
-          width: m.width,
-          height: m.height,
+        return _Media(
+          message: m,
+          maxBox: 280,
+          onTap: () => openImageViewer(context, m),
         );
       case MessageKind.sticker:
-        return _MediaPlaceholder(
-          icon: Icons.emoji_emotions_outlined,
-          label: m.text,
-          width: 160,
-          height: 160,
-        );
+        return _Media(message: m, maxBox: 160, animated: true);
       case MessageKind.file:
         return _IconLine(Icons.insert_drive_file_outlined, m.text, base);
       case MessageKind.video:
@@ -356,52 +356,96 @@ class _IconLine extends StatelessWidget {
   );
 }
 
-/// Media download (authenticated media) is not wired up yet: show the shape.
-class _MediaPlaceholder extends StatelessWidget {
-  const _MediaPlaceholder({
-    required this.icon,
-    required this.label,
-    this.width,
-    this.height,
+/// A photo or sticker, sized from its declared dimensions so the layout doesn't
+/// jump when it loads. Shows a tinted box with the caption until then.
+class _Media extends StatelessWidget {
+  const _Media({
+    required this.message,
+    required this.maxBox,
+    this.animated = false,
+    this.onTap,
   });
-  final IconData icon;
-  final String label;
-  final int? width;
-  final int? height;
+
+  final ChatMessage message;
+  final double maxBox;
+  final bool animated;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final m = message;
     final scheme = Theme.of(context).colorScheme;
-    var w = (width ?? 240).toDouble();
-    var h = (height ?? 180).toDouble();
-    final scale = [1.0, 280 / w, 280 / h].reduce((a, b) => a < b ? a : b);
-    w *= scale;
-    h *= scale;
-    return Container(
-      width: w.clamp(80, 280),
-      height: h.clamp(80, 280),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 32, color: scheme.outline),
-          Padding(
-            padding: const EdgeInsets.all(6),
-            child: Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-            ),
-          ),
-        ],
+    var w = (m.width ?? 240).toDouble();
+    var h = (m.height ?? 180).toDouble();
+    final scale = [1.0, maxBox / w, maxBox / h].reduce((a, b) => a < b ? a : b);
+    w = (w * scale).clamp(80, maxBox);
+    h = (h * scale).clamp(80, maxBox);
+    final placeholder = Container(
+      color: animated ? null : scheme.surfaceContainerHighest,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(6),
+      child: Text(
+        m.text,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
       ),
     );
+    final handle = m.thumbnail ?? m.media;
+    final px = (maxBox * MediaQuery.devicePixelRatioOf(context)).ceil();
+    final image = handle == null
+        ? SizedBox(width: w, height: h, child: placeholder)
+        : MxcImage(
+            handle: handle,
+            maxSize: px,
+            animated: animated,
+            width: w,
+            height: h,
+            fit: animated ? BoxFit.contain : BoxFit.cover,
+            placeholder: placeholder,
+            semanticLabel: m.text,
+          );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: onTap == null
+          ? image
+          : GestureDetector(onTap: onTap, child: image),
+    );
   }
+}
+
+/// Full-screen photo with pinch/scroll zoom; loads the original, not a thumbnail.
+void openImageViewer(BuildContext context, ChatMessage m) {
+  final handle = m.media;
+  if (handle == null) return;
+  Navigator.of(context).push(
+    PageRouteBuilder<void>(
+      opaque: false,
+      barrierColor: Colors.black,
+      pageBuilder: (context, _, _) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          title: Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        body: InteractiveViewer(
+          maxScale: 6,
+          child: Center(
+            child: MxcImage(
+              handle: handle,
+              fit: BoxFit.contain,
+              semanticLabel: m.text,
+              placeholder: const Center(child: CircularProgressIndicator()),
+            ),
+          ),
+        ),
+      ),
+      transitionsBuilder: (context, animation, _, child) =>
+          FadeTransition(opacity: animation, child: child),
+    ),
+  );
 }
 
 class _Quote extends StatelessWidget {

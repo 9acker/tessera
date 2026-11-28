@@ -173,7 +173,11 @@ class _ChatTile extends StatelessWidget {
         alpha: 0.6,
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: InitialsAvatar(name: room.name, seed: room.id),
+      leading: InitialsAvatar(
+        name: room.name,
+        seed: room.id,
+        image: room.avatarUrl,
+      ),
       title: Text(
         room.name.isEmpty ? 'Unnamed chat' : room.name,
         maxLines: 1,

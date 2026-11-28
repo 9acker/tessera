@@ -4377,6 +4377,7 @@ dependencies = [
  "indexmap",
  "keyring-core",
  "matrix-sdk",
+ "matrix-sdk-crypto",
  "matrix-sdk-test",
  "matrix-sdk-ui",
  "rand 0.9.5",

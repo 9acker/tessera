@@ -59,8 +59,11 @@ class ChatMessage {
   final String text;
   final String? html;
 
-  /// `mxc://` URL for images and stickers.
-  final String? mediaUrl;
+  /// Media handle of the image or sticker; load it with `TesseraClient::media`.
+  final String? media;
+
+  /// A smaller version the sender attached, if any (also a media handle).
+  final String? thumbnail;
   final int? width;
   final int? height;
   final ReplyQuote? reply;
@@ -79,7 +82,8 @@ class ChatMessage {
     required this.kind,
     required this.text,
     this.html,
-    this.mediaUrl,
+    this.media,
+    this.thumbnail,
     this.width,
     this.height,
     this.reply,
@@ -100,7 +104,8 @@ class ChatMessage {
       kind.hashCode ^
       text.hashCode ^
       html.hashCode ^
-      mediaUrl.hashCode ^
+      media.hashCode ^
+      thumbnail.hashCode ^
       width.hashCode ^
       height.hashCode ^
       reply.hashCode ^
@@ -123,7 +128,8 @@ class ChatMessage {
           kind == other.kind &&
           text == other.text &&
           html == other.html &&
-          mediaUrl == other.mediaUrl &&
+          media == other.media &&
+          thumbnail == other.thumbnail &&
           width == other.width &&
           height == other.height &&
           reply == other.reply &&

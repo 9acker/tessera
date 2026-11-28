@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:tessera/src/rust/api/client.dart';
@@ -93,6 +95,23 @@ class FakeClient implements TesseraClient {
   @override
   Future<void> logout() async => logouts++;
 
+  /// Media requests so far; handles in [brokenMedia] fail.
+  final mediaRequests = <({String handle, int? maxSize, bool animated})>[];
+  final brokenMedia = <String>{};
+
+  @override
+  Future<Uint8List> media({
+    required String handle,
+    int? maxSize,
+    required bool animated,
+  }) async {
+    mediaRequests.add((handle: handle, maxSize: maxSize, animated: animated));
+    if (brokenMedia.contains(handle)) {
+      throw rustError('could not load media', '404');
+    }
+    return tinyPng;
+  }
+
   /// Timelines opened so far, by room ID.
   final timelines = <String, FakeTimeline>{};
 
@@ -183,6 +202,9 @@ TimelineRow msg(
   List<ReactionCount> reactions = const [],
   DeliveryState delivery = DeliveryState.sent,
   bool edited = false,
+  String? media,
+  String? thumbnail,
+  String? avatar,
 }) {
   final senderId = own ? '@alice:example.org' : sender;
   return TimelineRow(
@@ -194,7 +216,10 @@ TimelineRow msg(
       senderId: senderId,
       senderName: name ?? (own ? 'Alice' : 'Bob'),
       isOwn: own,
+      senderAvatar: avatar,
       kind: kind,
+      media: media,
+      thumbnail: thumbnail,
       text: text,
       reply: reply,
       reactions: reactions,
@@ -216,6 +241,7 @@ ChatListEntry room(
   int? lastActivity,
   String? lastMessage,
   String? lastSender,
+  String? avatar,
 }) => ChatListEntry(
   id: id ?? '!$name:example.org',
   name: name,
@@ -226,6 +252,7 @@ ChatListEntry room(
   lastActivity: lastActivity,
   lastMessage: lastMessage,
   lastMessageSender: lastSender,
+  avatarUrl: avatar,
 );
 
 FakeRust? _installed;
@@ -236,3 +263,8 @@ FakeRust installFakeRust() {
   if (_installed == null) RustLib.initMock(api: _installed = FakeRust());
   return _installed!..reset();
 }
+
+/// A valid 1×1 PNG.
+final tinyPng = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+);

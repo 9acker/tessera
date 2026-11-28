@@ -4,6 +4,7 @@ import 'screens/chat_list_screen.dart';
 import 'screens/login_screen.dart';
 import 'state/session.dart';
 import 'theme.dart';
+import 'widgets/mxc_image.dart';
 
 class TesseraApp extends StatelessWidget {
   const TesseraApp({super.key, required this.session});
@@ -17,6 +18,16 @@ class TesseraApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      // Above the navigator, so pushed routes (chats on phones, image viewer) see it.
+      builder: (context, child) => ListenableBuilder(
+        listenable: session,
+        builder: (context, _) {
+          final media = session.media;
+          return media == null
+              ? child!
+              : MediaScope(cache: media, child: child!);
+        },
+      ),
       home: ListenableBuilder(
         listenable: session,
         builder: (context, _) => AnimatedSwitcher(

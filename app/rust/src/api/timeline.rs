@@ -190,8 +190,10 @@ pub struct ChatMessage {
     /// Plain text, caption, file name, or the room-event sentence.
     pub text: String,
     pub html: Option<String>,
-    /// `mxc://` URL for images and stickers.
-    pub media_url: Option<String>,
+    /// Media handle of the image or sticker; load it with `TesseraClient::media`.
+    pub media: Option<String>,
+    /// A smaller version the sender attached, if any (also a media handle).
+    pub thumbnail: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub reply: Option<ReplyQuote>,
@@ -217,7 +219,11 @@ pub struct ReactionCount {
 
 impl From<EventEntry> for ChatMessage {
     fn from(e: EventEntry) -> Self {
-        let (kind, text, html, media_url, width, height) = match e.content {
+        let thumbnail = match &e.content {
+            EventContent::Image { thumbnail, .. } => thumbnail.clone(),
+            _ => None,
+        };
+        let (kind, text, html, media, width, height) = match e.content {
             EventContent::Text { body, html, style } => {
                 let kind = match style {
                     TextStyle::Normal => MessageKind::Text,
@@ -226,11 +232,11 @@ impl From<EventEntry> for ChatMessage {
                 };
                 (kind, body, html, None, None, None)
             }
-            EventContent::Image { body, url, width, height } => {
-                (MessageKind::Image, body, None, url, width, height)
+            EventContent::Image { body, media, width, height, .. } => {
+                (MessageKind::Image, body, None, Some(media), width, height)
             }
-            EventContent::Sticker { body, url, width, height } => {
-                (MessageKind::Sticker, body, None, url, width, height)
+            EventContent::Sticker { body, media, width, height } => {
+                (MessageKind::Sticker, body, None, media, width, height)
             }
             EventContent::File { body, kind } => {
                 let kind = match kind {
@@ -257,7 +263,8 @@ impl From<EventEntry> for ChatMessage {
             kind,
             text,
             html,
-            media_url,
+            media,
+            thumbnail,
             width,
             height,
             reply: e.reply_to.map(|r| ReplyQuote {
