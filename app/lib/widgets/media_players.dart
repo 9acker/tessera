@@ -42,16 +42,16 @@ class _VideoTileState extends State<VideoTile> {
     final size = widget.message.size?.toInt();
     if (size == null || size > LocalPreviews.maxBytes) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _makePreview();
+      if (mounted) _makePreview(unasked: true);
     });
   }
 
-  void _makePreview() {
+  void _makePreview({bool unasked = false}) {
     final m = widget.message;
     final handle = m.media;
     final downloads = DownloadsScope.maybeOf(context);
     if (m.thumbnail != null || handle == null || downloads == null) return;
-    LocalPreviews.of(downloads, handle, m.text).then((p) {
+    LocalPreviews.of(downloads, handle, m.text, unasked: unasked).then((p) {
       if (mounted && p != null) setState(() => _local = p);
     });
   }

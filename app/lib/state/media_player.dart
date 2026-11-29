@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:video_player/video_player.dart';
-import 'package:video_thumbnail/video_thumbnail.dart' as vt;
+import 'package:tessera_media/tessera_media.dart';
 
 import '../src/rust/api/timeline.dart' show MediaPreview;
 import 'files.dart';
@@ -66,28 +67,22 @@ class PlayerPlatform {
     required bool video,
   }) async {
     try {
-      if (video && Platform.isLinux) return await _probeWithMpv(path);
+      if (Platform.isAndroid) {
+        final p = await probeMedia(path, video: video);
+        return MediaPreview(
+          thumbnail: p.frame,
+          width: p.width,
+          height: p.height,
+          durationMs: p.durationMs,
+        );
+      }
+      if (video) return await _probeWithMpv(path);
+      // Audio on the desktop: the player reads the length.
       final c = VideoPlayerController.file(File(path));
       try {
         await c.initialize().timeout(const Duration(seconds: 10));
-        final v = c.value;
-        final duration = v.duration.inMilliseconds;
-        if (!video) {
-          return MediaPreview(durationMs: duration > 0 ? duration : null);
-        }
-        final frame = await vt.VideoThumbnail.thumbnailData(
-          video: path,
-          imageFormat: vt.ImageFormat.JPEG,
-          maxWidth: 800,
-          quality: 80,
-          timeMs: _frameAt(v.duration).inMilliseconds,
-        );
-        return MediaPreview(
-          thumbnail: frame,
-          width: v.size.width > 0 ? v.size.width.round() : null,
-          height: v.size.height > 0 ? v.size.height.round() : null,
-          durationMs: duration > 0 ? duration : null,
-        );
+        final duration = c.value.duration.inMilliseconds;
+        return MediaPreview(durationMs: duration > 0 ? duration : null);
       } finally {
         await c.dispose();
       }
@@ -229,6 +224,26 @@ class NowPlaying {
   }
 }
 
+/// What the network allows, swappable in tests.
+class NetworkPlatform {
+  /// Whether media may be downloaded unasked (for previews): on phones only
+  /// over Wi-Fi or Ethernet, not mobile data. Desktops always.
+  static Future<bool> Function() autoDownloadAllowed = _allowed;
+
+  static Future<bool> _allowed() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      final kinds = await Connectivity().checkConnectivity();
+      return kinds.any(
+        (k) => k == ConnectivityResult.wifi || k == ConnectivityResult.ethernet,
+      );
+    } catch (e) {
+      debugPrint('network: $e');
+      return false;
+    }
+  }
+}
+
 /// A preview made here, for videos sent without one (e.g. through a WhatsApp
 /// bridge): a frame, plus the size and length the message may lack.
 @immutable
@@ -259,11 +274,19 @@ class LocalPreviews {
   /// Set while a probe runs; the next one waits for it.
   static Future<void>? _running;
 
+  /// [unasked]: the user didn't play the video, so only on Wi-Fi (on phones);
+  /// on mobile data nothing happens, and a later call tries again.
   static Future<LocalPreview?> of(
     Downloads downloads,
     String handle,
-    String filename,
-  ) => _made[handle] ??= _make(downloads, handle, filename);
+    String filename, {
+    bool unasked = false,
+  }) async {
+    final made = _made[handle];
+    if (made != null) return made;
+    if (unasked && !await NetworkPlatform.autoDownloadAllowed()) return null;
+    return _made[handle] ??= _make(downloads, handle, filename);
+  }
 
   static Future<LocalPreview?> _make(
     Downloads downloads,

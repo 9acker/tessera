@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Builds the Android app (arm64, the phones we use) in the tessera-dev box.
+#
+#   scripts/build-android              # release APK, quick: Rust without LTO
+#   scripts/build-android --install    # … and install it on the phone plugged in (adb)
+#   scripts/build-android --dist       # shipping build: full LTO (slow)
+#
+# Like scripts/build-desktop: Cargo's release profile has thin LTO and one codegen
+# unit, so every change re-optimised all of matrix-sdk; that's off unless --dist.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+dist=false
+install=false
+for arg in "$@"; do
+  case "$arg" in
+    --dist) dist=true ;;
+    --install) install=true ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+env=()
+if ! $dist; then
+  env=(CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+    CARGO_PROFILE_RELEASE_INCREMENTAL=true)
+fi
+
+cd "$root/app"
+"$root/scripts/dev" env "${env[@]}" \
+  flutter build apk --release --target-platform android-arm64
+apk="$root/app/build/app/outputs/flutter-apk/app-release.apk"
+echo "APK: $apk ($(du -h "$apk" | cut -f1))"
+
+if $install; then
+  "$root/scripts/dev" adb install -r "$apk"
+fi

@@ -103,6 +103,7 @@ void main() {
       durationMs: 4000,
     );
     FilePlatform.pick = () async => picked;
+    NetworkPlatform.autoDownloadAllowed = () async => true;
   });
   tearDown(() {
     NowPlaying.stop();
@@ -201,6 +202,31 @@ void main() {
       ),
     );
     expect(tile.height, greaterThan(tile.width), reason: 'portrait, as probed');
+  });
+
+  testWidgets('on mobile data, previews wait until the video is played', (
+    tester,
+  ) async {
+    NetworkPlatform.autoDownloadAllowed = () async => false;
+    await openChat(tester, [
+      msg(
+        r'$small',
+        'wa.mp4',
+        kind: MessageKind.video,
+        media: 'mxc://example.org/small',
+        size: 3000000,
+      ),
+    ]);
+    await settle(tester);
+    expect(rust.client.saved, isEmpty, reason: 'nothing downloaded unasked');
+
+    await tester.tap(find.byType(VideoTile));
+    await settle(tester);
+    await settle(tester);
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    expect(rust.client.saved, hasLength(1), reason: 'once, for playing');
+    expect(find.byKey(const ValueKey('local-preview')), findsOneWidget);
   });
 
   testWidgets('audio plays in the chat, one at a time', (tester) async {
