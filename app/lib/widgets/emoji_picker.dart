@@ -42,7 +42,19 @@ void prefetchPickerStickers(
   for (final item in pack.items.where((i) => i.sticker).take(count)) {
     media.get(item.url, maxSize: maxSize, animated: true).then((bytes) {
       if (bytes.isEmpty) return;
-      media.frames.prefetch('${item.url}|$maxSize', bytes, box: box);
+      if (isJpeg(bytes)) {
+        // A still image's plain thumbnail; the tile will use the original.
+        media.get(item.url).then((original) {
+          if (original.isEmpty) return;
+          media.frames.prefetch(
+            mediaFramesKey(item.url, null),
+            original,
+            box: box,
+          );
+        }, onError: (Object _) {});
+        return;
+      }
+      media.frames.prefetch(mediaFramesKey(item.url, maxSize), bytes, box: box);
     }, onError: (Object _) {});
   }
 }

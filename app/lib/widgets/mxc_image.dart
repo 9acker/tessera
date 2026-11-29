@@ -6,6 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'animated_frames.dart';
 
+/// Whether [b] is a JPEG (which can't be transparent).
+bool isJpeg(Uint8List b) => b.length > 2 && b[0] == 0xFF && b[1] == 0xD8;
+
+/// The frame-cache key for media [handle] loaded at [maxSize] (`null`: original).
+String mediaFramesKey(String handle, int? maxSize) =>
+    '$handle|${maxSize ?? 'original'}';
+
 /// Loads media bytes by handle; `maxSize` asks for a thumbnail.
 typedef MediaLoader = Future<Uint8List> Function(
   String handle,
@@ -161,12 +168,16 @@ class _MxcImageState extends State<MxcImage> {
     return Size(w * dpr, h * dpr);
   }
 
-  void _decodeFrames(Uint8List bytes, int gen, {bool firstFrameOnly = false}) {
+  void _decodeFrames(
+    Uint8List bytes,
+    int gen, {
+    bool firstFrameOnly = false,
+    bool original = false,
+  }) {
     final cache = _cache, box = _framesBox();
     if (cache == null || box == null) return;
     _dropFrames();
-    final key =
-        '${widget.handle}|${firstFrameOnly ? 'original' : widget.maxSize}';
+    final key = mediaFramesKey(widget.handle, original ? null : widget.maxSize);
     final ticket = _ticket = cache.frames.acquire(
       key,
       bytes,
@@ -214,11 +225,19 @@ class _MxcImageState extends State<MxcImage> {
       f.then(
         (bytes) {
           if (!mounted || gen != _generation || bytes.isEmpty) return;
-          if (!animated && widget.transparent && _isJpeg(bytes)) {
+          if (!animated && widget.transparent && isJpeg(bytes)) {
             // A JPEG thumbnail would show black where the image is transparent.
             // Animations replace it soon anyway; a still image uses the
             // original's first frame instead.
-            if (!widget.animated) _loadFirstFrameOfOriginal(cache, handle, gen);
+            if (!widget.animated) {
+              _loadOriginal(cache, handle, gen, firstFrameOnly: true);
+            }
+            return;
+          }
+          if (animated && widget.transparent && isJpeg(bytes)) {
+            // Servers answer "animated thumbnail" with a plain (JPEG) thumbnail
+            // for images that don't move: use the original to keep transparency.
+            _loadOriginal(cache, handle, gen, firstFrameOnly: false);
             return;
           }
           setState(() => animated ? _animated = bytes : _still = bytes);
@@ -243,16 +262,25 @@ class _MxcImageState extends State<MxcImage> {
     }
   }
 
-  static bool _isJpeg(Uint8List b) =>
-      b.length > 2 && b[0] == 0xFF && b[1] == 0xD8;
-
-  void _loadFirstFrameOfOriginal(MediaCache cache, String handle, int gen) {
+  /// The original file instead of a (JPEG) thumbnail; [firstFrameOnly] for
+  /// still-only places like the pack bar.
+  void _loadOriginal(
+    MediaCache cache,
+    String handle,
+    int gen, {
+    required bool firstFrameOnly,
+  }) {
     cache.get(handle).then((bytes) {
       if (!mounted || gen != _generation || bytes.isEmpty) return;
       if (_framesBox() != null) {
-        _decodeFrames(bytes, gen, firstFrameOnly: true);
+        _decodeFrames(
+          bytes,
+          gen,
+          firstFrameOnly: firstFrameOnly,
+          original: true,
+        );
       } else {
-        setState(() => _still = bytes);
+        setState(() => firstFrameOnly ? _still = bytes : _animated = bytes);
       }
     }, onError: (Object _) {});
   }

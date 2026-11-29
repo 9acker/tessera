@@ -665,4 +665,31 @@ void main() {
       reason: 'same size the picker tile asks for (1x)',
     );
   });
+
+  testWidgets('still stickers whose every thumbnail is JPEG use the original', (
+    tester,
+  ) async {
+    rust.client
+      ..jpegThumbnails = true
+      ..jpegAnimatedThumbnails = true;
+    await chat(tester, [msg(r'$1', 'hello')], packs: [catPack]);
+    await tester.tap(find.byTooltip('Emoji and stickers'));
+    await settle(tester);
+    await tester.tap(find.text('Stickers'));
+    await settle(tester);
+    expect(
+      rust.client.mediaRequests.where(
+        (r) => r.handle == 'mxc://example.org/parrot' && r.maxSize == null,
+      ),
+      isNotEmpty,
+      reason: 'the original keeps the transparency',
+    );
+    final tile = find.byWidgetPredicate(
+      (w) => w is MxcImage && w.semanticLabel == 'parrot',
+    );
+    expect(
+      find.descendant(of: tile, matching: find.byType(AnimatedFrames)),
+      findsOneWidget,
+    );
+  });
 }

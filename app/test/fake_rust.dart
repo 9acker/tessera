@@ -144,6 +144,9 @@ class FakeClient implements TesseraClient {
   /// Like servers that make JPEG thumbnails (no transparency).
   bool jpegThumbnails = false;
 
+  /// Also for "animated" thumbnails, as servers do for images that don't move.
+  bool jpegAnimatedThumbnails = false;
+
   @override
   Future<Uint8List> media({
     required String handle,
@@ -155,6 +158,7 @@ class FakeClient implements TesseraClient {
       throw rustError('could not load media', '404');
     }
     if (jpegThumbnails && maxSize != null && !animated) return fakeJpeg;
+    if (jpegAnimatedThumbnails && maxSize != null && animated) return fakeJpeg;
     return tinyPng;
   }
 
