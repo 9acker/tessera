@@ -6,6 +6,47 @@ import 'emoji_data.dart';
 import '../state/pack_usage.dart';
 import 'mxc_image.dart';
 
+/// Sticker tiles in the picker: cell size and the image inside it (logical px).
+const stickerCell = 104.0;
+const stickerImage = stickerCell - 8;
+
+/// Warms up the frames of the stickers the picker shows first on its Stickers tab
+/// (the pack it would open on), so opening it is instant. Background priority;
+/// the keys match what the picker's tiles ask for.
+void prefetchPickerStickers(
+  BuildContext context,
+  List<ImagePack> packs, {
+  int count = 12,
+}) {
+  final media = MediaScope.maybeOf(context);
+  if (media == null) return;
+  final usage = PackUsageScope.maybeOf(context);
+  final stickerPacks = [
+    for (final p in packs)
+      if (p.items.any((i) => i.sticker)) p,
+  ];
+  if (stickerPacks.isEmpty) return;
+  final chosen = EmojiPickerState.lastPack[PickerTab.stickers];
+  final recent = PackUsage.sortByRecent(
+    stickerPacks,
+    (p) => p,
+    usage?.snapshot() ?? const {},
+  );
+  final pack = recent.firstWhere(
+    (p) => packKey(p) == chosen,
+    orElse: () => recent.first,
+  );
+  final dpr = MediaQuery.devicePixelRatioOf(context);
+  final maxSize = (stickerCell * dpr).ceil();
+  final box = Size(stickerImage * dpr, stickerImage * dpr);
+  for (final item in pack.items.where((i) => i.sticker).take(count)) {
+    media.get(item.url, maxSize: maxSize, animated: true).then((bytes) {
+      if (bytes.isEmpty) return;
+      media.frames.prefetch('${item.url}|$maxSize', bytes, box: box);
+    }, onError: (Object _) {});
+  }
+}
+
 enum PickerTab { emoji, custom, stickers }
 
 /// Standard emoji, the user's custom emoji and stickers, with search.
@@ -32,10 +73,10 @@ class EmojiPicker extends StatefulWidget {
   final void Function(PackItem) onSticker;
 
   @override
-  State<EmojiPicker> createState() => _EmojiPickerState();
+  State<EmojiPicker> createState() => EmojiPickerState();
 }
 
-class _EmojiPickerState extends State<EmojiPicker> {
+class EmojiPickerState extends State<EmojiPicker> {
   /// Remembered while the app runs, so sticker users land on stickers.
   static PickerTab lastTab = PickerTab.emoji;
 
@@ -313,7 +354,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
     List<(ImagePack, List<PackItem>)> sections, {
     required bool stickers,
   }) {
-    final cell = stickers ? 104.0 : 48.0;
+    final cell = stickers ? stickerCell : 48.0;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return [
       for (final (pack, items) in sections) ...[

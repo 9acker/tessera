@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -29,10 +31,25 @@ class _ComposerState extends State<Composer> {
 
   TimelineController get c => widget.controller;
 
+  bool _prefetched = false;
+  Timer? _prefetchTimer;
+
+  /// Once the chat's packs are known, warm up the picker's first stickers.
+  void _maybePrefetch() {
+    if (_prefetched || c.packs.isEmpty) return;
+    _prefetched = true;
+    // After the chat itself has settled, and only if the picker isn't open yet.
+    // Cancelled if the chat closes first.
+    _prefetchTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted && !_pickerOpen) prefetchPickerStickers(context, c.packs);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     c.addListener(_onMode);
+    c.addListener(_maybePrefetch);
     _text.addListener(() => setState(() {}));
     _focus.onKeyEvent = _onKey;
   }
@@ -40,6 +57,8 @@ class _ComposerState extends State<Composer> {
   @override
   void dispose() {
     c.removeListener(_onMode);
+    c.removeListener(_maybePrefetch);
+    _prefetchTimer?.cancel();
     _text.dispose();
     _focus.dispose();
     super.dispose();

@@ -112,9 +112,15 @@ void main() {
     expect(g.disposed, isFalse);
   });
 
-  testWidgets('plays only while its tickers run', (tester) async {
+  testWidgets('advances when a frame is due, and pauses while hidden', (
+    tester,
+  ) async {
     final cache = FrameCache();
-    final t = cache.acquire('p', gif([5, 5]), box: const Size(16, 16));
+    final t = cache.acquire(
+      'p',
+      gif([5, 10]),
+      box: const Size(16, 16),
+    ); // 50 ms, 100 ms
     final frames = (await tester.runAsync(() => t.frames))!;
     Widget at(bool on) => TickerMode(
       enabled: on,
@@ -124,13 +130,66 @@ void main() {
         child: AnimatedFrames(frames: frames),
       ),
     );
+    AnimatedFramesState state() =>
+        tester.state<AnimatedFramesState>(find.byType(AnimatedFrames));
+
     await tester.pumpWidget(at(true));
-    expect(tester.hasRunningAnimations, isTrue);
+    expect(state().frame, 0);
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(state().frame, 0, reason: 'frame 0 shows for 50 ms');
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(state().frame, 1);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(state().frame, 0, reason: 'loops');
+
     await tester.pumpWidget(at(false));
+    await tester.pump(const Duration(seconds: 1));
+    expect(state().frame, 0, reason: 'hidden: no frame changes');
     expect(
-      tester.hasRunningAnimations,
+      tester.binding.hasScheduledFrame,
       isFalse,
-      reason: 'covered routes pause their animations',
+      reason: 'and no frames drawn for it',
+    );
+
+    await tester.pumpWidget(at(true));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(state().frame, 1, reason: 'resumes');
+  });
+
+  testWidgets('a prefetched animation is reused when it is shown', (
+    tester,
+  ) async {
+    final cache = FrameCache();
+    cache.prefetch('w', gif([5, 5]), box: const Size(16, 16));
+    final t = cache.acquire('w', gif([5, 5]), box: const Size(16, 16));
+    final shown = (await tester.runAsync(() => t.frames))!;
+    final again = cache.acquire('w', gif([5, 5]), box: const Size(16, 16));
+    expect(
+      identical(await again.frames, shown),
+      isTrue,
+      reason: 'decoded once for both',
     );
   });
+
+  testWidgets(
+    'many requests all complete, in order, despite the decode limit',
+    (tester) async {
+      final cache = FrameCache();
+      final order = <int>[];
+      // In real time: queued decodes start from completion callbacks, which
+      // the test's fake clock wouldn't run while waiting.
+      await tester.runAsync(() async {
+        final tickets = [
+          for (var i = 0; i < 7; i++)
+            cache.acquire('m$i', gif([5, 5]), box: const Size(8, 8)),
+        ];
+        await Future.wait([
+          for (final (i, t) in tickets.indexed)
+            t.frames.then((_) => order.add(i)),
+        ]);
+      });
+      expect(order, hasLength(7));
+      expect(order.first, 0, reason: 'first asked, first started');
+    },
+  );
 }

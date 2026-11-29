@@ -641,4 +641,28 @@ void main() {
     await settle(tester);
     expect(x('Dogs'), lessThan(x('Cats')));
   });
+
+  testWidgets('opening a chat warms up the picker\'s first stickers', (
+    tester,
+  ) async {
+    await chat(tester, [msg(r'$1', 'hello')]);
+    expect(
+      rust.client.mediaRequests.where(
+        (r) => r.handle == 'mxc://example.org/parrot',
+      ),
+      isEmpty,
+      reason: 'not while the chat itself opens',
+    );
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    final warm = rust.client.mediaRequests
+        .where((r) => r.handle == 'mxc://example.org/parrot')
+        .toList();
+    expect(warm.single.animated, isTrue);
+    expect(
+      warm.single.maxSize,
+      104,
+      reason: 'same size the picker tile asks for (1x)',
+    );
+  });
 }

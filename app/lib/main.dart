@@ -10,6 +10,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   Perf.mark('rust ready', Perf.appStart);
+  Perf.watchFrames();
   final session = SessionController();
   runApp(TesseraApp(session: session));
   await session.restore();

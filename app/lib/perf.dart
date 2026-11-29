@@ -10,6 +10,22 @@ class Perf {
   /// Since the Dart side started.
   static final appStart = Stopwatch()..start();
 
+  /// Logs frames that miss 60 fps, with where the time went (build on the UI
+  /// thread, raster on the GPU thread). Call once at startup.
+  static void watchFrames() {
+    SchedulerBinding.instance.addTimingsCallback((timings) {
+      for (final t in timings) {
+        final total = t.totalSpan.inMilliseconds;
+        if (total < 25) continue;
+        debugPrint(
+          'perf: slow frame $total ms '
+          '(build ${t.buildDuration.inMilliseconds} ms, raster ${t.rasterDuration.inMilliseconds} ms, '
+          'waiting ${t.vsyncOverhead.inMilliseconds} ms)',
+        );
+      }
+    });
+  }
+
   static void mark(String what, Stopwatch since, {String extra = ''}) {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       debugPrint('perf: $what ${since.elapsedMilliseconds} ms$extra');

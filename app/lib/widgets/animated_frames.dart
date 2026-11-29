@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:collection';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -73,6 +74,15 @@ class FrameCache {
   final _entries = <String, _Entry>{};
   int _bytes = 0;
 
+  /// Decoding many animations at once blocked the UI thread for ~0.5 s when the
+  /// picker opened. Two at a time, in request order (top of the screen first),
+  /// keeps each step short; background warm-up runs one at a time and only when
+  /// nothing on screen is waiting.
+  static const maxDecodes = 2;
+  int _running = 0;
+  final _visible = Queue<_Entry>();
+  final _background = Queue<_Entry>();
+
   /// Longer animations play as their first frames only, to bound memory.
   static const maxFrames = 240;
 
@@ -91,25 +101,91 @@ class FrameCache {
   }) {
     final cacheKey =
         '$key|${box.width.round()}x${box.height.round()}|$cover|$firstFrameOnly';
+    final entry = _entry(
+      cacheKey,
+      bytes,
+      box,
+      cover,
+      firstFrameOnly,
+      background: false,
+    );
+    entry.users++;
+    return FrameTicket._(this, entry);
+  }
+
+  /// Decodes in the background so a later [acquire] is instant (e.g. the picker's
+  /// first stickers while a chat is open). Doesn't keep anything alive.
+  void prefetch(
+    String key,
+    Uint8List bytes, {
+    required Size box,
+    bool cover = false,
+  }) {
+    final cacheKey =
+        '$key|${box.width.round()}x${box.height.round()}|$cover|false';
+    if (_entries.containsKey(cacheKey)) return;
+    _entry(cacheKey, bytes, box, cover, false, background: true);
+  }
+
+  _Entry _entry(
+    String cacheKey,
+    Uint8List bytes,
+    Size box,
+    bool cover,
+    bool firstFrameOnly, {
+    required bool background,
+  }) {
     var entry = _entries.remove(cacheKey);
     if (entry == null) {
       final e = entry = _Entry();
-      e.future = _decode(bytes, box, cover, firstFrameOnly ? 1 : maxFrames)
-          .then((frames) {
-            e.frames = frames;
-            if (!e.evicted) _bytes += frames.bytes;
-            if (e.evicted && e.users == 0) _disposeLater(frames);
-            _evict();
-            return frames;
-          });
-      e.future.catchError((Object _) {
-        _entries.remove(cacheKey);
-        return Frames._(const [], const [Duration.zero], 0);
-      });
+      // Sync: hands the result on at once, like the `.then` chain it replaces
+      // (an async completer would wait for another microtask in the decode's zone).
+      final done = Completer<Frames>.sync();
+      e.future = done.future;
+      e.start = () {
+        e.start = null;
+        _running++;
+        _decode(bytes, box, cover, firstFrameOnly ? 1 : maxFrames)
+            .then(
+              (frames) {
+                e.frames = frames;
+                if (!e.evicted) _bytes += frames.bytes;
+                if (e.evicted && e.users == 0) _disposeLater(frames);
+                _evict();
+                done.complete(frames);
+              },
+              onError: (Object err, StackTrace st) {
+                _entries.remove(cacheKey);
+                done.completeError(err, st);
+              },
+            )
+            .whenComplete(() {
+              _running--;
+              _pump();
+            });
+      };
+      e.future.catchError(
+        (Object _) => Frames._(const [], const [Duration.zero], 0),
+      );
+      (background ? _background : _visible).add(e);
+    } else if (!background &&
+        entry.start != null &&
+        _background.remove(entry)) {
+      // Wanted on screen now: ahead of the background work.
+      _visible.add(entry);
     }
     _entries[cacheKey] = entry;
-    entry.users++;
-    return FrameTicket._(this, entry);
+    _pump();
+    return entry;
+  }
+
+  void _pump() {
+    while (_running < maxDecodes && _visible.isNotEmpty) {
+      _visible.removeFirst().start?.call();
+    }
+    if (_running == 0 && _background.isNotEmpty) {
+      _background.removeFirst().start?.call();
+    }
   }
 
   void _release(_Entry e) {
@@ -197,6 +273,9 @@ class FrameCache {
 
 class _Entry {
   late Future<Frames> future;
+
+  /// Starts decoding; `null` once started.
+  void Function()? start;
   Frames? frames;
   int users = 0;
   bool evicted = false;
@@ -232,44 +311,60 @@ class AnimatedFrames extends StatefulWidget {
   final BoxFit fit;
 
   @override
-  State<AnimatedFrames> createState() => _AnimatedFramesState();
+  State<AnimatedFrames> createState() => AnimatedFramesState();
 }
 
-class _AnimatedFramesState extends State<AnimatedFrames>
-    with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_tick);
+class AnimatedFramesState extends State<AnimatedFrames> {
   final _frame = ValueNotifier<int>(0);
+  Timer? _next;
+  ValueListenable<TickerModeData>? _tickerMode;
 
-  /// Start of the animation, shared by all so identical stickers play in step.
-  static final _clock = Stopwatch()..start();
-
-  @override
-  void initState() {
-    super.initState();
-    _restart();
-  }
+  /// The frame on screen (for tests).
+  @visibleForTesting
+  int get frame => _frame.value;
 
   @override
-  void didUpdateWidget(AnimatedFrames old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.frames, widget.frames)) _restart();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Pause like tickers do when the subtree is hidden (route covered, etc.).
+    final mode = TickerMode.getValuesNotifier(context);
+    if (!identical(mode, _tickerMode)) {
+      _tickerMode?.removeListener(_schedule);
+      _tickerMode = mode..addListener(_schedule);
+      _schedule();
+    }
   }
 
-  void _restart() {
-    _ticker.stop();
-    _frame.value = widget.frames.frameAt(_clock.elapsed);
-    if (widget.frames.images.length > 1) _ticker.start();
+  @override
+  void didUpdateWidget(AnimatedFrames oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.frames, widget.frames)) {
+      _frame.value = 0;
+      _schedule();
+    }
   }
 
-  void _tick(Duration _) {
-    // The ticker fires every vsync; only repaint when the frame changes.
-    final i = widget.frames.frameAt(_clock.elapsed);
-    if (i != _frame.value) _frame.value = i;
+  /// One timer per frame change, instead of a ticker that wakes up every vsync:
+  /// a 10 fps sticker now costs 10 callbacks a second, not 60–120, and the engine
+  /// only draws when a frame actually changes.
+  void _schedule() {
+    _next?.cancel();
+    _next = null;
+    final f = widget.frames;
+    if (f.images.length < 2 || !(_tickerMode?.value.enabled ?? true)) return;
+    final i = _frame.value.clamp(0, f.images.length - 1);
+    final shownFor = f.ends[i] - (i == 0 ? Duration.zero : f.ends[i - 1]);
+    _next = Timer(shownFor, () {
+      if (!mounted) return;
+      _frame.value = (i + 1) % f.images.length;
+      _schedule();
+    });
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _next?.cancel();
+    _tickerMode?.removeListener(_schedule);
     _frame.dispose();
     super.dispose();
   }
