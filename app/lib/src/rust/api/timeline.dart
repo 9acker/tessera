@@ -28,6 +28,23 @@ abstract class ChatTimeline implements RustOpaqueInterface {
   /// Reloads the packs (they're cached while the chat is open).
   Future<List<ImagePack>> refreshPacks();
 
+  /// Sends the file at `path`. Photos lose location and camera metadata and get a
+  /// thumbnail. Appears in the timeline at once; the upload continues in the
+  /// background (watch its delivery state).
+  Future<void> sendFile({
+    required String path,
+    String? caption,
+    String? replyTo,
+  });
+
+  /// [`Self::send_file`] for data without a file (pasted images).
+  Future<void> sendFileBytes({
+    required List<int> bytes,
+    required String filename,
+    String? caption,
+    String? replyTo,
+  });
+
   Future<void> sendSticker({required PackItem sticker});
 
   /// Sends Markdown text, optionally as a reply (`reply_to` is a message `key`).
@@ -81,6 +98,15 @@ class ChatMessage {
   final int? width;
   final int? height;
 
+  /// Text sent along with a photo or file (`text` is then the file name).
+  final String? caption;
+
+  /// Of files, when the sender said.
+  final String? mimetype;
+
+  /// Of files, in bytes, when the sender said.
+  final BigInt? size;
+
   /// The text as blocks of styled spans, with custom emoji and mentions.
   final List<RichBlock> rich;
 
@@ -109,6 +135,9 @@ class ChatMessage {
     this.thumbnail,
     this.width,
     this.height,
+    this.caption,
+    this.mimetype,
+    this.size,
     required this.rich,
     required this.jumbo,
     this.reply,
@@ -134,6 +163,9 @@ class ChatMessage {
       thumbnail.hashCode ^
       width.hashCode ^
       height.hashCode ^
+      caption.hashCode ^
+      mimetype.hashCode ^
+      size.hashCode ^
       rich.hashCode ^
       jumbo.hashCode ^
       reply.hashCode ^
@@ -161,6 +193,9 @@ class ChatMessage {
           thumbnail == other.thumbnail &&
           width == other.width &&
           height == other.height &&
+          caption == other.caption &&
+          mimetype == other.mimetype &&
+          size == other.size &&
           rich == other.rich &&
           jumbo == other.jumbo &&
           reply == other.reply &&

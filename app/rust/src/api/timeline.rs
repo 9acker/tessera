@@ -52,6 +52,37 @@ impl ChatTimeline {
         on_runtime(async move { inner.load_older(count).await }).await
     }
 
+    /// Sends the file at `path`. Photos lose location and camera metadata and get a
+    /// thumbnail. Appears in the timeline at once; the upload continues in the
+    /// background (watch its delivery state).
+    pub async fn send_file(
+        &self,
+        path: String,
+        caption: Option<String>,
+        reply_to: Option<String>,
+    ) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner.send_file(std::path::Path::new(&path), caption.as_deref(), reply_to.as_deref()).await
+        })
+        .await
+    }
+
+    /// [`Self::send_file`] for data without a file (pasted images).
+    pub async fn send_file_bytes(
+        &self,
+        bytes: Vec<u8>,
+        filename: String,
+        caption: Option<String>,
+        reply_to: Option<String>,
+    ) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner.send_file_bytes(bytes, &filename, caption.as_deref(), reply_to.as_deref()).await
+        })
+        .await
+    }
+
     /// Sends Markdown text, optionally as a reply (`reply_to` is a message `key`).
     pub async fn send_text(&self, body: String, reply_to: Option<String>) -> Result<()> {
         let inner = self.inner.clone();
@@ -238,6 +269,12 @@ pub struct ChatMessage {
     pub thumbnail: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// Text sent along with a photo or file (`text` is then the file name).
+    pub caption: Option<String>,
+    /// Of files, when the sender said.
+    pub mimetype: Option<String>,
+    /// Of files, in bytes, when the sender said.
+    pub size: Option<u64>,
     /// The text as blocks of styled spans, with custom emoji and mentions.
     pub rich: Vec<RichBlock>,
     /// Only a few emoji: show them large.
@@ -282,6 +319,11 @@ impl From<EventEntry> for ChatMessage {
             EventContent::Image { thumbnail, .. } => thumbnail.clone(),
             _ => None,
         };
+        let (caption, mimetype, size) = match &e.content {
+            EventContent::Image { caption, .. } => (caption.clone(), None, None),
+            EventContent::File { caption, mimetype, size, .. } => (caption.clone(), mimetype.clone(), *size),
+            _ => (None, None, None),
+        };
         let (kind, text, html, media, width, height) = match e.content {
             EventContent::Text { body, html, style } => {
                 let kind = match style {
@@ -297,14 +339,14 @@ impl From<EventEntry> for ChatMessage {
             EventContent::Sticker { body, media, width, height } => {
                 (MessageKind::Sticker, body, None, media, width, height)
             }
-            EventContent::File { body, kind } => {
+            EventContent::File { body, kind, media, .. } => {
                 let kind = match kind {
                     FileKind::File => MessageKind::File,
                     FileKind::Video => MessageKind::Video,
                     FileKind::Audio => MessageKind::Audio,
                     FileKind::Location => MessageKind::Location,
                 };
-                (kind, body, None, None, None, None)
+                (kind, body, None, media, None, None)
             }
             EventContent::Redacted => (MessageKind::Deleted, String::new(), None, None, None, None),
             EventContent::Undecryptable => {
@@ -326,6 +368,9 @@ impl From<EventEntry> for ChatMessage {
             thumbnail,
             width,
             height,
+            caption,
+            mimetype,
+            size,
             jumbo,
             rich: rich.into_iter().map(RichBlock::from).collect(),
             reply: e.reply_to.map(|r| ReplyQuote {

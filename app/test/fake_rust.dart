@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -147,6 +148,21 @@ class FakeClient implements TesseraClient {
 
   /// Also for "animated" thumbnails, as servers do for images that don't move.
   bool jpegAnimatedThumbnails = false;
+
+  /// Media saved to disk: (handle, dir, filename).
+  final saved = <(String, String, String)>[];
+
+  @override
+  Future<String> saveMedia({
+    required String handle,
+    required String dir,
+    required String filename,
+  }) async {
+    saved.add((handle, dir, filename));
+    final path = '$dir/$filename';
+    if (Directory(dir).existsSync()) File(path).writeAsStringSync(handle);
+    return path;
+  }
 
   @override
   Future<Uint8List> media({
@@ -373,6 +389,14 @@ class FakeTimeline implements ChatTimeline {
 
   List<ImagePack> packList = [];
   final stickersSent = <PackItem>[];
+  final filesSent = <({String path, String? caption, String? replyTo})>[];
+
+  @override
+  Future<void> sendFile({
+    required String path,
+    String? caption,
+    String? replyTo,
+  }) async => filesSent.add((path: path, caption: caption, replyTo: replyTo));
 
   @override
   Future<List<ImagePack>> packs() async => packList;
@@ -420,6 +444,9 @@ TimelineRow msg(
   List<RichBlock>? rich,
   bool jumbo = false,
   List<Reader> readBy = const [],
+  String? caption,
+  String? mimetype,
+  int? size,
 }) {
   final senderId = own ? '@alice:example.org' : sender;
   return TimelineRow(
@@ -440,6 +467,9 @@ TimelineRow msg(
           ],
       jumbo: jumbo,
       readBy: readBy,
+      caption: caption,
+      mimetype: mimetype,
+      size: size == null ? null : BigInt.from(size),
       media: media,
       thumbnail: thumbnail,
       text: text,

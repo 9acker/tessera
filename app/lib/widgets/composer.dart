@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/timeline.dart';
 import '../state/timeline_controller.dart';
+import '../state/files.dart';
+import 'attachment_dialog.dart';
 import 'emoji_data.dart';
 import 'emoji_picker.dart';
 import 'mxc_image.dart';
@@ -212,6 +214,26 @@ class _ComposerState extends State<Composer> {
     }
   }
 
+  /// Choose files, confirm them with a caption (what's typed so far), send.
+  Future<void> _attach() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final paths = await FilePlatform.pick();
+      if (paths.isEmpty || !mounted) return;
+      final typed = _text.text;
+      final caption = await confirmAttachments(context, paths, caption: typed);
+      if (caption == null) return;
+      if (_text.text == typed) _text.clear();
+      await c.sendFiles(paths, caption: caption);
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Could not send the file: $e')),
+      );
+    } finally {
+      if (mounted) _focus.requestFocus();
+    }
+  }
+
   Future<void> _send() async {
     final text = _text.text;
     if (text.trim().isEmpty) return;
@@ -259,6 +281,12 @@ class _ComposerState extends State<Composer> {
                     icon: const Icon(Icons.emoji_emotions_outlined),
                     selectedIcon: const Icon(Icons.keyboard_alt_outlined),
                   ),
+                  if (mode is! Editing)
+                    IconButton(
+                      tooltip: 'Attach photos or files',
+                      onPressed: _attach,
+                      icon: const Icon(Icons.attach_file),
+                    ),
                   Expanded(
                     child: TextField(
                       key: const ValueKey('composer'),

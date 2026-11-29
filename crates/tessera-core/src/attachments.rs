@@ -1,0 +1,316 @@
+//! Sending photos and files, and saving received ones.
+//!
+//! Photos lose their metadata before upload (EXIF with GPS position, camera serial,
+//! XMP, IPTC), and get their dimensions and a thumbnail so other clients can lay
+//! them out and preview them without downloading the full file.
+
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use image::codecs::jpeg::JpegEncoder;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use img_parts::{Bytes, ImageEXIF};
+use matrix_sdk::attachment::{
+    AttachmentInfo, BaseAudioInfo, BaseFileInfo, BaseImageInfo, BaseVideoInfo, Thumbnail,
+};
+use matrix_sdk::ruma::UInt;
+use mime::Mime;
+
+use crate::Tessera;
+
+/// Longest side of generated thumbnails, in pixels.
+pub const THUMBNAIL_SIZE: u32 = 800;
+
+/// A file ready for upload.
+#[derive(Debug)]
+pub struct Prepared {
+    pub bytes: Vec<u8>,
+    pub filename: String,
+    pub mime: Mime,
+    pub info: AttachmentInfo,
+    pub thumbnail: Option<Thumbnail>,
+}
+
+impl Prepared {
+    pub fn is_image(&self) -> bool {
+        matches!(self.info, AttachmentInfo::Image(_))
+    }
+}
+
+/// Works out what `bytes` (named `filename`) are and readies them for upload.
+/// Photos are cleaned of metadata and get a thumbnail; anything else is sent as is.
+/// CPU heavy for big photos: call off the async runtime.
+pub fn prepare(bytes: Vec<u8>, filename: &str) -> Result<Prepared> {
+    let filename = filename.to_owned();
+    let size = |b: &[u8]| UInt::try_from(b.len() as u64).ok();
+    if let Some(format) = image_format(&bytes) {
+        match prepare_image(&bytes, format) {
+            Ok((bytes, width, height, thumbnail)) => {
+                let info = AttachmentInfo::Image(BaseImageInfo {
+                    width: Some(width.into()),
+                    height: Some(height.into()),
+                    size: size(&bytes),
+                    is_animated: (format == ImageFormat::Gif).then_some(true),
+                    ..Default::default()
+                });
+                let mime = format.to_mime_type().parse().unwrap_or(mime::IMAGE_STAR);
+                return Ok(Prepared { bytes, filename, mime, info, thumbnail });
+            }
+            // A broken or exotic image still goes out, as a file.
+            Err(e) => tracing::warn!("sending {filename} as a file: {e:#}"),
+        }
+    }
+
+    let mime = mime_guess::from_path(&filename).first_or_octet_stream();
+    let info = match mime.type_() {
+        mime::VIDEO => AttachmentInfo::Video(BaseVideoInfo { size: size(&bytes), ..Default::default() }),
+        mime::AUDIO => AttachmentInfo::Audio(BaseAudioInfo { size: size(&bytes), ..Default::default() }),
+        _ => AttachmentInfo::File(BaseFileInfo { size: size(&bytes) }),
+    };
+    // An image we couldn't read must not be labelled as one, or clients try to show it.
+    let mime = if mime.type_() == mime::IMAGE { mime::APPLICATION_OCTET_STREAM } else { mime };
+    Ok(Prepared { bytes, filename, mime, info, thumbnail: None })
+}
+
+/// Formats we can read, and that every client can show.
+fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
+    image::guess_format(bytes)
+        .ok()
+        .filter(|f| matches!(f, ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::Gif | ImageFormat::WebP))
+}
+
+/// Cleaned bytes, width, height, thumbnail.
+fn prepare_image(bytes: &[u8], format: ImageFormat) -> Result<(Vec<u8>, u32, u32, Option<Thumbnail>)> {
+    let mut decoder = ImageReader::with_format(Cursor::new(bytes), format).into_decoder()?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let (mut width, mut height) = decoder.dimensions();
+    let big = width.max(height) > THUMBNAIL_SIZE;
+    let rotate = orientation != Orientation::NoTransforms;
+
+    let image = if big || rotate {
+        let mut image = DynamicImage::from_decoder(decoder)?;
+        image.apply_orientation(orientation);
+        (width, height) = (image.width(), image.height());
+        Some(image)
+    } else {
+        None
+    };
+
+    // A rotated photo is re-encoded upright, which also drops its metadata; other
+    // images keep their exact pixels, only the metadata goes.
+    let cleaned = match &image {
+        Some(image) if rotate && format == ImageFormat::Jpeg => encode_jpeg(image, 92)?,
+        _ => strip_metadata(bytes, format)?,
+    };
+    let thumbnail = match &image {
+        Some(image) if big => Some(thumbnail(image)?),
+        _ => None,
+    };
+    Ok((cleaned, width, height, thumbnail))
+}
+
+fn encode_jpeg(image: &DynamicImage, quality: u8) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    JpegEncoder::new_with_quality(&mut out, quality).encode_image(&image.to_rgb8())?;
+    Ok(out)
+}
+
+fn thumbnail(image: &DynamicImage) -> Result<Thumbnail> {
+    let small = image.thumbnail(THUMBNAIL_SIZE, THUMBNAIL_SIZE);
+    let (data, content_type) = if small.color().has_alpha() {
+        let mut out = Vec::new();
+        small.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)?;
+        (out, mime::IMAGE_PNG)
+    } else {
+        (encode_jpeg(&small, 80)?, mime::IMAGE_JPEG)
+    };
+    Ok(Thumbnail {
+        size: UInt::try_from(data.len() as u64)?,
+        width: small.width().into(),
+        height: small.height().into(),
+        data,
+        content_type,
+    })
+}
+
+/// Drops EXIF, XMP, IPTC and text chunks, keeping pixels and colour profiles.
+fn strip_metadata(bytes: &[u8], format: ImageFormat) -> Result<Vec<u8>> {
+    let input = Bytes::copy_from_slice(bytes);
+    let out = match format {
+        ImageFormat::Jpeg => {
+            use img_parts::jpeg::{Jpeg, markers};
+            let mut jpeg = Jpeg::from_bytes(input).context("unreadable JPEG")?;
+            // APP1: EXIF and XMP. APP13: Photoshop/IPTC. COM: comments.
+            jpeg.segments_mut()
+                .retain(|s| !matches!(s.marker(), markers::APP1 | markers::APP13 | markers::COM));
+            jpeg.encoder().bytes()
+        }
+        ImageFormat::Png => {
+            use img_parts::png::Png;
+            let mut png = Png::from_bytes(input).context("unreadable PNG")?;
+            png.chunks_mut()
+                .retain(|c| !matches!(&c.kind(), b"eXIf" | b"tEXt" | b"iTXt" | b"zTXt" | b"tIME"));
+            png.encoder().bytes()
+        }
+        ImageFormat::WebP => {
+            use img_parts::webp::WebP;
+            let mut webp = WebP::from_bytes(input).context("unreadable WebP")?;
+            webp.set_exif(None);
+            webp.remove_chunks_by_id(*b"XMP ");
+            webp.encoder().bytes()
+        }
+        // GIFs carry no location or camera data.
+        _ => input,
+    };
+    Ok(out.to_vec())
+}
+
+/// A file name that is safe to create in a folder: no path parts, never empty.
+pub fn safe_filename(name: &str) -> String {
+    let name: String = name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+        .collect();
+    let name = name.trim().trim_start_matches('.').trim();
+    if name.is_empty() { "file".into() } else { name.to_owned() }
+}
+
+/// `dir/name`, or `dir/name (2).ext` etc. if that exists already.
+fn unused_path(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    if !path.exists() {
+        return path;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+        _ => (name, String::new()),
+    };
+    (2..).map(|n| dir.join(format!("{stem} ({n}){ext}"))).find(|p| !p.exists()).expect("some number is free")
+}
+
+impl Tessera {
+    /// Downloads the media behind `handle` into `dir` as `filename` (made safe and
+    /// unique). Returns where it was saved.
+    pub async fn save_media(&self, handle: &str, dir: &Path, filename: &str) -> Result<PathBuf> {
+        let bytes = self.media(handle, None, false).await?;
+        tokio::fs::create_dir_all(dir).await.context("could not create the folder")?;
+        let path = unused_path(dir, &safe_filename(filename));
+        tokio::fs::write(&path, bytes).await.context("could not save the file")?;
+        Ok(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgb, RgbImage, Rgba, RgbaImage};
+
+    fn jpeg(width: u32, height: u32) -> Vec<u8> {
+        encode_jpeg(&DynamicImage::ImageRgb8(RgbImage::from_pixel(width, height, Rgb([200, 30, 30]))), 90)
+            .unwrap()
+    }
+
+    /// An EXIF block saying `orientation` and holding a (fake) GPS tag.
+    fn exif(orientation: u16) -> Bytes {
+        let mut tiff = b"MM\0\x2a\0\0\0\x08".to_vec();
+        tiff.extend([0, 2]); // two entries
+        tiff.extend([0x01, 0x12, 0, 3, 0, 0, 0, 1]); // Orientation, SHORT, 1
+        tiff.extend(orientation.to_be_bytes());
+        tiff.extend([0, 0]);
+        tiff.extend([0x88, 0x25, 0, 4, 0, 0, 0, 1, 0, 0, 0, 0]); // GPSInfo IFD pointer
+        tiff.extend([0, 0, 0, 0]);
+        Bytes::from(tiff)
+    }
+
+    fn with_exif(bytes: Vec<u8>, orientation: u16) -> Vec<u8> {
+        let mut jpeg = img_parts::jpeg::Jpeg::from_bytes(bytes.into()).unwrap();
+        jpeg.set_exif(Some(exif(orientation)));
+        jpeg.encoder().bytes().to_vec()
+    }
+
+    fn has_exif(bytes: &[u8]) -> bool {
+        img_parts::jpeg::Jpeg::from_bytes(Bytes::copy_from_slice(bytes)).unwrap().exif().is_some()
+    }
+
+    fn dims(info: &AttachmentInfo) -> (Option<UInt>, Option<UInt>) {
+        match info {
+            AttachmentInfo::Image(i) => (i.width, i.height),
+            other => panic!("not an image: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn small_photos_lose_metadata_but_keep_their_pixels() {
+        let plain = jpeg(40, 30);
+        let tagged = with_exif(plain.clone(), 1);
+        assert!(has_exif(&tagged));
+        let p = prepare(tagged, "IMG_1.jpg").unwrap();
+        assert_eq!(p.mime, mime::IMAGE_JPEG);
+        assert!(!has_exif(&p.bytes), "EXIF (with GPS) is gone");
+        assert_eq!(p.bytes, plain, "losslessly: only the metadata segment was removed");
+        assert_eq!(dims(&p.info), (Some(40u32.into()), Some(30u32.into())));
+        assert!(p.thumbnail.is_none(), "small enough to be its own preview");
+    }
+
+    #[test]
+    fn rotated_photos_are_sent_upright() {
+        // Stored landscape, EXIF says "rotate 90° clockwise" (6).
+        let p = prepare(with_exif(jpeg(60, 20), 6), "IMG_2.jpg").unwrap();
+        assert!(!has_exif(&p.bytes));
+        assert_eq!(dims(&p.info), (Some(20u32.into()), Some(60u32.into())));
+        let decoded = image::load_from_memory(&p.bytes).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (20, 60));
+    }
+
+    #[test]
+    fn big_photos_get_a_thumbnail() {
+        let p = prepare(jpeg(2000, 1000), "big.jpg").unwrap();
+        let t = p.thumbnail.expect("thumbnail");
+        assert_eq!((t.width, t.height), (800u32.into(), 400u32.into()));
+        assert_eq!(t.content_type, mime::IMAGE_JPEG);
+        assert_eq!(dims(&p.info), (Some(2000u32.into()), Some(1000u32.into())));
+
+        let mut png = Vec::new();
+        DynamicImage::ImageRgba8(RgbaImage::from_pixel(1000, 1000, Rgba([0, 0, 0, 0])))
+            .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        let p = prepare(png, "clear.png").unwrap();
+        assert_eq!(p.mime, mime::IMAGE_PNG);
+        assert_eq!(p.thumbnail.unwrap().content_type, mime::IMAGE_PNG, "transparency is kept");
+    }
+
+    #[test]
+    fn other_files_go_as_they_are() {
+        let p = prepare(b"%PDF-1.7 hello".to_vec(), "report.pdf").unwrap();
+        assert_eq!(p.mime.essence_str(), "application/pdf");
+        assert!(
+            matches!(p.info, AttachmentInfo::File(BaseFileInfo { size: Some(s) }) if s == UInt::from(14u32))
+        );
+        assert_eq!(p.bytes, b"%PDF-1.7 hello");
+
+        let p = prepare(vec![0; 10], "clip.mp4").unwrap();
+        assert!(matches!(p.info, AttachmentInfo::Video(_)));
+        let p = prepare(vec![0; 10], "broken.jpg").unwrap();
+        assert!(matches!(p.info, AttachmentInfo::File(_)), "not really an image");
+        assert_eq!(p.mime, mime::APPLICATION_OCTET_STREAM);
+    }
+
+    #[test]
+    fn saved_files_get_safe_unique_names() {
+        assert_eq!(safe_filename("../../etc/passwd"), "passwd");
+        assert_eq!(safe_filename("C:\\x\\a:b.txt"), "a_b.txt");
+        assert_eq!(safe_filename(".."), "file");
+        assert_eq!(safe_filename(".bashrc"), "bashrc");
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(unused_path(dir.path(), "a.txt"), dir.path().join("a.txt"));
+        std::fs::write(dir.path().join("a.txt"), "").unwrap();
+        assert_eq!(unused_path(dir.path(), "a.txt"), dir.path().join("a (2).txt"));
+        std::fs::write(dir.path().join("a (2).txt"), "").unwrap();
+        assert_eq!(unused_path(dir.path(), "a.txt"), dir.path().join("a (3).txt"));
+    }
+}

@@ -71,3 +71,16 @@ async fn bad_handles_are_errors() {
     assert!(tessera.media("https://example.org/cat.png", None, false).await.is_err());
     assert!(tessera.media("mxc://no-media-id", None, false).await.is_err());
 }
+
+#[tokio::test]
+async fn received_files_are_saved_under_a_safe_unique_name() {
+    let (server, tessera, dir) = logged_in().await;
+    server.mock_authed_media_download().ok_bytes(b"report".to_vec()).mount().await;
+    let downloads = dir.path().join("Downloads");
+
+    let first = tessera.save_media("mxc://localhost/r", &downloads, "../report.pdf").await.unwrap();
+    assert_eq!(first, downloads.join("report.pdf"));
+    assert_eq!(std::fs::read(&first).unwrap(), b"report");
+    let second = tessera.save_media("mxc://localhost/r", &downloads, "report.pdf").await.unwrap();
+    assert_eq!(second, downloads.join("report (2).pdf"), "never overwrites");
+}

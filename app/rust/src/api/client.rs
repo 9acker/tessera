@@ -108,6 +108,16 @@ impl TesseraClient {
         on_runtime(async move { inner.media(&handle, max_size, animated).await }).await
     }
 
+    /// Downloads media into `dir` as `filename` (made safe, never overwriting).
+    /// Returns the saved file's path.
+    pub async fn save_media(&self, handle: String, dir: String, filename: String) -> Result<String> {
+        let inner = self.inner.clone();
+        let path =
+            on_runtime(async move { inner.save_media(&handle, std::path::Path::new(&dir), &filename).await })
+                .await?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
     /// Offers a room's pack in every chat (`enabled`), or only in its room again.
     pub async fn set_pack_everywhere(
         &self,

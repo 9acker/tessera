@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -15,19 +16,20 @@ use matrix_sdk::room::edit::EditedContent;
 use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
 use matrix_sdk::ruma::events::room::message::{
     MessageFormat, MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
+    TextMessageEventContent,
 };
 use matrix_sdk::ruma::events::room::{ImageInfo, MediaSource};
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
 use matrix_sdk::ruma::events::sticker::StickerMediaSource;
 use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedMxcUri, OwnedTransactionId, OwnedUserId, RoomId};
 use matrix_sdk_ui::timeline::{
-    EventSendState, EventTimelineItem, MembershipChange, MsgLikeKind, Profile, RoomExt, Timeline,
-    TimelineDetails, TimelineEventItemId, TimelineItem, TimelineItemContent, TimelineItemKind,
-    VirtualTimelineItem,
+    AttachmentConfig, AttachmentSource, EventSendState, EventTimelineItem, MembershipChange, MsgLikeKind,
+    Profile, RoomExt, Timeline, TimelineDetails, TimelineEventItemId, TimelineItem, TimelineItemContent,
+    TimelineItemKind, VirtualTimelineItem,
 };
 
 use crate::image_pack::{ImagePack, PackImageView};
-use crate::{Tessera, compose, media, packs};
+use crate::{Tessera, attachments, compose, media, packs};
 
 /// One row of a room's timeline.
 #[derive(Clone, Debug, PartialEq)]
@@ -84,7 +86,9 @@ pub enum EventContent {
     },
     /// `media` and `thumbnail` are media handles, see [`crate::media`].
     Image {
+        /// The file name, or a description when there's no caption.
         body: String,
+        caption: Option<String>,
         media: String,
         thumbnail: Option<String>,
         width: Option<u32>,
@@ -97,7 +101,14 @@ pub enum EventContent {
         height: Option<u32>,
     },
     File {
+        /// The file name.
         body: String,
+        caption: Option<String>,
+        /// `None` for locations.
+        media: Option<String>,
+        mimetype: Option<String>,
+        /// In bytes.
+        size: Option<u64>,
         kind: FileKind,
     },
     Redacted,
@@ -311,6 +322,46 @@ impl RoomTimeline {
         Ok(())
     }
 
+    /// Sends the file at `path`: photos as images (metadata removed, with a
+    /// thumbnail), videos and audio as such, anything else as a file. Shows up in
+    /// the timeline right away and uploads in the background.
+    pub async fn send_file(&self, path: &Path, caption: Option<&str>, reply_to: Option<&str>) -> Result<()> {
+        let bytes =
+            tokio::fs::read(path).await.with_context(|| format!("could not read {}", path.display()))?;
+        let filename =
+            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+        self.send_file_bytes(bytes, &filename, caption, reply_to).await
+    }
+
+    /// [`Self::send_file`] for data that isn't in a file (pasted, or from a picker
+    /// that only gives bytes).
+    pub async fn send_file_bytes(
+        &self,
+        bytes: Vec<u8>,
+        filename: &str,
+        caption: Option<&str>,
+        reply_to: Option<&str>,
+    ) -> Result<()> {
+        let in_reply_to = reply_to.map(event_id_of).transpose()?;
+        let started = std::time::Instant::now();
+        let filename = filename.to_owned();
+        let p = tokio::task::spawn_blocking(move || attachments::prepare(bytes, &filename)).await??;
+        tracing::info!(target: "tessera::perf", ms = started.elapsed().as_millis(), image = p.is_image(), "prepared attachment");
+        let config = AttachmentConfig {
+            info: Some(p.info),
+            thumbnail: p.thumbnail,
+            caption: caption.map(str::trim).filter(|c| !c.is_empty()).map(TextMessageEventContent::markdown),
+            in_reply_to,
+            ..Default::default()
+        };
+        self.timeline
+            .send_attachment(AttachmentSource::Data { bytes: p.bytes, filename: p.filename }, p.mime, config)
+            .use_send_queue()
+            .await
+            .context("could not send the file")?;
+        Ok(())
+    }
+
     /// The image packs usable in this room, in priority order (cached).
     pub async fn packs(&self) -> Result<Vec<ImagePack>> {
         let mut cached = self.packs.lock().await;
@@ -504,6 +555,17 @@ fn unknown_readers<'a>(
     out
 }
 
+fn location(body: &str) -> EventContent {
+    EventContent::File {
+        body: body.to_owned(),
+        caption: None,
+        media: None,
+        mimetype: None,
+        size: None,
+        kind: FileKind::Location,
+    }
+}
+
 fn sender(user_id: &str, profile: &TimelineDetails<Profile>) -> Sender {
     let profile = match profile {
         TimelineDetails::Ready(p) => Some(p),
@@ -526,19 +588,48 @@ fn content(content: &TimelineItemContent) -> EventContent {
                 MessageType::Image(img) => {
                     let info = img.info.as_deref();
                     EventContent::Image {
-                        body: img.body.clone(),
+                        body: img.filename().to_owned(),
+                        caption: img.caption().map(str::to_owned),
                         media: media::handle(&img.source),
                         thumbnail: info.and_then(|i| i.thumbnail_source.as_ref()).map(media::handle),
                         width: info.and_then(|i| i.width).and_then(|w| w.try_into().ok()),
                         height: info.and_then(|i| i.height).and_then(|h| h.try_into().ok()),
                     }
                 }
-                MessageType::File(f) => EventContent::File { body: f.body.clone(), kind: FileKind::File },
-                MessageType::Video(v) => EventContent::File { body: v.body.clone(), kind: FileKind::Video },
-                MessageType::Audio(a) => EventContent::File { body: a.body.clone(), kind: FileKind::Audio },
-                MessageType::Location(l) => {
-                    EventContent::File { body: l.body.clone(), kind: FileKind::Location }
+                MessageType::File(f) => {
+                    let info = f.info.as_deref();
+                    EventContent::File {
+                        body: f.filename().to_owned(),
+                        caption: f.caption().map(str::to_owned),
+                        media: Some(media::handle(&f.source)),
+                        mimetype: info.and_then(|i| i.mimetype.clone()),
+                        size: info.and_then(|i| i.size).map(u64::from),
+                        kind: FileKind::File,
+                    }
                 }
+                MessageType::Video(v) => {
+                    let info = v.info.as_deref();
+                    EventContent::File {
+                        body: v.filename().to_owned(),
+                        caption: v.caption().map(str::to_owned),
+                        media: Some(media::handle(&v.source)),
+                        mimetype: info.and_then(|i| i.mimetype.clone()),
+                        size: info.and_then(|i| i.size).map(u64::from),
+                        kind: FileKind::Video,
+                    }
+                }
+                MessageType::Audio(a) => {
+                    let info = a.info.as_deref();
+                    EventContent::File {
+                        body: a.filename().to_owned(),
+                        caption: a.caption().map(str::to_owned),
+                        media: Some(media::handle(&a.source)),
+                        mimetype: info.and_then(|i| i.mimetype.clone()),
+                        size: info.and_then(|i| i.size).map(u64::from),
+                        kind: FileKind::Audio,
+                    }
+                }
+                MessageType::Location(l) => location(&l.body),
                 other => {
                     EventContent::Text { body: other.body().to_owned(), html: None, style: TextStyle::Notice }
                 }
@@ -562,9 +653,7 @@ fn content(content: &TimelineItemContent) -> EventContent {
             MsgLikeKind::UnableToDecrypt(_) => EventContent::Undecryptable,
             MsgLikeKind::Poll(_) => EventContent::Unsupported("Poll".into()),
             MsgLikeKind::Other(other) => EventContent::Unsupported(other.event_type().to_string()),
-            MsgLikeKind::LiveLocation(_) => {
-                EventContent::File { body: "Live location".into(), kind: FileKind::Location }
-            }
+            MsgLikeKind::LiveLocation(_) => location("Live location"),
         },
         TimelineItemContent::MembershipChange(change) => {
             let who = change.display_name().unwrap_or_else(|| change.user_id().to_string());
@@ -633,9 +722,9 @@ pub fn describe(content: &TimelineItemContent) -> String {
         EventContent::Text { body, .. } => body.lines().next().unwrap_or_default().to_owned(),
         EventContent::Image { .. } => "Photo".into(),
         EventContent::Sticker { body, .. } => format!("Sticker: {body}"),
-        EventContent::File { body, kind: FileKind::File } => format!("File: {body}"),
+        EventContent::File { body, kind: FileKind::File, .. } => format!("File: {body}"),
         EventContent::File { kind: FileKind::Video, .. } => "Video".into(),
-        EventContent::File { kind: FileKind::Audio, .. } => "Voice message".into(),
+        EventContent::File { kind: FileKind::Audio, .. } => "Audio".into(),
         EventContent::File { kind: FileKind::Location, .. } => "Location".into(),
         EventContent::Redacted => "Message deleted".into(),
         EventContent::Undecryptable => "Encrypted message".into(),

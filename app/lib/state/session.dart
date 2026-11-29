@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/client.dart' as rust;
 import '../widgets/mxc_image.dart';
+import 'files.dart';
 import 'pack_usage.dart';
 import 'security.dart';
 
@@ -30,6 +31,9 @@ class SessionController extends ChangeNotifier {
 
   /// Media of the logged-in account, shared by every screen.
   MediaCache? media;
+
+  /// Received files saved to disk; `null` while logged out.
+  Downloads? downloads;
 
   /// Trust state of this session; `null` while logged out.
   SecurityController? security;
@@ -77,6 +81,7 @@ class SessionController extends ChangeNotifier {
     final c = client;
     client = null;
     media = null;
+    downloads = null;
     packUsage?.close();
     packUsage = null;
     security?.dispose();
@@ -95,6 +100,10 @@ class SessionController extends ChangeNotifier {
     media = MediaCache(
       (handle, maxSize, animated) =>
           c.media(handle: handle, maxSize: maxSize, animated: animated),
+    );
+    downloads = Downloads(
+      (handle, dir, filename) =>
+          c.saveMedia(handle: handle, dir: dir, filename: filename),
     );
     security = SecurityController(c);
     status = SessionStatus.loggedIn;

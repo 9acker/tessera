@@ -14,8 +14,8 @@ use matrix_sdk_test::event_factory::EventFactory;
 use serde_json::json;
 use tessera_core::Tessera;
 use tessera_core::timeline::{
-    EntryKind, EventContent, EventEntry, Reaction, RoomTimeline, SendState, TextStyle, TimelineDiff,
-    TimelineEntry,
+    EntryKind, EventContent, EventEntry, FileKind, Reaction, RoomTimeline, SendState, TextStyle,
+    TimelineDiff, TimelineEntry,
 };
 use tokio::sync::mpsc;
 
@@ -566,4 +566,108 @@ async fn typing_shows_names_and_typing_is_sent() {
     assert_eq!(names, ["Bob"]);
 
     timeline.set_typing(true).await.unwrap();
+}
+
+fn photo_with_location(width: u32, height: u32) -> Vec<u8> {
+    use img_parts::ImageEXIF;
+    let mut jpeg = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(width, height))
+        .write_to(&mut std::io::Cursor::new(&mut jpeg), image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut parts = img_parts::jpeg::Jpeg::from_bytes(jpeg.into()).unwrap();
+    parts.set_exif(Some(img_parts::Bytes::from_static(b"MM\0\x2a\0\0\0\x08\0\0\0\0\0\0GPS 52.52N 13.40E")));
+    parts.encoder().bytes().to_vec()
+}
+
+#[tokio::test]
+async fn photos_are_sent_with_size_thumbnail_and_caption_but_no_location() {
+    let (server, tessera, dir) = logged_in().await;
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id())).await;
+    server.mock_authenticated_media_config().ok_default().mount().await;
+    let uploads = Arc::new(std::sync::Mutex::new(Vec::<Vec<u8>>::new()));
+    let seen = uploads.clone();
+    wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .and(wiremock::matchers::path("/_matrix/media/v3/upload"))
+        .respond_with(move |r: &wiremock::Request| {
+            let mut seen = seen.lock().unwrap();
+            seen.push(r.body.clone());
+            wiremock::ResponseTemplate::new(200)
+                .set_body_json(json!({ "content_uri": format!("mxc://localhost/up{}", seen.len()) }))
+        })
+        .expect(2)
+        .mount(server.server())
+        .await;
+    server
+        .mock_room_send()
+        .for_type("m.room.message".into())
+        .body_matches_partial_json(json!({
+            "msgtype": "m.image",
+            "body": "Look at this",
+            "filename": "IMG_0001.jpg",
+            "info": {
+                "mimetype": "image/jpeg",
+                "w": 1600,
+                "h": 1200,
+                "thumbnail_info": { "w": 800, "h": 600, "mimetype": "image/jpeg" },
+            },
+        }))
+        .ok(ev("$photo"))
+        .expect(1)
+        .mount()
+        .await;
+
+    let path = dir.path().join("IMG_0001.jpg");
+    std::fs::write(&path, photo_with_location(1600, 1200)).unwrap();
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    timeline.send_file(&path, Some("Look at this"), None).await.unwrap();
+
+    let events = watched
+        .until("photo shown", |e| e.iter().any(|e| matches!(e.content, EventContent::Image { .. })))
+        .await;
+    let EventContent::Image { body, caption, width, .. } = &events[0].content else { unreachable!() };
+    assert_eq!(
+        (body.as_str(), caption.as_deref(), *width),
+        ("IMG_0001.jpg", Some("Look at this"), Some(1600))
+    );
+    watched.until("photo sent", |e| e.iter().any(|e| e.send_state == SendState::Sent)).await;
+
+    let uploads = uploads.lock().unwrap();
+    assert!(
+        uploads.iter().all(|u| !u.windows(3).any(|w| w == b"GPS")),
+        "no location metadata leaves the device"
+    );
+}
+
+#[tokio::test]
+async fn files_are_sent_with_name_type_and_size() {
+    let (server, tessera, dir) = logged_in().await;
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id())).await;
+    server.mock_authenticated_media_config().ok_default().mount().await;
+    server.mock_upload().ok(<&matrix_sdk::ruma::MxcUri>::from("mxc://localhost/doc")).expect(1).mount().await;
+    server
+        .mock_room_send()
+        .body_matches_partial_json(json!({
+            "msgtype": "m.file",
+            "body": "notes.pdf",
+            "url": "mxc://localhost/doc",
+            "info": { "mimetype": "application/pdf", "size": 9 },
+        }))
+        .ok(ev("$file"))
+        .expect(1)
+        .mount()
+        .await;
+
+    let path = dir.path().join("notes.pdf");
+    std::fs::write(&path, b"%PDF-1.7\n").unwrap();
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    timeline.send_file(&path, None, None).await.unwrap();
+    let events = watched.until("file sent", |e| e.iter().any(|e| e.send_state == SendState::Sent)).await;
+    let EventContent::File { body, kind, size, mimetype, media, .. } = &events[0].content else {
+        panic!("{:?}", events[0].content)
+    };
+    assert_eq!((body.as_str(), *kind, *size), ("notes.pdf", FileKind::File, Some(9)));
+    assert_eq!(mimetype.as_deref(), Some("application/pdf"));
+    assert_eq!(media.as_deref(), Some("mxc://localhost/doc"));
 }

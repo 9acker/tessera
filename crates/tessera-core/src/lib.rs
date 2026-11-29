@@ -4,6 +4,7 @@
 //! only deals with plain data and streams. This crate has no FFI concerns and can be
 //! tested and used on its own.
 
+pub mod attachments;
 pub mod compose;
 pub mod directory;
 pub mod image_pack;

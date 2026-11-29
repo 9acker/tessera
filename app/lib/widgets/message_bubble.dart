@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/timeline.dart';
+import '../state/files.dart';
 import 'avatar.dart';
 import 'mxc_image.dart';
 import 'rich_message.dart';
@@ -343,22 +344,24 @@ class _Body extends StatelessWidget {
           muted,
         );
       case MessageKind.image:
-        return _Media(
-          message: m,
-          maxBox: 280,
-          onTap: () => openImageViewer(context, m),
+        return _Captioned(
+          caption: m.caption,
+          style: base,
+          child: _Media(
+            message: m,
+            maxBox: 280,
+            onTap: () => openImageViewer(context, m),
+          ),
         );
       case MessageKind.sticker:
         return _Media(message: m, maxBox: 160, animated: true);
       case MessageKind.file:
-        return _IconLine(Icons.insert_drive_file_outlined, m.text, base);
       case MessageKind.video:
-        return _IconLine(Icons.movie_outlined, m.text, base);
       case MessageKind.audio:
-        return _IconLine(
-          Icons.mic_none,
-          m.text.isEmpty ? 'Voice message' : m.text,
-          base,
+        return _Captioned(
+          caption: m.caption,
+          style: base,
+          child: FileCard(message: m, color: color),
         );
       case MessageKind.location:
         return _IconLine(Icons.place_outlined, m.text, base);
@@ -370,6 +373,151 @@ class _Body extends StatelessWidget {
           muted,
         );
     }
+  }
+}
+
+/// Text sent with a photo or file, below it.
+class _Captioned extends StatelessWidget {
+  const _Captioned({
+    required this.caption,
+    required this.style,
+    required this.child,
+  });
+
+  final String? caption;
+  final TextStyle style;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = caption;
+    if (text == null || text.isEmpty) return child;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        child,
+        Padding(
+          padding: const EdgeInsets.only(top: 6, left: 2, right: 2),
+          child: Text(text, style: style),
+        ),
+      ],
+    );
+  }
+}
+
+/// A received or sent file: icon, name, size and type. Tapping saves it to the
+/// downloads folder and opens it.
+class FileCard extends StatelessWidget {
+  const FileCard({super.key, required this.message, required this.color});
+
+  final ChatMessage message;
+  final Color color;
+
+  IconData get _icon => switch (message.kind) {
+    MessageKind.video => Icons.movie_outlined,
+    MessageKind.audio => Icons.audiotrack_outlined,
+    _ => switch (message.mimetype?.split('/').first) {
+      'image' => Icons.image_outlined,
+      'text' => Icons.description_outlined,
+      _ when message.mimetype == 'application/pdf' =>
+        Icons.picture_as_pdf_outlined,
+      _ when message.mimetype?.contains('zip') ?? false =>
+        Icons.folder_zip_outlined,
+      _ => Icons.insert_drive_file_outlined,
+    },
+  };
+
+  Future<void> _open(BuildContext context, Downloads downloads) async {
+    final handle = message.media;
+    if (handle == null) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await downloads.open(handle, message.text);
+    } catch (e) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Could not open ${message.text}: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = message;
+    final downloads = DownloadsScope.maybeOf(context);
+    final size = m.size;
+    final details = [
+      if (size != null) formatBytes(size.toInt()),
+      fileTypeLabel(m.text, m.mimetype),
+    ].join(' · ');
+    Widget card(bool saving) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
+          ),
+          alignment: Alignment.center,
+          child: saving
+              ? SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: color,
+                  ),
+                )
+              : Icon(_icon, size: 22, color: color),
+        ),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                m.text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Text(
+                details,
+                style: TextStyle(
+                  color: color.withValues(alpha: 0.7),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 4),
+      ],
+    );
+    final handle = m.media;
+    if (downloads == null || handle == null) return card(false);
+    return Semantics(
+      button: true,
+      label: 'Open ${m.text}',
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _open(context, downloads),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: ListenableBuilder(
+            listenable: downloads,
+            builder: (context, _) => card(downloads.isSaving(handle)),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -450,6 +598,52 @@ class _Media extends StatelessWidget {
   }
 }
 
+class _SavePhotoButton extends StatelessWidget {
+  const _SavePhotoButton({required this.message});
+  final ChatMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final downloads = DownloadsScope.maybeOf(context);
+    final handle = message.media;
+    if (downloads == null || handle == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: downloads,
+      builder: (context, _) => IconButton(
+        tooltip: 'Save',
+        icon: downloads.isSaving(handle)
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.download_outlined),
+        onPressed: () async {
+          final messenger = ScaffoldMessenger.of(context);
+          try {
+            final path = await downloads.save(handle, message.text);
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text('Saved to $path'),
+                action: SnackBarAction(
+                  label: 'Open',
+                  onPressed: () => FilePlatform.open(path),
+                ),
+              ),
+            );
+          } catch (e) {
+            messenger.showSnackBar(
+              SnackBar(content: Text('Could not save: $e')),
+            );
+          }
+        },
+      ),
+    );
+  }
+}
+
 /// Full-screen photo with pinch/scroll zoom; loads the original, not a thumbnail.
 void openImageViewer(BuildContext context, ChatMessage m) {
   final handle = m.media;
@@ -458,21 +652,26 @@ void openImageViewer(BuildContext context, ChatMessage m) {
     PageRouteBuilder<void>(
       opaque: false,
       barrierColor: Colors.black,
-      pageBuilder: (context, _, _) => Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          foregroundColor: Colors.white,
-          title: Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ),
-        body: InteractiveViewer(
-          maxScale: 6,
-          child: Center(
-            child: MxcImage(
-              handle: handle,
-              fit: BoxFit.contain,
-              semanticLabel: m.text,
-              placeholder: const Center(child: CircularProgressIndicator()),
+      // Own messenger: the route is see-through, so the chat's messenger would
+      // show snackbars twice (here and under it).
+      pageBuilder: (context, _, _) => ScaffoldMessenger(
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            title: Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis),
+            actions: [_SavePhotoButton(message: m)],
+          ),
+          body: InteractiveViewer(
+            maxScale: 6,
+            child: Center(
+              child: MxcImage(
+                handle: handle,
+                fit: BoxFit.contain,
+                semanticLabel: m.text,
+                placeholder: const Center(child: CircularProgressIndicator()),
+              ),
             ),
           ),
         ),

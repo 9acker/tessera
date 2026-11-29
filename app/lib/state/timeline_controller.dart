@@ -272,6 +272,27 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
+  /// Sends files (photos become images), the [caption] with the first one, as a
+  /// reply if one is being written. Each appears right away and uploads after.
+  Future<void> sendFiles(List<String> paths, {String? caption}) async {
+    final t = _timeline;
+    if (t == null || paths.isEmpty) return;
+    final current = mode;
+    final replyTo = current is Replying ? current.message.key : null;
+    if (current is Replying) {
+      mode = const Composing();
+      _notify();
+    }
+    final text = caption?.trim();
+    for (final (i, path) in paths.indexed) {
+      await t.sendFile(
+        path: path,
+        caption: i == 0 && text != null && text.isNotEmpty ? text : null,
+        replyTo: i == 0 ? replyTo : null,
+      );
+    }
+  }
+
   void replyTo(ChatMessage m) {
     mode = Replying(m);
     _notify();

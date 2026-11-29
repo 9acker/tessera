@@ -21,6 +21,10 @@ indexmap.workspace = true
 ruma-html = "0.10"
 emojis = "0.9.1"
 keyring-core = "1.1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+img-parts = "0.4"
+mime_guess = "2"
+mime = "0.3"
 
 # One OS credential store per platform (see secrets.rs).
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]

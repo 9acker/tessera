@@ -74,6 +74,14 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// for the user ("That recovery key or passphrase doesn't match").
   Future<void> recover({required String key});
 
+  /// Downloads media into `dir` as `filename` (made safe, never overwriting).
+  /// Returns the saved file's path.
+  Future<String> saveMedia({
+    required String handle,
+    required String dir,
+    required String filename,
+  });
+
   /// People to start a chat with; a typed full Matrix ID is offered too.
   Future<List<Person>> searchPeople({required String query});
 
