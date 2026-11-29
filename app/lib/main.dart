@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:video_player_media_kit/video_player_media_kit.dart';
 
 import 'app.dart';
 import 'perf.dart';
@@ -22,6 +23,8 @@ Future<void> main(List<String> args) async {
   }
   if (background) return;
 
+  // Linux plays video and audio through libmpv; Android keeps ExoPlayer.
+  VideoPlayerMediaKit.ensureInitialized(linux: true);
   Perf.watchFrames();
   runApp(TesseraApp(session: session));
   await session.restore();

@@ -31,10 +31,12 @@ abstract class ChatTimeline implements RustOpaqueInterface {
   /// Sends the file at `path`. Photos lose location and camera metadata and get a
   /// thumbnail. Appears in the timeline at once; the upload continues in the
   /// background (watch its delivery state).
+  /// `preview`: for videos and audio, what the app's player found out.
   Future<void> sendFile({
     required String path,
     String? caption,
     String? replyTo,
+    MediaPreview? preview,
   });
 
   /// [`Self::send_file`] for data without a file (pasted images).
@@ -103,6 +105,9 @@ class ChatMessage {
   final int? width;
   final int? height;
 
+  /// Videos and audio, in milliseconds (u32: Dart gets an int; 49 days max).
+  final int? durationMs;
+
   /// Text sent along with a photo or file (`text` is then the file name).
   final String? caption;
 
@@ -140,6 +145,7 @@ class ChatMessage {
     this.thumbnail,
     this.width,
     this.height,
+    this.durationMs,
     this.caption,
     this.mimetype,
     this.size,
@@ -168,6 +174,7 @@ class ChatMessage {
       thumbnail.hashCode ^
       width.hashCode ^
       height.hashCode ^
+      durationMs.hashCode ^
       caption.hashCode ^
       mimetype.hashCode ^
       size.hashCode ^
@@ -198,6 +205,7 @@ class ChatMessage {
           thumbnail == other.thumbnail &&
           width == other.width &&
           height == other.height &&
+          durationMs == other.durationMs &&
           caption == other.caption &&
           mimetype == other.mimetype &&
           size == other.size &&
@@ -266,6 +274,39 @@ class ImagePack {
           avatarUrl == other.avatarUrl &&
           attribution == other.attribution &&
           items == other.items;
+}
+
+/// What the app's player found out about a video or audio file to send.
+class MediaPreview {
+  /// A frame of the video (JPEG).
+  final Uint8List? thumbnail;
+  final int? width;
+  final int? height;
+  final int? durationMs;
+
+  const MediaPreview({
+    this.thumbnail,
+    this.width,
+    this.height,
+    this.durationMs,
+  });
+
+  @override
+  int get hashCode =>
+      thumbnail.hashCode ^
+      width.hashCode ^
+      height.hashCode ^
+      durationMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MediaPreview &&
+          runtimeType == other.runtimeType &&
+          thumbnail == other.thumbnail &&
+          width == other.width &&
+          height == other.height &&
+          durationMs == other.durationMs;
 }
 
 enum MessageKind {

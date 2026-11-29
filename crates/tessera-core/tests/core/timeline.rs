@@ -620,7 +620,7 @@ async fn photos_are_sent_with_size_thumbnail_and_caption_but_no_location() {
     std::fs::write(&path, photo_with_location(1600, 1200)).unwrap();
     let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
     let mut watched = Watched::start(timeline.clone());
-    timeline.send_file(&path, Some("Look at this"), None).await.unwrap();
+    timeline.send_file(&path, Some("Look at this"), None, None).await.unwrap();
 
     let events = watched
         .until("photo shown", |e| e.iter().any(|e| matches!(e.content, EventContent::Image { .. })))
@@ -662,7 +662,7 @@ async fn files_are_sent_with_name_type_and_size() {
     std::fs::write(&path, b"%PDF-1.7\n").unwrap();
     let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
     let mut watched = Watched::start(timeline.clone());
-    timeline.send_file(&path, None, None).await.unwrap();
+    timeline.send_file(&path, None, None, None).await.unwrap();
     let events = watched.until("file sent", |e| e.iter().any(|e| e.send_state == SendState::Sent)).await;
     let EventContent::File { body, kind, size, mimetype, media, .. } = &events[0].content else {
         panic!("{:?}", events[0].content)
@@ -670,6 +670,33 @@ async fn files_are_sent_with_name_type_and_size() {
     assert_eq!((body.as_str(), *kind, *size), ("notes.pdf", FileKind::File, Some(9)));
     assert_eq!(mimetype.as_deref(), Some("application/pdf"));
     assert_eq!(media.as_deref(), Some("mxc://localhost/doc"));
+}
+
+#[tokio::test]
+async fn received_videos_bring_their_preview_size_and_length() {
+    let (server, tessera, _dir) = logged_in().await;
+    let video: matrix_sdk::ruma::serde::Raw<matrix_sdk::ruma::events::AnySyncTimelineEvent> =
+        serde_json::from_value(json!({
+            "type": "m.room.message", "event_id": "$v", "sender": "@alice:localhost", "origin_server_ts": 1,
+            "content": {
+                "msgtype": "m.video", "body": "clip.mp4", "url": "mxc://localhost/clip",
+                "info": {
+                    "mimetype": "video/mp4", "size": 1000, "w": 1280, "h": 720, "duration": 12_500,
+                    "thumbnail_url": "mxc://localhost/frame",
+                },
+            },
+        }))
+        .unwrap();
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id()).add_timeline_event(video)).await;
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline);
+    let events = watched.until("video", |e| e.iter().any(|e| e.key == "$v")).await;
+    let EventContent::File { kind, thumbnail, width, height, duration_ms, .. } = &events[0].content else {
+        panic!("{:?}", events[0].content)
+    };
+    assert_eq!(*kind, FileKind::Video);
+    assert_eq!(thumbnail.as_deref(), Some("mxc://localhost/frame"));
+    assert_eq!((*width, *height, *duration_ms), (Some(1280), Some(720), Some(12_500)));
 }
 
 #[tokio::test]

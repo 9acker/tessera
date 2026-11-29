@@ -72,6 +72,9 @@ set_target_properties(${BINARY_NAME}
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# media_kit would download and build mimalloc and make it the allocator of the
+# whole process (Rust included). Keep the system allocator and an offline build.
+set(MIMALLOC_USE_STATIC_LIBS OFF CACHE BOOL "" FORCE)
 include(flutter/generated_plugins.cmake)
 
 

@@ -34,6 +34,13 @@ if pgrep -f '/tessera$' -a | grep -qE '(bundle|target/run)/tessera$'; then
   echo "Tessera is already running; close it first." >&2
   exit 1
 fi
+# Video and audio play through libmpv (package:media_kit), linked by the app.
+if ! ldconfig -p 2>/dev/null | grep -q 'libmpv\.so\.2'; then
+  echo "libmpv is missing on this system, so Tessera can't start." >&2
+  echo "Fedora Atomic: rpm-ostree install mpv-libs && systemctl reboot" >&2
+  echo "Fedora: sudo dnf install mpv-libs   Debian/Ubuntu: sudo apt install libmpv2" >&2
+  exit 1
+fi
 [ -x "$bundle/tessera" ] || { echo "No build at $bundle; run scripts/build-desktop (or flutter build linux --$mode)." >&2; exit 1; }
 
 rm -rf "$run/bundle"

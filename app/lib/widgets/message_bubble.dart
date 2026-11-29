@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/timeline.dart';
 import '../state/files.dart';
 import 'avatar.dart';
+import 'media_players.dart';
 import 'mxc_image.dart';
 import 'reaction_picker.dart';
 import 'rich_message.dart';
@@ -222,6 +223,19 @@ class MessageBubble extends StatelessWidget {
               label: 'Copy text',
               icon: Icons.copy_outlined,
               run: () => Clipboard.setData(ClipboardData(text: m.text)),
+              danger: false,
+            ),
+          if (m.media != null &&
+              const {
+                MessageKind.image,
+                MessageKind.video,
+                MessageKind.audio,
+                MessageKind.file,
+              }.contains(m.kind))
+            (
+              label: 'Save',
+              icon: Icons.download_outlined,
+              run: () => saveMedia(context, m),
               danger: false,
             ),
           if (m.canEdit)
@@ -446,9 +460,19 @@ class _Body extends StatelessWidget {
         );
       case MessageKind.sticker:
         return _Media(message: m, maxBox: 160, animated: true);
-      case MessageKind.file:
       case MessageKind.video:
+        return _Captioned(
+          caption: m.caption,
+          style: base,
+          child: VideoTile(message: m),
+        );
       case MessageKind.audio:
+        return _Captioned(
+          caption: m.caption,
+          style: base,
+          child: AudioTile(message: m, color: color),
+        );
+      case MessageKind.file:
         return _Captioned(
           caption: m.caption,
           style: base,
@@ -689,52 +713,6 @@ class _Media extends StatelessWidget {
   }
 }
 
-class _SavePhotoButton extends StatelessWidget {
-  const _SavePhotoButton({required this.message});
-  final ChatMessage message;
-
-  @override
-  Widget build(BuildContext context) {
-    final downloads = DownloadsScope.maybeOf(context);
-    final handle = message.media;
-    if (downloads == null || handle == null) return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable: downloads,
-      builder: (context, _) => IconButton(
-        tooltip: 'Save',
-        icon: downloads.isSaving(handle)
-            ? const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
-            : const Icon(Icons.download_outlined),
-        onPressed: () async {
-          final messenger = ScaffoldMessenger.of(context);
-          try {
-            final path = await downloads.save(handle, message.text);
-            messenger.showSnackBar(
-              SnackBar(
-                content: Text('Saved to $path'),
-                action: SnackBarAction(
-                  label: 'Open',
-                  onPressed: () => FilePlatform.open(path),
-                ),
-              ),
-            );
-          } catch (e) {
-            messenger.showSnackBar(
-              SnackBar(content: Text('Could not save: $e')),
-            );
-          }
-        },
-      ),
-    );
-  }
-}
-
 /// Full-screen photo with pinch/scroll zoom; loads the original, not a thumbnail.
 void openImageViewer(BuildContext context, ChatMessage m) {
   final handle = m.media;
@@ -752,7 +730,7 @@ void openImageViewer(BuildContext context, ChatMessage m) {
             backgroundColor: Colors.transparent,
             foregroundColor: Colors.white,
             title: Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis),
-            actions: [_SavePhotoButton(message: m)],
+            actions: [SaveMediaButton(message: m)],
           ),
           body: InteractiveViewer(
             maxScale: 6,

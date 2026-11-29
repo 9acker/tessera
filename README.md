@@ -77,7 +77,8 @@ Your server must support sliding sync (Synapse ≥ 1.114, Conduit/continuwuity, 
 - [x] Chat info (name, topic, members, invite, leave, per-chat notifications) and profiles (message, ignore, remove, ban)
 - [x] Verifying other people (emoji, in the direct chat); warning when their identity changes
 - [x] Settings: own profile, sessions (verify, rename, sign out), notifications per device, push distributor
-- [ ] Pack management: create/edit packs
+- [x] Video previews, in-app video and audio player
+- [ ] Pack management: create/edit packs (postponed)
 - [ ] OIDC login (next-gen auth / MAS)
 
 **Milestone 2: calls** (MatrixRTC, MSC4143/4195/4196 via matrix-rust-rtc + LiveKit)

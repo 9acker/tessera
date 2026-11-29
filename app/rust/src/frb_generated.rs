@@ -451,6 +451,7 @@ fn wire__crate__api__timeline__ChatTimeline_send_file_impl(
             let api_path = <String>::sse_decode(&mut deserializer);
             let api_caption = <Option<String>>::sse_decode(&mut deserializer);
             let api_reply_to = <Option<String>>::sse_decode(&mut deserializer);
+            let api_preview = <Option<crate::api::timeline::MediaPreview>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -474,6 +475,7 @@ fn wire__crate__api__timeline__ChatTimeline_send_file_impl(
                             api_path,
                             api_caption,
                             api_reply_to,
+                            api_preview,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -4260,6 +4262,7 @@ impl SseDecode for crate::api::timeline::ChatMessage {
         let mut var_thumbnail = <Option<String>>::sse_decode(deserializer);
         let mut var_width = <Option<u32>>::sse_decode(deserializer);
         let mut var_height = <Option<u32>>::sse_decode(deserializer);
+        let mut var_durationMs = <Option<u32>>::sse_decode(deserializer);
         let mut var_caption = <Option<String>>::sse_decode(deserializer);
         let mut var_mimetype = <Option<String>>::sse_decode(deserializer);
         let mut var_size = <Option<u64>>::sse_decode(deserializer);
@@ -4285,6 +4288,7 @@ impl SseDecode for crate::api::timeline::ChatMessage {
             thumbnail: var_thumbnail,
             width: var_width,
             height: var_height,
+            duration_ms: var_durationMs,
             caption: var_caption,
             mimetype: var_mimetype,
             size: var_size,
@@ -4600,6 +4604,22 @@ impl SseDecode for Vec<crate::api::security::VerificationEmoji> {
     }
 }
 
+impl SseDecode for crate::api::timeline::MediaPreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_thumbnail = <Option<Vec<u8>>>::sse_decode(deserializer);
+        let mut var_width = <Option<u32>>::sse_decode(deserializer);
+        let mut var_height = <Option<u32>>::sse_decode(deserializer);
+        let mut var_durationMs = <Option<u32>>::sse_decode(deserializer);
+        return crate::api::timeline::MediaPreview {
+            thumbnail: var_thumbnail,
+            width: var_width,
+            height: var_height,
+            duration_ms: var_durationMs,
+        };
+    }
+}
+
 impl SseDecode for crate::api::members::Member {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4732,6 +4752,17 @@ impl SseDecode for Option<i64> {
     }
 }
 
+impl SseDecode for Option<crate::api::timeline::MediaPreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::timeline::MediaPreview>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::notifications::NewNotification> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4781,6 +4812,17 @@ impl SseDecode for Option<u64> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<u64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<u8>>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -5464,6 +5506,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::timeline::ChatMessage {
             self.thumbnail.into_into_dart().into_dart(),
             self.width.into_into_dart().into_dart(),
             self.height.into_into_dart().into_dart(),
+            self.duration_ms.into_into_dart().into_dart(),
             self.caption.into_into_dart().into_dart(),
             self.mimetype.into_into_dart().into_dart(),
             self.size.into_into_dart().into_dart(),
@@ -5583,6 +5626,26 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::directory::InviteInfo>
     for crate::api::directory::InviteInfo
 {
     fn into_into_dart(self) -> crate::api::directory::InviteInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::timeline::MediaPreview {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.thumbnail.into_into_dart().into_dart(),
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+            self.duration_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::timeline::MediaPreview {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::MediaPreview>
+    for crate::api::timeline::MediaPreview
+{
+    fn into_into_dart(self) -> crate::api::timeline::MediaPreview {
         self
     }
 }
@@ -6313,6 +6376,7 @@ impl SseEncode for crate::api::timeline::ChatMessage {
         <Option<String>>::sse_encode(self.thumbnail, serializer);
         <Option<u32>>::sse_encode(self.width, serializer);
         <Option<u32>>::sse_encode(self.height, serializer);
+        <Option<u32>>::sse_encode(self.duration_ms, serializer);
         <Option<String>>::sse_encode(self.caption, serializer);
         <Option<String>>::sse_encode(self.mimetype, serializer);
         <Option<u64>>::sse_encode(self.size, serializer);
@@ -6584,6 +6648,16 @@ impl SseEncode for Vec<crate::api::security::VerificationEmoji> {
     }
 }
 
+impl SseEncode for crate::api::timeline::MediaPreview {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<Vec<u8>>>::sse_encode(self.thumbnail, serializer);
+        <Option<u32>>::sse_encode(self.width, serializer);
+        <Option<u32>>::sse_encode(self.height, serializer);
+        <Option<u32>>::sse_encode(self.duration_ms, serializer);
+    }
+}
+
 impl SseEncode for crate::api::members::Member {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -6698,6 +6772,16 @@ impl SseEncode for Option<i64> {
     }
 }
 
+impl SseEncode for Option<crate::api::timeline::MediaPreview> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::timeline::MediaPreview>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::notifications::NewNotification> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -6744,6 +6828,16 @@ impl SseEncode for Option<u64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<u8>>::sse_encode(value, serializer);
         }
     }
 }

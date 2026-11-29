@@ -43,6 +43,12 @@ dependencies:
   file_selector: ^1.1.0
   flutter_local_notifications: ^23.0.4
   unifiedpush: ^6.2.1
+  video_player: ^2.14.1
+  video_player_media_kit: ^2.0.0
+  media_kit: ^1.2.6
+  media_kit_video: ^2.0.1
+  media_kit_libs_linux: ^1.2.1
+  video_thumbnail: ^0.5.6
 
 dev_dependencies:
   flutter_test:

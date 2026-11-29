@@ -39,6 +39,44 @@ impl Prepared {
     }
 }
 
+/// What the app found out about a video or audio file it sends (Rust has no
+/// video decoder; the app's player does).
+#[derive(Clone, Debug, Default)]
+pub struct MediaPreview {
+    /// A frame of the video, in any format [`image`] reads (JPEG from the app).
+    pub thumbnail: Option<Vec<u8>>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub duration_ms: Option<u64>,
+}
+
+impl Prepared {
+    /// Adds size, length and (scaled, re-encoded) preview frame to a video, or the
+    /// length to audio. A frame that can't be read is left out.
+    pub fn with_preview(mut self, preview: MediaPreview) -> Self {
+        let duration = preview.duration_ms.map(std::time::Duration::from_millis);
+        match &mut self.info {
+            AttachmentInfo::Video(v) => {
+                v.width = preview.width.map(UInt::from);
+                v.height = preview.height.map(UInt::from);
+                v.duration = duration;
+                let frame = |bytes: Vec<u8>| thumbnail(&image::load_from_memory(&bytes)?);
+                self.thumbnail = match preview.thumbnail.map(frame) {
+                    Some(Ok(t)) => Some(t),
+                    Some(Err(e)) => {
+                        tracing::warn!("video preview left out: {e:#}");
+                        None
+                    }
+                    None => None,
+                };
+            }
+            AttachmentInfo::Audio(a) => a.duration = duration,
+            _ => {}
+        }
+        self
+    }
+}
+
 /// Works out what `bytes` (named `filename`) are and readies them for upload.
 /// Photos are cleaned of metadata and get a thumbnail; anything else is sent as is.
 /// CPU heavy for big photos: call off the async runtime.
@@ -290,6 +328,27 @@ mod tests {
         assert_eq!(dims(&p.info), (Some(20u32.into()), Some(60u32.into())));
         let decoded = image::load_from_memory(&p.bytes).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (20, 60));
+    }
+
+    #[test]
+    fn videos_get_their_preview_frame_size_and_length() {
+        let preview = MediaPreview {
+            thumbnail: Some(jpeg(1920, 1080)),
+            width: Some(1920),
+            height: Some(1080),
+            duration_ms: Some(12_500),
+        };
+        let p = prepare(vec![0; 10], "clip.mp4").unwrap().with_preview(preview.clone());
+        let AttachmentInfo::Video(v) = &p.info else { panic!("not a video") };
+        assert_eq!((v.width, v.height), (Some(1920u32.into()), Some(1080u32.into())));
+        assert_eq!(v.duration, Some(std::time::Duration::from_millis(12_500)));
+        let t = p.thumbnail.expect("preview frame");
+        assert_eq!((t.width, t.height), (800u32.into(), 450u32.into()), "scaled down");
+
+        let audio = prepare(vec![0; 10], "note.ogg").unwrap().with_preview(preview);
+        let AttachmentInfo::Audio(a) = &audio.info else { panic!("not audio") };
+        assert_eq!(a.duration, Some(std::time::Duration::from_millis(12_500)));
+        assert!(audio.thumbnail.is_none());
     }
 
     #[test]

@@ -55,15 +55,25 @@ impl ChatTimeline {
     /// Sends the file at `path`. Photos lose location and camera metadata and get a
     /// thumbnail. Appears in the timeline at once; the upload continues in the
     /// background (watch its delivery state).
+    /// `preview`: for videos and audio, what the app's player found out.
     pub async fn send_file(
         &self,
         path: String,
         caption: Option<String>,
         reply_to: Option<String>,
+        preview: Option<MediaPreview>,
     ) -> Result<()> {
         let inner = self.inner.clone();
+        let preview = preview.map(|p| tessera_core::attachments::MediaPreview {
+            thumbnail: p.thumbnail,
+            width: p.width,
+            height: p.height,
+            duration_ms: p.duration_ms.map(u64::from),
+        });
         on_runtime(async move {
-            inner.send_file(std::path::Path::new(&path), caption.as_deref(), reply_to.as_deref()).await
+            inner
+                .send_file(std::path::Path::new(&path), caption.as_deref(), reply_to.as_deref(), preview)
+                .await
         })
         .await
     }
@@ -275,6 +285,8 @@ pub struct ChatMessage {
     pub thumbnail: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// Videos and audio, in milliseconds (u32: Dart gets an int; 49 days max).
+    pub duration_ms: Option<u32>,
     /// Text sent along with a photo or file (`text` is then the file name).
     pub caption: Option<String>,
     /// Of files, when the sender said.
@@ -293,6 +305,15 @@ pub struct ChatMessage {
     pub can_edit: bool,
     /// Other people whose latest read receipt is on this message.
     pub read_by: Vec<Reader>,
+}
+
+/// What the app's player found out about a video or audio file to send.
+pub struct MediaPreview {
+    /// A frame of the video (JPEG).
+    pub thumbnail: Option<Vec<u8>>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub duration_ms: Option<u32>,
 }
 
 pub struct Reader {
@@ -321,9 +342,12 @@ impl From<EventEntry> for ChatMessage {
             _ => Vec::new(),
         };
         let jumbo = rich_text::is_jumbo(&rich);
-        let thumbnail = match &e.content {
-            EventContent::Image { thumbnail, .. } => thumbnail.clone(),
-            _ => None,
+        let (thumbnail, duration_ms) = match &e.content {
+            EventContent::Image { thumbnail, .. } => (thumbnail.clone(), None),
+            EventContent::File { thumbnail, duration_ms, .. } => {
+                (thumbnail.clone(), duration_ms.and_then(|d| u32::try_from(d).ok()))
+            }
+            _ => (None, None),
         };
         let (caption, mimetype, size) = match &e.content {
             EventContent::Image { caption, .. } => (caption.clone(), None, None),
@@ -345,14 +369,14 @@ impl From<EventEntry> for ChatMessage {
             EventContent::Sticker { body, media, width, height } => {
                 (MessageKind::Sticker, body, None, media, width, height)
             }
-            EventContent::File { body, kind, media, .. } => {
+            EventContent::File { body, kind, media, width, height, .. } => {
                 let kind = match kind {
                     FileKind::File => MessageKind::File,
                     FileKind::Video => MessageKind::Video,
                     FileKind::Audio => MessageKind::Audio,
                     FileKind::Location => MessageKind::Location,
                 };
-                (kind, body, None, media, None, None)
+                (kind, body, None, media, width, height)
             }
             EventContent::Redacted => (MessageKind::Deleted, String::new(), None, None, None, None),
             EventContent::Undecryptable => {
@@ -374,6 +398,7 @@ impl From<EventEntry> for ChatMessage {
             thumbnail,
             width,
             height,
+            duration_ms,
             caption,
             mimetype,
             size,

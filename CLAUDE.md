@@ -93,6 +93,14 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   headless (`--unifiedpush-bg`). One `Tessera` per data folder per process (registry in
   `app/rust/src/api/client.rs`), because two engines must never open the store twice.
   Desktop needs no push: the running app syncs.
+- **Video/audio**: one API (`video_player`) everywhere; Android uses ExoPlayer, Linux
+  libmpv via `video_player_media_kit` (the system needs libmpv: `mpv-libs`, in the
+  box `mpv-devel`; `scripts/run-desktop` checks). mimalloc from media_kit is off.
+  Media is downloaded once into `<account>/media/` and played from there; one
+  player at a time (`NowPlaying`). Rust can't decode video, so for sending the app
+  probes size, length and a frame (Linux: mpv screenshot; Android:
+  `video_thumbnail`) and Rust scales and attaches it. Don't add plugins that link
+  FFmpeg directly: the box's FFmpeg soname differs from the host's.
 - Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
   sync is stopped before exit.
 
@@ -107,12 +115,13 @@ message, ignore, remove, ban, verify by emoji in the DM; warning when a verified
 person's identity changed), settings (own name/picture, sessions: verify, rename,
 sign out with password via UIAA; notifications on/off per device in
 `settings.json`, which also removes the pusher; Android push distributor choice),
-chat pictures. Dialogs with text fields go through `widgets/text_dialog.dart`
+chat pictures, video previews (received and sent) and an in-app player for video
+(full screen) and audio (in the bubble). Dialogs with text fields go through `widgets/text_dialog.dart`
 (it owns the controllers; disposing them right after `showDialog` crashes during
 the closing animation).
 
 Not yet verified on a real phone: the Android build and UnifiedPush end to end.
 
-Open / next ideas: own pack creation/editing, drag & drop / paste of files, video
-thumbnails, bring window to front on notification click, OIDC login, then
-**milestone 2: calls**.
+Open / next ideas: bring window to front on notification click, then **milestone 2:
+calls**. Postponed by the user: own pack creation/editing, drag & drop / paste of
+files, OIDC login.

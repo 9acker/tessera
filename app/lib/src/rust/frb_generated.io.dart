@@ -152,6 +152,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  MediaPreview dco_decode_box_autoadd_media_preview(dynamic raw);
+
+  @protected
   NewNotification dco_decode_box_autoadd_new_notification(dynamic raw);
 
   @protected
@@ -254,6 +257,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VerificationEmoji> dco_decode_list_verification_emoji(dynamic raw);
 
   @protected
+  MediaPreview dco_decode_media_preview(dynamic raw);
+
+  @protected
   Member dco_decode_member(dynamic raw);
 
   @protected
@@ -281,6 +287,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  MediaPreview? dco_decode_opt_box_autoadd_media_preview(dynamic raw);
+
+  @protected
   NewNotification? dco_decode_opt_box_autoadd_new_notification(dynamic raw);
 
   @protected
@@ -294,6 +303,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
   PackItem dco_decode_pack_item(dynamic raw);
@@ -488,6 +500,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  MediaPreview sse_decode_box_autoadd_media_preview(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NewNotification sse_decode_box_autoadd_new_notification(
     SseDeserializer deserializer,
   );
@@ -604,6 +621,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  MediaPreview sse_decode_media_preview(SseDeserializer deserializer);
+
+  @protected
   Member sse_decode_member(SseDeserializer deserializer);
 
   @protected
@@ -633,6 +653,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  MediaPreview? sse_decode_opt_box_autoadd_media_preview(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   NewNotification? sse_decode_opt_box_autoadd_new_notification(
     SseDeserializer deserializer,
   );
@@ -650,6 +675,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
   PackItem sse_decode_pack_item(SseDeserializer deserializer);
@@ -878,6 +906,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_media_preview(
+    MediaPreview self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_new_notification(
     NewNotification self,
     SseSerializer serializer,
@@ -1022,6 +1056,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_media_preview(MediaPreview self, SseSerializer serializer);
+
+  @protected
   void sse_encode_member(Member self, SseSerializer serializer);
 
   @protected
@@ -1062,6 +1099,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_media_preview(
+    MediaPreview? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_new_notification(
     NewNotification? self,
     SseSerializer serializer,
@@ -1081,6 +1124,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+    Uint8List? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_pack_item(PackItem self, SseSerializer serializer);

@@ -561,7 +561,14 @@ class FakeTimeline implements ChatTimeline {
     required String path,
     String? caption,
     String? replyTo,
-  }) async => filesSent.add((path: path, caption: caption, replyTo: replyTo));
+    MediaPreview? preview,
+  }) async {
+    filesSent.add((path: path, caption: caption, replyTo: replyTo));
+    previews.add(preview);
+  }
+
+  /// Per sent file, what the player found out (videos and audio).
+  final previews = <MediaPreview?>[];
 
   @override
   Future<List<ImagePack>> packs() async => packList;
@@ -612,6 +619,9 @@ TimelineRow msg(
   String? caption,
   String? mimetype,
   int? size,
+  int? width,
+  int? height,
+  int? duration,
 }) {
   final senderId = own ? '@alice:example.org' : sender;
   return TimelineRow(
@@ -637,6 +647,9 @@ TimelineRow msg(
       size: size == null ? null : BigInt.from(size),
       media: media,
       thumbnail: thumbnail,
+      width: width,
+      height: height,
+      durationMs: duration,
       text: text,
       reply: reply,
       reactions: reactions,

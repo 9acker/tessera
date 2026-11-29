@@ -131,9 +131,11 @@ class SessionController extends ChangeNotifier {
       (handle, maxSize, animated) =>
           c.media(handle: handle, maxSize: maxSize, animated: animated),
     );
+    final mediaDir = '${await _dataDir()}/media';
     downloads = Downloads(
       (handle, dir, filename) =>
           c.saveMedia(handle: handle, dir: dir, filename: filename),
+      cacheDir: _savePackUsage ? () async => mediaDir : null,
     );
     notifications = NotificationController(c, settings: settings);
     security = SecurityController(c);

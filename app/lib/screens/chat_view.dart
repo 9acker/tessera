@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
 import '../src/rust/api/timeline.dart';
+import '../state/media_player.dart';
 import '../state/timeline_controller.dart';
 import '../widgets/avatar.dart';
 import '../widgets/composer.dart';
@@ -73,6 +74,8 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   void dispose() {
+    // A voice message playing in this chat stops with it.
+    NowPlaying.stop();
     _c
       ..removeListener(_onChange)
       ..dispose();

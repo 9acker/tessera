@@ -110,6 +110,12 @@ pub enum EventContent {
         /// In bytes.
         size: Option<u64>,
         kind: FileKind,
+        /// Videos: a preview picture (media handle) and the picture size.
+        thumbnail: Option<String>,
+        width: Option<u32>,
+        height: Option<u32>,
+        /// Videos and audio, in milliseconds.
+        duration_ms: Option<u64>,
     },
     Redacted,
     /// We don't have the key (yet).
@@ -325,12 +331,18 @@ impl RoomTimeline {
     /// Sends the file at `path`: photos as images (metadata removed, with a
     /// thumbnail), videos and audio as such, anything else as a file. Shows up in
     /// the timeline right away and uploads in the background.
-    pub async fn send_file(&self, path: &Path, caption: Option<&str>, reply_to: Option<&str>) -> Result<()> {
+    pub async fn send_file(
+        &self,
+        path: &Path,
+        caption: Option<&str>,
+        reply_to: Option<&str>,
+        preview: Option<attachments::MediaPreview>,
+    ) -> Result<()> {
         let bytes =
             tokio::fs::read(path).await.with_context(|| format!("could not read {}", path.display()))?;
         let filename =
             path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-        self.send_file_bytes(bytes, &filename, caption, reply_to).await
+        self.send_prepared(bytes, &filename, caption, reply_to, preview).await
     }
 
     /// [`Self::send_file`] for data that isn't in a file (pasted, or from a picker
@@ -342,10 +354,28 @@ impl RoomTimeline {
         caption: Option<&str>,
         reply_to: Option<&str>,
     ) -> Result<()> {
+        self.send_prepared(bytes, filename, caption, reply_to, None).await
+    }
+
+    async fn send_prepared(
+        &self,
+        bytes: Vec<u8>,
+        filename: &str,
+        caption: Option<&str>,
+        reply_to: Option<&str>,
+        preview: Option<attachments::MediaPreview>,
+    ) -> Result<()> {
         let in_reply_to = reply_to.map(event_id_of).transpose()?;
         let started = std::time::Instant::now();
         let filename = filename.to_owned();
-        let p = tokio::task::spawn_blocking(move || attachments::prepare(bytes, &filename)).await??;
+        let p = tokio::task::spawn_blocking(move || {
+            let p = attachments::prepare(bytes, &filename)?;
+            anyhow::Ok(match preview {
+                Some(preview) => p.with_preview(preview),
+                None => p,
+            })
+        })
+        .await??;
         tracing::info!(target: "tessera::perf", ms = started.elapsed().as_millis(), image = p.is_image(), "prepared attachment");
         let config = AttachmentConfig {
             info: Some(p.info),
@@ -573,6 +603,10 @@ fn location(body: &str) -> EventContent {
         mimetype: None,
         size: None,
         kind: FileKind::Location,
+        thumbnail: None,
+        width: None,
+        height: None,
+        duration_ms: None,
     }
 }
 
@@ -615,6 +649,10 @@ fn content(content: &TimelineItemContent) -> EventContent {
                         mimetype: info.and_then(|i| i.mimetype.clone()),
                         size: info.and_then(|i| i.size).map(u64::from),
                         kind: FileKind::File,
+                        thumbnail: None,
+                        width: None,
+                        height: None,
+                        duration_ms: None,
                     }
                 }
                 MessageType::Video(v) => {
@@ -626,6 +664,10 @@ fn content(content: &TimelineItemContent) -> EventContent {
                         mimetype: info.and_then(|i| i.mimetype.clone()),
                         size: info.and_then(|i| i.size).map(u64::from),
                         kind: FileKind::Video,
+                        thumbnail: info.and_then(|i| i.thumbnail_source.as_ref()).map(media::handle),
+                        width: info.and_then(|i| i.width).and_then(|w| w.try_into().ok()),
+                        height: info.and_then(|i| i.height).and_then(|h| h.try_into().ok()),
+                        duration_ms: info.and_then(|i| i.duration).map(|d| d.as_millis() as u64),
                     }
                 }
                 MessageType::Audio(a) => {
@@ -637,6 +679,10 @@ fn content(content: &TimelineItemContent) -> EventContent {
                         mimetype: info.and_then(|i| i.mimetype.clone()),
                         size: info.and_then(|i| i.size).map(u64::from),
                         kind: FileKind::Audio,
+                        thumbnail: None,
+                        width: None,
+                        height: None,
+                        duration_ms: info.and_then(|i| i.duration).map(|d| d.as_millis() as u64),
                     }
                 }
                 MessageType::Location(l) => location(&l.body),

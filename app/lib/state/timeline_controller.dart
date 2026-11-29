@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/client.dart';
 import '../perf.dart';
 import '../src/rust/api/timeline.dart';
+import 'media_player.dart';
 
 /// What the composer is doing besides writing a new message.
 sealed class ComposerMode {
@@ -292,10 +293,16 @@ class TimelineController extends ChangeNotifier {
     }
     final text = caption?.trim();
     for (final (i, path) in paths.indexed) {
+      final video = looksLikeVideo(path);
+      // Rust can't decode video: the player finds size, length and a frame.
+      final preview = video || looksLikeAudio(path)
+          ? await PlayerPlatform.probe(path, video: video)
+          : null;
       await t.sendFile(
         path: path,
         caption: i == 0 && text != null && text.isNotEmpty ? text : null,
         replyTo: i == 0 ? replyTo : null,
+        preview: preview,
       );
     }
   }

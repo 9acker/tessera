@@ -55,7 +55,11 @@ class FilePlatform {
 /// Saves received files to the downloads folder, once per file and session, and
 /// opens them. Listen to show progress.
 class Downloads extends ChangeNotifier {
-  Downloads(this._save);
+  Downloads(this._save, {this.cacheDir});
+
+  /// Where media is kept for playing (in the account folder, so signing out
+  /// removes it); without, the system temp folder.
+  final Future<String> Function()? cacheDir;
 
   /// (media handle, folder, file name) → saved path.
   final Future<String> Function(String handle, String dir, String filename)
@@ -64,7 +68,11 @@ class Downloads extends ChangeNotifier {
   final _saved = <String, String>{};
   final _running = <String, Future<String>>{};
 
-  bool isSaving(String handle) => _running.containsKey(handle);
+  final _fetching = <String>{};
+
+  /// Being downloaded (to save, or to play).
+  bool isSaving(String handle) =>
+      _running.containsKey(handle) || _fetching.contains(handle);
 
   /// Downloads `handle` as `filename`; a second call returns the same file, unless
   /// it was deleted since.
@@ -86,6 +94,50 @@ class Downloads extends ChangeNotifier {
         notifyListeners();
       }
     }();
+  }
+
+  final _playable = <String, Future<String>>{};
+
+  /// A local copy of `handle` to play (videos, audio): downloaded once into the
+  /// media cache, one folder per handle, so names can't clash.
+  Future<String> playable(String handle, String filename) {
+    final known = _playable[handle];
+    if (known != null) return known;
+    final f = () async {
+      final base = cacheDir == null
+          ? '${Directory.systemTemp.path}/tessera-media'
+          : await cacheDir!();
+      final dir = Directory('$base/${_folderFor(handle)}');
+      if (dir.existsSync()) {
+        final files = dir.listSync().whereType<File>().toList();
+        if (files.isNotEmpty) return files.first.path;
+      }
+      dir.createSync(recursive: true);
+      _fetching.add(handle);
+      notifyListeners();
+      try {
+        return await _save(handle, dir.path, filename);
+      } finally {
+        _fetching.remove(handle);
+        notifyListeners();
+      }
+    }();
+    _playable[handle] = f;
+    // A failed download may be retried.
+    f.catchError((Object _) {
+      _playable.remove(handle);
+      return '';
+    });
+    return f;
+  }
+
+  /// A stable folder name per handle (`String.hashCode` isn't stable).
+  static String _folderFor(String handle) {
+    var h = 0xcbf29ce484222325;
+    for (final c in handle.codeUnits) {
+      h = ((h ^ c) * 0x100000001b3) & 0xffffffffffff;
+    }
+    return h.toRadixString(16);
   }
 
   /// Saves (if needed) and opens the file.
