@@ -13,10 +13,16 @@ app/                 Flutter UI: screens, layout, animation. No Matrix logic.
  ├─ lib/src/rust/    generated Dart bindings (do not edit)
  └─ rust/            tessera_bridge: thin FFI layer (flutter_rust_bridge 2)
 crates/tessera-core  all Matrix logic, plain Rust, testable on its own
- ├─ session.rs       login / restore / logout, sync service
+ ├─ session.rs       login / restore / logout, sync service, keyring secrets
  ├─ rooms.rs         chat list (sliding sync room list)
+ ├─ timeline.rs      messages, replies, edits, reactions, receipts, typing, sending
+ ├─ attachments.rs   photos and files: metadata stripping, thumbnails, saving
+ ├─ directory.rs     people search, new chats and groups, joining, invitations
+ ├─ security.rs      verification, recovery, key backup
  ├─ image_pack.rs    image pack model: parsing, usage rules, ordering, emote HTML
- └─ packs.rs         loading packs for a room (global → room → canonical spaces)
+ ├─ packs.rs         loading packs for a room (global → room → canonical spaces)
+ ├─ notifications.rs notifications from the push rules, while the app runs
+ └─ push.rs          UnifiedPush (ntfy) for phones
 ```
 
 Built on [matrix-rust-sdk](https://github.com/matrix-org/matrix-rust-sdk) (`matrix-sdk` +
@@ -57,17 +63,19 @@ Your server must support sliding sync (Synapse ≥ 1.114, Conduit/continuwuity, 
 
 **Milestone 1: chat + image packs**
 - [x] Toolchain, workspace, Flutter ↔ Rust bridge, CI
-- [x] Password login, session restore, sliding sync, chat list
+- [x] Password login, session restore, sliding sync, chat list with search
 - [x] Image pack model (stable `m.room.image_pack` / `m.image_pack.rooms` + legacy `im.ponies.*`)
 - [x] Secrets in the OS keyring instead of `session.json`
+- [x] Timeline: text, replies, edits, reactions, media, read receipts, typing
+- [x] E2EE UX: device verification, recovery key, key backup
+- [x] Inline emotes and stickers in the timeline; picker with pack tabs; `:shortcode:` completion
+- [x] Use room packs everywhere; reactions with custom emoji
+- [x] Avatars & media via authenticated media; photos and files (send, save, open)
+- [x] Adaptive layout: phone list→chat, desktop two panes
+- [x] New chats, groups, joining by address/link, invitations
+- [x] Notifications (desktop while running; Android via UnifiedPush, e.g. ntfy)
+- [ ] Settings (notifications, mute, push distributor)
+- [ ] Pack management: create/edit packs
 - [ ] OIDC login (next-gen auth / MAS)
-- [ ] Timeline: text, replies, edits, reactions, media, read receipts, typing
-- [ ] E2EE UX: recovery key setup, device verification (QR / emoji), key backup
-- [ ] Render inline emotes and stickers in the timeline
-- [ ] Emoji/sticker picker, `:shortcode:` autocomplete
-- [ ] Pack management: create/edit packs, enable globally ("My stickers" room)
-- [ ] Avatars & media via authenticated media
-- [ ] Adaptive layout: phone list→chat, desktop sidebar (spaces as "servers")
-- [ ] Notifications
 
 **Milestone 2: calls** (MatrixRTC, MSC4143/4195/4196 via matrix-rust-rtc + LiveKit)

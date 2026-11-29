@@ -1,0 +1,111 @@
+# Tessera — notes for working on this repo
+
+A Matrix client, written from scratch, that should feel as easy as Signal/WhatsApp
+while doing what other clients lack: **image packs** (custom emoji + stickers, spec
+v1.19) and, next, **MatrixRTC calls**. Desktop and mobile from one codebase. The
+owner likes Rust; polish and smoothness matter more than feature count.
+
+README.md has setup and the roadmap; this file has the decisions and how to work.
+
+## Architecture (decided, keep it)
+
+- `crates/tessera-core`: **all** Matrix logic, plain Rust on matrix-sdk 0.20 +
+  matrix-sdk-ui (sliding sync, `SyncService`, `RoomListService`, `Timeline`,
+  `NotificationClient`). Testable without Flutter.
+- `app/rust` (`tessera_bridge`): thin flutter_rust_bridge 2.13 layer. Converts types,
+  hops onto its own tokio runtime (`on_runtime`). No logic.
+- `app/lib`: Flutter UI only. `state/` = controllers (session, timeline, security,
+  notifications, push, downloads, pack usage), `screens/`, `widgets/`.
+- After changing `app/rust/src/api`: `cd app && ../scripts/dev flutter_rust_bridge_codegen generate`.
+  Generated files (`app/lib/src/rust`, `app/rust/src/frb_generated.rs`) are committed.
+
+## How to work (the user asked for this)
+
+- **Keep builds and tests light** — they run on the user's laptop.
+  - While iterating: only the affected tests.
+    `scripts/dev cargo test --workspace --test core <area>` (always `--workspace`;
+    `-p tessera-core` resolves features differently and rebuilds matrix-sdk) and
+    `cd app && ../scripts/dev flutter test test/<file>.dart`.
+  - Full round (fmt, clippy, all Rust tests, flutter analyze + test) once, before a commit.
+    Don't run clippy and tests in parallel. Never set `CARGO_INCREMENTAL=0`.
+  - App builds: `scripts/build-desktop` (no LTO, ~10 s after a change).
+    `scripts/build-desktop --dist` only for shipping (full LTO, minutes).
+- **Run the app on the host**: `scripts/run-desktop --profile`. The `tessera-dev`
+  distrobox has no GPU driver (software rendering = sluggish). The script runs a
+  private copy, refuses a second instance; log in `target/run/tessera.log`
+  (`perf:` / `tessera::perf` lines). Claude may close and restart the app itself
+  (kill only the PID of `target/run/bundle/tessera`).
+- Everything else runs inside the box via `scripts/dev …`.
+- Commit when a feature is done and green; the user wants to try each step in the app.
+- Talk to the user in German; code, comments, commits and docs in English.
+
+## Tests
+
+- Rust: unit tests in modules; integration tests against `MatrixMockServer` as
+  modules of **one** binary `crates/tessera-core/tests/core/` (add new files there and
+  to `core/main.rs`, not to `tests/`: every test binary links all of matrix-sdk).
+  `tests/keyring.rs` is separate because it sets a process-global keyring store.
+  Helpers in `tests/common/mod.rs` (`server_with_sliding_sync`, `stateful_account_data`).
+  Where the SDK's mocks are too narrow (user directory, alias resolution, uploads),
+  use plain `wiremock` on `server.server()`.
+- Flutter: widget tests with a fake Rust API (`app/test/fake_rust.dart`:
+  `installFakeRust()`, `FakeClient`, `FakeTimeline`, `msg()`, `room()`,
+  `FakeNotifications`). Platform plugins sit behind swappable hooks
+  (`FilePlatform`, `NotificationPlatform.instance`, `PushDistributor`) so tests don't
+  need them. Timers must be cancellable (no stray `Future.delayed`); use
+  `tester.runAsync` for real I/O.
+- `app/integration_test/frames_stress_test.dart` runs on the real engine (`-d linux`).
+
+## Decisions and why
+
+- **From scratch, no fork**; Rust core so calls (matrix-rust-rtc + LiveKit) fit later.
+- **Sliding sync required** (MSC4186). Encryption via matrix-sdk; key backup download
+  only after a decryption failure (`BackupDownloadStrategy::AfterDecryptionFailure`).
+- **Secrets in the OS keyring** (keyring-core per platform); `session.json` keeps
+  only non-secret data, with a file fallback when no keyring exists.
+- **Security banner**: "confirm it's you" while the session isn't verified; ask for
+  the recovery key only if verified but keys are missing and there's no backup.
+- **Media** by opaque handles (`mxc://` or encrypted-file JSON), authenticated media,
+  thumbnails in fixed sizes (64/128/320/800) so caches are reused.
+- **Image packs**: stable `m.room.image_pack` + `m.image_pack.rooms`, legacy
+  `im.ponies.*` (legacy room packs fetched from the server: sliding sync doesn't sync
+  them). Order: personal → enabled-everywhere → room → canonical spaces. Picker tabs
+  per pack, recently used packs first (`pack_usage.json` in the account folder).
+  Own pack creation/editing is postponed.
+- **Sticker/animation performance**: `FrameCache` decodes once at display size,
+  at most 2 decodes at a time, background prefetch; `MxcImage(transparent: true)`
+  skips JPEG thumbnails (they lose transparency) and uses the original file. GIF/WebP
+  decoding is CPU-only; that's expected.
+- **Photos/files**: EXIF/GPS/XMP/IPTC stripped before upload (lossless unless the
+  photo must be rotated upright), 800 px thumbnail, sent through the send queue
+  (local echo at once). Received files: saved to Downloads, never overwriting, opened
+  with the system app.
+- **Reactions with custom emoji**: key = `mxc://` URL, plus `shortcode` and
+  `com.beeper.reaction.shortcode` (MSC4027).
+- **Notifications** follow the server's push rules (`register_notification_handler`
+  in sync); one notification per chat (last 4 lines), none for the chat on screen
+  while focused, none for events from before app start; deduplicated by event ID.
+- **Push (Android)**: UnifiedPush, the user self-hosts **ntfy**. The endpoint comes
+  from the distributor app; gateway = the endpoint's own `/_matrix/push/v1/notify` if
+  it answers `{"unifiedpush":{"gateway":"matrix"}}`, else the public UnifiedPush
+  gateway. Pusher format `event_id_only` (no message text leaves the server); the
+  message is fetched and decrypted on the device, also when a push starts the app
+  headless (`--unifiedpush-bg`). One `Tessera` per data folder per process (registry in
+  `app/rust/src/api/client.rs`), because two engines must never open the store twice.
+  Desktop needs no push: the running app syncs.
+- Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
+  sync is stopped before exit.
+
+## State (2026-11-29)
+
+Done: login/restore, chat list + search, timeline (replies, edits, reactions,
+redactions, read receipts, typing), media, photos/files, verification + recovery,
+image packs (render, picker, send, use everywhere, legacy), custom reactions, new
+chats/groups/join/invites, notifications, UnifiedPush.
+
+Not yet verified on a real phone: the Android build and UnifiedPush end to end.
+
+Open / next ideas: settings screen (notifications on/off, per-room mute, choose
+push distributor, show "install ntfy" hint — `PushService.missingDistributor`), own
+pack creation/editing, drag & drop / paste of files, video thumbnails, bring window
+to front on notification click, OIDC login, then **milestone 2: calls**.
