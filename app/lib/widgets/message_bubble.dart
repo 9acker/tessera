@@ -37,7 +37,16 @@ class MessageBubble extends StatelessWidget {
     required this.showSender,
     required this.actions,
     this.ownUserId,
+    this.readByOthers = false,
+    this.showReaders = false,
   });
+
+  /// Own messages: someone else has read up to here (double tick).
+  final bool readByOthers;
+
+  /// Show small avatars of the people whose read receipt is on this message
+  /// (groups; in direct chats the double tick says it all).
+  final bool showReaders;
 
   /// Mentions of this user are highlighted.
   final String? ownUserId;
@@ -104,6 +113,7 @@ class MessageBubble extends StatelessWidget {
             message: m,
             timestamp: timestamp,
             color: onBubble.withValues(alpha: 0.6),
+            read: readByOthers,
           ),
         ],
       ),
@@ -152,6 +162,7 @@ class MessageBubble extends StatelessWidget {
                 ),
                 if (m.reactions.isNotEmpty)
                   _Reactions(message: m, onTap: (r) => actions.onReact(m, r)),
+                if (showReaders && m.readBy.isNotEmpty) _Readers(m.readBy),
               ],
             ),
           ),
@@ -513,15 +524,79 @@ class _Quote extends StatelessWidget {
   }
 }
 
+/// Small avatars of who has read up to this message: at most three, then "+N".
+class _Readers extends StatelessWidget {
+  const _Readers(this.readers);
+  final List<Reader> readers;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const size = 16.0;
+    final shown = readers.take(3).toList();
+    final names = readers.map((r) => r.name).join(', ');
+    return Tooltip(
+      message: 'Read by $names',
+      child: Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: size + (shown.length - 1) * (size * 0.6),
+              height: size,
+              child: Stack(
+                children: [
+                  for (final (i, r) in shown.indexed)
+                    Positioned(
+                      left: i * size * 0.6,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: theme.colorScheme.surface,
+                            width: 1,
+                          ),
+                        ),
+                        child: InitialsAvatar(
+                          name: r.name,
+                          seed: r.userId,
+                          size: size - 2,
+                          image: r.avatarUrl,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (readers.length > 3)
+              Padding(
+                padding: const EdgeInsets.only(left: 3),
+                child: Text(
+                  '+${readers.length - 3}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Meta extends StatelessWidget {
   const _Meta({
     required this.message,
     required this.timestamp,
     required this.color,
+    this.read = false,
   });
   final ChatMessage message;
   final DateTime timestamp;
   final Color color;
+  final bool read;
 
   @override
   Widget build(BuildContext context) {
@@ -540,6 +615,12 @@ class _Meta extends StatelessWidget {
               size: 13,
               color: color,
               semanticLabel: 'Sending',
+            ),
+            DeliveryState.sent when read => Icon(
+              Icons.done_all,
+              size: 14,
+              color: Theme.of(context).colorScheme.primary,
+              semanticLabel: 'Read',
             ),
             DeliveryState.sent => Icon(
               Icons.check,

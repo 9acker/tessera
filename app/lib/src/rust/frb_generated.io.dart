@@ -100,6 +100,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<List<String>> dco_decode_StreamSink_list_String_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<List<ChatListEntry>>
   dco_decode_StreamSink_list_chat_list_entry_Sse(dynamic raw);
 
@@ -192,6 +197,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ReactionCount> dco_decode_list_reaction_count(dynamic raw);
 
   @protected
+  List<Reader> dco_decode_list_reader(dynamic raw);
+
+  @protected
   List<RichBlock> dco_decode_list_rich_block(dynamic raw);
 
   @protected
@@ -238,6 +246,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReactionCount dco_decode_reaction_count(dynamic raw);
+
+  @protected
+  Reader dco_decode_reader(dynamic raw);
 
   @protected
   RecoveryState dco_decode_recovery_state(dynamic raw);
@@ -357,6 +368,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<List<String>> sse_decode_StreamSink_list_String_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<List<ChatListEntry>>
   sse_decode_StreamSink_list_chat_list_entry_Sse(SseDeserializer deserializer);
 
@@ -453,6 +469,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<Reader> sse_decode_list_reader(SseDeserializer deserializer);
+
+  @protected
   List<RichBlock> sse_decode_list_rich_block(SseDeserializer deserializer);
 
   @protected
@@ -509,6 +528,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReactionCount sse_decode_reaction_count(SseDeserializer deserializer);
+
+  @protected
+  Reader sse_decode_reader(SseDeserializer deserializer);
 
   @protected
   RecoveryState sse_decode_recovery_state(SseDeserializer deserializer);
@@ -643,6 +665,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_list_String_Sse(
+    RustStreamSink<List<String>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_list_chat_list_entry_Sse(
     RustStreamSink<List<ChatListEntry>> self,
     SseSerializer serializer,
@@ -770,6 +798,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_reader(List<Reader> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_rich_block(
     List<RichBlock> self,
     SseSerializer serializer,
@@ -841,6 +872,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_reaction_count(ReactionCount self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_reader(Reader self, SseSerializer serializer);
 
   @protected
   void sse_encode_recovery_state(RecoveryState self, SseSerializer serializer);

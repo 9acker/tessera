@@ -97,6 +97,27 @@ impl ChatTimeline {
         on_runtime(async move { inner.send_sticker(&sticker.into()).await }).await
     }
 
+    /// Emits the names of people typing in this chat (not the user).
+    pub async fn watch_typing(&self, sink: StreamSink<Vec<String>>) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner
+                .watch_typing(move |names| match sink.add(names) {
+                    Ok(()) => ControlFlow::Continue(()),
+                    Err(_) => ControlFlow::Break(()),
+                })
+                .await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The user is (or stopped) typing.
+    pub async fn set_typing(&self, typing: bool) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.set_typing(typing).await }).await
+    }
+
     pub async fn load_reply_details(&self, key: String) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move { inner.load_reply_details(&key).await }).await
@@ -227,6 +248,14 @@ pub struct ChatMessage {
     pub edited: bool,
     pub can_reply: bool,
     pub can_edit: bool,
+    /// Other people whose latest read receipt is on this message.
+    pub read_by: Vec<Reader>,
+}
+
+pub struct Reader {
+    pub user_id: String,
+    pub name: String,
+    pub avatar_url: Option<String>,
 }
 
 pub struct ReplyQuote {
@@ -317,6 +346,11 @@ impl From<EventEntry> for ChatMessage {
             edited: e.edited,
             can_reply: e.can_reply,
             can_edit: e.can_edit,
+            read_by: e
+                .read_by
+                .into_iter()
+                .map(|r| Reader { user_id: r.user_id, name: r.name, avatar_url: r.avatar_url })
+                .collect(),
         }
     }
 }

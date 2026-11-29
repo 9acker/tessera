@@ -152,6 +152,7 @@ class _ChatViewState extends State<ChatView> {
       onDelete: (m) => _confirmDelete(context, m),
     );
     final showSender = !widget.room.isDirect;
+    final read = _readByOthers(rows);
     // +1 for the "loading older" / "start of chat" footer at the top.
     return ListView.builder(
       controller: _scroll,
@@ -182,11 +183,31 @@ class _ChatViewState extends State<ChatView> {
               showSender: showSender,
               actions: actions,
               ownUserId: _ownUserId,
+              readByOthers: read[index],
+              showReaders: showSender,
             ),
           },
         );
       },
     );
+  }
+
+  /// For each row: whether someone else has read up to it. A receipt on a later
+  /// message counts, and so does a later message from someone else (they read
+  /// before replying, and receipts on one's own messages aren't shown).
+  static List<bool> _readByOthers(List<TimelineRow> rows) {
+    final read = List.filled(rows.length, false);
+    var seen = false;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      final m = rows[i].message;
+      if (m != null &&
+          (m.readBy.isNotEmpty ||
+              (!m.isOwn && m.kind != MessageKind.roomEvent))) {
+        seen = true;
+      }
+      read[i] = seen;
+    }
+    return read;
   }
 
   /// Whether rows [a] and [b] (adjacent) are messages in one run from the same sender.

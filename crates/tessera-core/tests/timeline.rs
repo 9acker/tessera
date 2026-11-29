@@ -497,3 +497,73 @@ async fn packs_are_cached_while_the_chat_is_open() {
     assert_eq!(timeline.packs().await.unwrap().len(), 1, "second call is served from the cache");
     assert_eq!(timeline.refresh_packs().await.unwrap().len(), 1, "refresh asks the server again");
 }
+
+fn bob() -> &'static UserId {
+    <&UserId>::try_from("@bob:localhost").unwrap()
+}
+
+#[tokio::test]
+async fn read_receipts_name_who_read_up_to_where() {
+    use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_state_event(f.member(bob()).display_name("Bob").into_raw_sync_state())
+                .add_timeline_event(f.text_msg("first").sender(me()).event_id(ev("$1")))
+                .add_timeline_event(f.text_msg("second").sender(me()).event_id(ev("$2")))
+                .add_receipt(
+                    f.read_receipts()
+                        .add(ev("$1"), bob(), ReceiptType::Read, ReceiptThread::Unthreaded)
+                        .into_event(),
+                ),
+        )
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline);
+    let events = watched.until("receipt", |e| e.iter().any(|e| !e.read_by.is_empty())).await;
+    let first = events.iter().find(|e| e.key == "$1").unwrap();
+    assert_eq!(first.read_by.len(), 1);
+    assert_eq!(
+        (first.read_by[0].user_id.as_str(), first.read_by[0].name.as_str()),
+        ("@bob:localhost", "Bob")
+    );
+    let second = events.iter().find(|e| e.key == "$2").unwrap();
+    assert!(second.read_by.is_empty(), "receipts show on the latest message read only");
+}
+
+#[tokio::test]
+async fn typing_shows_names_and_typing_is_sent() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_state_event(f.member(bob()).display_name("Bob").into_raw_sync_state()),
+        )
+        .await;
+    server.mock_update_typing().ok().expect(1).mount().await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let t = timeline.clone();
+    tokio::spawn(async move {
+        t.watch_typing(move |names| match tx.send(names) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(_) => ControlFlow::Break(()),
+        })
+        .await;
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    server
+        .sync_room(tessera.client(), JoinedRoomBuilder::new(room_id()).add_typing(f.typing(vec![bob()])))
+        .await;
+    let names = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
+    assert_eq!(names, ["Bob"]);
+
+    timeline.set_typing(true).await.unwrap();
+}

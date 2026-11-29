@@ -50,7 +50,10 @@ class _ComposerState extends State<Composer> {
     super.initState();
     c.addListener(_onMode);
     c.addListener(_maybePrefetch);
-    _text.addListener(() => setState(() {}));
+    _text.addListener(() {
+      setState(() {});
+      c.userTyped(_text.text);
+    });
     _focus.onKeyEvent = _onKey;
   }
 
@@ -238,6 +241,7 @@ class _ComposerState extends State<Composer> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (c.typing.isNotEmpty) _TypingLine(names: c.typing),
               if (suggestions.isNotEmpty)
                 _Suggestions(items: suggestions, onPick: _complete),
               if (mode is! Composing)
@@ -300,6 +304,38 @@ class _ComposerState extends State<Composer> {
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Alice is typing…" above the message field.
+class _TypingLine extends StatelessWidget {
+  const _TypingLine({required this.names});
+  final List<String> names;
+
+  static String text(List<String> names) => switch (names) {
+    [final a] => '$a is typing…',
+    [final a, final b] => '$a and $b are typing…',
+    _ => 'Several people are typing…',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+        child: Text(
+          text(names),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontStyle: FontStyle.italic,
           ),
         ),
       ),

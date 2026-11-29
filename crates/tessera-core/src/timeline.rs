@@ -4,6 +4,7 @@
 //! redactions and local echoes into items. This module only maps those items to types
 //! the UI can render without knowing Matrix.
 
+use std::collections::HashMap;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
@@ -62,6 +63,8 @@ pub struct EventEntry {
     pub edited: bool,
     pub can_reply: bool,
     pub can_edit: bool,
+    /// Other people whose latest read receipt is on this message.
+    pub read_by: Vec<Sender>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -206,7 +209,11 @@ impl RoomTimeline {
         let started = std::time::Instant::now();
         let (items, stream) = self.timeline.subscribe().await;
         let own = self.own_user.clone();
-        let initial: Vec<_> = items.iter().map(|i| entry(i, &own)).collect();
+        let mut profiles = HashMap::new();
+        let unknown = unknown_readers(items.iter().map(|i| &**i), &profiles);
+        self.learn_profiles(&mut profiles, unknown).await;
+        let ctx = Ctx { own: &own, profiles: &profiles };
+        let initial: Vec<_> = items.iter().map(|i| entry(i, &ctx)).collect();
         tracing::info!(
             target: "tessera::perf",
             items = initial.len(),
@@ -218,10 +225,66 @@ impl RoomTimeline {
         }
         let mut stream = std::pin::pin!(stream);
         while let Some(diffs) = stream.next().await {
-            if on_diffs(diffs.into_iter().map(|d| map_diff(d, &own)).collect()).is_break() {
+            let new_items = diffs.iter().flat_map(diff_items);
+            let unknown = unknown_readers(new_items.map(|i| &**i), &profiles);
+            self.learn_profiles(&mut profiles, unknown).await;
+            let ctx = Ctx { own: &own, profiles: &profiles };
+            if on_diffs(diffs.into_iter().map(|d| map_diff(d, &ctx)).collect()).is_break() {
                 return;
             }
         }
+    }
+
+    /// Looks up names and avatars of [users] (local store only) for read receipts.
+    async fn learn_profiles(&self, profiles: &mut HashMap<OwnedUserId, Sender>, users: Vec<OwnedUserId>) {
+        let room = self.timeline.room();
+        for user in users {
+            let member = room.get_member_no_sync(&user).await.ok().flatten();
+            let profile = Sender {
+                user_id: user.to_string(),
+                name: member
+                    .as_ref()
+                    .and_then(|m| m.display_name().map(str::to_owned))
+                    .unwrap_or_else(|| user.localpart().to_owned()),
+                avatar_url: member.as_ref().and_then(|m| m.avatar_url()).map(|u| u.to_string()),
+            };
+            profiles.insert(user, profile);
+        }
+    }
+
+    /// Calls `on_change` with the names of people typing (not the user), until it
+    /// returns [`ControlFlow::Break`].
+    pub async fn watch_typing(&self, mut on_change: impl FnMut(Vec<String>) -> ControlFlow<()>) {
+        let room = self.timeline.room();
+        let (_guard, mut rx) = room.subscribe_to_typing_notifications();
+        let mut names: HashMap<OwnedUserId, String> = HashMap::new();
+        loop {
+            let users = match rx.recv().await {
+                Ok(users) => users,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(_) => return,
+            };
+            let mut typing = Vec::with_capacity(users.len());
+            for user in users {
+                if !names.contains_key(&user) {
+                    let member = room.get_member_no_sync(&user).await.ok().flatten();
+                    let name = member
+                        .and_then(|m| m.display_name().map(str::to_owned))
+                        .unwrap_or_else(|| user.localpart().to_owned());
+                    names.insert(user.clone(), name);
+                }
+                typing.push(names[&user].clone());
+            }
+            if on_change(typing).is_break() {
+                return;
+            }
+        }
+    }
+
+    /// Tells the room the user is (or stopped) typing. Repeats are throttled by
+    /// the SDK.
+    pub async fn set_typing(&self, typing: bool) -> Result<()> {
+        Ok(self.timeline.room().typing_notice(typing).await?)
     }
 
     /// Loads up to `count` older events. Returns `true` once the start is reached.
@@ -325,7 +388,26 @@ fn event_id_of(key: &str) -> Result<OwnedEventId> {
     EventId::parse(key).context("this message has not been sent yet")
 }
 
-fn map_diff(diff: VectorDiff<Arc<TimelineItem>>, own: &OwnedUserId) -> TimelineDiff {
+/// The items a diff adds or replaces.
+fn diff_items(diff: &VectorDiff<Arc<TimelineItem>>) -> Vec<&Arc<TimelineItem>> {
+    match diff {
+        VectorDiff::Append { values } | VectorDiff::Reset { values } => values.iter().collect(),
+        VectorDiff::PushFront { value }
+        | VectorDiff::PushBack { value }
+        | VectorDiff::Insert { value, .. }
+        | VectorDiff::Set { value, .. } => vec![value],
+        _ => Vec::new(),
+    }
+}
+
+/// What mapping items needs besides the items: who "me" is, and known profiles
+/// (read receipts carry only user IDs).
+struct Ctx<'a> {
+    own: &'a OwnedUserId,
+    profiles: &'a HashMap<OwnedUserId, Sender>,
+}
+
+fn map_diff(diff: VectorDiff<Arc<TimelineItem>>, own: &Ctx<'_>) -> TimelineDiff {
     match diff {
         VectorDiff::Append { values } => TimelineDiff::Append(values.iter().map(|i| entry(i, own)).collect()),
         VectorDiff::Clear => TimelineDiff::Clear,
@@ -341,7 +423,7 @@ fn map_diff(diff: VectorDiff<Arc<TimelineItem>>, own: &OwnedUserId) -> TimelineD
     }
 }
 
-fn entry(item: &TimelineItem, own: &OwnedUserId) -> TimelineEntry {
+fn entry(item: &TimelineItem, own: &Ctx<'_>) -> TimelineEntry {
     let kind = match item.kind() {
         TimelineItemKind::Virtual(VirtualTimelineItem::DateDivider(ts)) => EntryKind::DayDivider(ts.0.into()),
         TimelineItemKind::Virtual(VirtualTimelineItem::ReadMarker) => EntryKind::ReadMarker,
@@ -351,7 +433,8 @@ fn entry(item: &TimelineItem, own: &OwnedUserId) -> TimelineEntry {
     TimelineEntry { id: item.unique_id().0.clone(), kind }
 }
 
-fn event_entry(event: &EventTimelineItem, own: &OwnedUserId) -> EventEntry {
+fn event_entry(event: &EventTimelineItem, ctx: &Ctx<'_>) -> EventEntry {
+    let own = ctx.own;
     let msg = event.content().as_msglike();
     let reactions = event
         .reactions()
@@ -388,7 +471,37 @@ fn event_entry(event: &EventTimelineItem, own: &OwnedUserId) -> EventEntry {
         edited: event.content().as_message().is_some_and(|m| m.is_edited()),
         can_reply: event.can_be_replied_to(),
         can_edit: event.is_editable(),
+        read_by: event
+            .read_receipts()
+            .keys()
+            .filter(|user| *user != own && *user != event.sender())
+            .map(|user| {
+                ctx.profiles.get(user).cloned().unwrap_or_else(|| Sender {
+                    user_id: user.to_string(),
+                    name: user.localpart().to_owned(),
+                    avatar_url: None,
+                })
+            })
+            .collect(),
     }
+}
+
+/// Users with read receipts on [items] whose profile isn't in [known].
+fn unknown_readers<'a>(
+    items: impl IntoIterator<Item = &'a TimelineItem>,
+    known: &HashMap<OwnedUserId, Sender>,
+) -> Vec<OwnedUserId> {
+    let mut out = Vec::new();
+    for item in items {
+        if let Some(event) = item.as_event() {
+            for user in event.read_receipts().keys() {
+                if !known.contains_key(user) && !out.contains(user) {
+                    out.push(user.clone());
+                }
+            }
+        }
+    }
+    out
 }
 
 fn sender(user_id: &str, profile: &TimelineDetails<Profile>) -> Sender {

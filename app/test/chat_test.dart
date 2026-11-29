@@ -368,4 +368,108 @@ void main() {
     await settle(tester);
     expect(find.textContaining('Could not send'), findsOneWidget);
   });
+
+  group('typing and read receipts', () {
+    testWidgets('shows who is typing', (tester) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      t.typingNames.add(['Bob']);
+      await settle(tester);
+      expect(find.text('Bob is typing…'), findsOneWidget);
+      t.typingNames.add(['Bob', 'Carol']);
+      await settle(tester);
+      expect(find.text('Bob and Carol are typing…'), findsOneWidget);
+      t.typingNames.add(['Bob', 'Carol', 'Dan']);
+      await settle(tester);
+      expect(find.text('Several people are typing…'), findsOneWidget);
+      t.typingNames.add([]);
+      await settle(tester);
+      expect(find.textContaining('typing'), findsNothing);
+    });
+
+    testWidgets('typing is sent while writing and withdrawn on send', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, 'h');
+      await tester.enterText(composer, 'hi');
+      await tester.pump();
+      expect(t.typingSent, [true], reason: 'not again for every key');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(t.typingSent, [true, false]);
+    });
+
+    testWidgets('typing stops after a pause', (tester) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, 'thinking');
+      await tester.pump(const Duration(seconds: 6));
+      expect(t.typingSent, [true, false]);
+    });
+
+    testWidgets('own messages get a double tick once someone has read them', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      await openFamily(tester, [
+        msg(r'$1', 'old', own: true, ts: today(10)),
+        msg(
+          r'$2',
+          'read up to here',
+          own: true,
+          ts: today(11),
+          readBy: const [Reader(userId: '@bob:example.org', name: 'Bob')],
+        ),
+        msg(r'$3', 'not yet', own: true, ts: today(12)),
+      ]);
+      expect(
+        find.bySemanticsLabel('Read'),
+        findsNothing,
+      ); // semantics off in tests
+      expect(
+        find.byIcon(Icons.done_all),
+        findsNWidgets(2),
+        reason: r'$1 and $2',
+      );
+      expect(find.byIcon(Icons.check), findsOneWidget, reason: r'$3 only sent');
+    });
+
+    testWidgets('a reply from someone else means they read what came before', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      await openFamily(tester, [
+        msg(r'$1', 'question?', own: true, ts: today(10)),
+        msg(r'$2', 'answer', ts: today(11)),
+      ]);
+      expect(find.byIcon(Icons.done_all), findsOneWidget);
+    });
+
+    testWidgets('groups show who read up to a message', (tester) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      await openFamily(tester, [
+        msg(
+          r'$1',
+          'hello all',
+          own: true,
+          readBy: const [
+            Reader(userId: '@bob:example.org', name: 'Bob'),
+            Reader(userId: '@carol:example.org', name: 'Carol'),
+            Reader(userId: '@dan:example.org', name: 'Dan'),
+            Reader(userId: '@eve:example.org', name: 'Eve'),
+          ],
+        ),
+      ]);
+      expect(find.byTooltip('Read by Bob, Carol, Dan, Eve'), findsOneWidget);
+      expect(find.text('+1'), findsOneWidget);
+    });
+  });
 }

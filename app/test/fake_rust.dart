@@ -295,6 +295,16 @@ class FakeTimeline implements ChatTimeline {
   @override
   Future<void> loadReplyDetails({required String key}) async {}
 
+  final typingNames = StreamController<List<String>>.broadcast();
+  final typingSent = <bool>[];
+
+  @override
+  Stream<List<String>> watchTyping() => typingNames.stream;
+
+  @override
+  Future<void> setTyping({required bool typing}) async =>
+      typingSent.add(typing);
+
   List<ImagePack> packList = [];
   final stickersSent = <PackItem>[];
 
@@ -343,6 +353,7 @@ TimelineRow msg(
   String? avatar,
   List<RichBlock>? rich,
   bool jumbo = false,
+  List<Reader> readBy = const [],
 }) {
   final senderId = own ? '@alice:example.org' : sender;
   return TimelineRow(
@@ -362,6 +373,7 @@ TimelineRow msg(
             paragraph([span(text)]),
           ],
       jumbo: jumbo,
+      readBy: readBy,
       media: media,
       thumbnail: thumbnail,
       text: text,

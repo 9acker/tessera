@@ -33,11 +33,17 @@ abstract class ChatTimeline implements RustOpaqueInterface {
   /// Sends Markdown text, optionally as a reply (`reply_to` is a message `key`).
   Future<void> sendText({required String body, String? replyTo});
 
+  /// The user is (or stopped) typing.
+  Future<void> setTyping({required bool typing});
+
   Future<void> toggleReaction({required String key, required String reaction});
 
   /// First emits a `reset` with the current items, then every change. Stops when
   /// the Dart stream is cancelled.
   Stream<List<TimelineChange>> watch();
+
+  /// Emits the names of people typing in this chat (not the user).
+  Stream<List<String>> watchTyping();
 }
 
 enum ChangeOp {
@@ -87,6 +93,9 @@ class ChatMessage {
   final bool canReply;
   final bool canEdit;
 
+  /// Other people whose latest read receipt is on this message.
+  final List<Reader> readBy;
+
   const ChatMessage({
     required this.key,
     required this.senderId,
@@ -108,6 +117,7 @@ class ChatMessage {
     required this.edited,
     required this.canReply,
     required this.canEdit,
+    required this.readBy,
   });
 
   @override
@@ -131,7 +141,8 @@ class ChatMessage {
       delivery.hashCode ^
       edited.hashCode ^
       canReply.hashCode ^
-      canEdit.hashCode;
+      canEdit.hashCode ^
+      readBy.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -157,7 +168,8 @@ class ChatMessage {
           delivery == other.delivery &&
           edited == other.edited &&
           canReply == other.canReply &&
-          canEdit == other.canEdit;
+          canEdit == other.canEdit &&
+          readBy == other.readBy;
 }
 
 enum DeliveryState { sent, sending, failed }
@@ -299,6 +311,26 @@ class ReactionCount {
           key == other.key &&
           count == other.count &&
           own == other.own;
+}
+
+class Reader {
+  final String userId;
+  final String name;
+  final String? avatarUrl;
+
+  const Reader({required this.userId, required this.name, this.avatarUrl});
+
+  @override
+  int get hashCode => userId.hashCode ^ name.hashCode ^ avatarUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Reader &&
+          runtimeType == other.runtimeType &&
+          userId == other.userId &&
+          name == other.name &&
+          avatarUrl == other.avatarUrl;
 }
 
 class ReplyQuote {

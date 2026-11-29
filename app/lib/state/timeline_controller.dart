@@ -38,6 +38,18 @@ class TimelineController extends ChangeNotifier {
 
   ChatTimeline? _timeline;
   StreamSubscription<List<TimelineChange>>? _sub;
+  StreamSubscription<List<String>>? _typingSub;
+
+  /// Names of the people typing right now (not the user).
+  List<String> typing = const [];
+
+  // The user's own typing notice: sent while writing, refreshed every few
+  // seconds, withdrawn on send, on clearing the text, or after a pause.
+  bool _typingSent = false;
+  DateTime _typingSentAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _typingIdle;
+  static const _typingRefresh = Duration(seconds: 3);
+  static const _typingPause = Duration(seconds: 5);
 
   /// Oldest first.
   final List<TimelineRow> rows = [];
@@ -61,6 +73,10 @@ class TimelineController extends ChangeNotifier {
       if (_disposed) return;
       _timeline = t;
       _loadPacks(t);
+      _typingSub = t.watchTyping().listen((names) {
+        typing = names;
+        _notify();
+      }, onError: (Object e) => debugPrint('typing: $e'));
       _sub = t.watch().listen(
         _apply,
         onError: (Object e) {
@@ -211,7 +227,33 @@ class TimelineController extends ChangeNotifier {
   }
 
   /// Sends, replies or saves an edit depending on [mode].
+  /// Call on every change of the composer text.
+  void userTyped(String text) {
+    final t = _timeline;
+    if (t == null) return;
+    if (text.trim().isEmpty) return stopTyping();
+    _typingIdle?.cancel();
+    _typingIdle = Timer(_typingPause, stopTyping);
+    final now = DateTime.now();
+    if (_typingSent && now.difference(_typingSentAt) < _typingRefresh) return;
+    _typingSent = true;
+    _typingSentAt = now;
+    t
+        .setTyping(typing: true)
+        .catchError((Object e) => debugPrint('typing: $e'));
+  }
+
+  void stopTyping() {
+    _typingIdle?.cancel();
+    if (!_typingSent) return;
+    _typingSent = false;
+    _timeline
+        ?.setTyping(typing: false)
+        .catchError((Object e) => debugPrint('typing: $e'));
+  }
+
   Future<void> submit(String text) async {
+    stopTyping();
     final t = _timeline;
     final body = text.trim();
     if (t == null || body.isEmpty) return;
@@ -266,6 +308,8 @@ class TimelineController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _sub?.cancel();
+    _typingSub?.cancel();
+    stopTyping();
     super.dispose();
   }
 }
