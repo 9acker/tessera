@@ -227,6 +227,8 @@ impl RoomTimeline {
         let (items, stream) = self.timeline.subscribe().await;
         let own = self.own_user.clone();
         let mut profiles = HashMap::new();
+        let mut members_fetched = false;
+        self.fetch_members_if_needed(items.iter().map(|i| &**i), &mut members_fetched);
         let unknown = unknown_readers(items.iter().map(|i| &**i), &profiles);
         self.learn_profiles(&mut profiles, unknown).await;
         let ctx = Ctx { own: &own, profiles: &profiles };
@@ -242,6 +244,10 @@ impl RoomTimeline {
         }
         let mut stream = std::pin::pin!(stream);
         while let Some(diffs) = stream.next().await {
+            self.fetch_members_if_needed(
+                diffs.iter().flat_map(diff_items).map(|i| &**i),
+                &mut members_fetched,
+            );
             let new_items = diffs.iter().flat_map(diff_items);
             let unknown = unknown_readers(new_items.map(|i| &**i), &profiles);
             self.learn_profiles(&mut profiles, unknown).await;
@@ -250,6 +256,35 @@ impl RoomTimeline {
                 return;
             }
         }
+    }
+
+    /// Sliding sync loads room members lazily, so a sender's member event can be
+    /// missing (common in bridged rooms with many ghost users, e.g. WhatsApp's
+    /// `whatsapp_lid-…`); the timeline then has no profile and we'd show the raw
+    /// user ID. Loads the full member list once, in the background; the SDK then
+    /// fills in the missing profiles and sends the changed items.
+    fn fetch_members_if_needed<'a>(
+        &self,
+        items: impl IntoIterator<Item = &'a TimelineItem>,
+        fetched: &mut bool,
+    ) {
+        if *fetched {
+            return;
+        }
+        let missing = items
+            .into_iter()
+            .filter_map(|i| i.as_event())
+            .any(|e| matches!(e.sender_profile(), TimelineDetails::Unavailable | TimelineDetails::Error(_)));
+        if !missing {
+            return;
+        }
+        *fetched = true;
+        let timeline = Arc::clone(&self.timeline);
+        tokio::spawn(async move {
+            let started = std::time::Instant::now();
+            timeline.fetch_members().await;
+            tracing::info!(target: "tessera::perf", ms = started.elapsed().as_millis(), "room members fetched");
+        });
     }
 
     /// Looks up names and avatars of [users] (local store only) for read receipts.
