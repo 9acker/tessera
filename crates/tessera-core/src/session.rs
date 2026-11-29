@@ -109,17 +109,42 @@ impl Tessera {
 
     /// Restores the session stored in `data_dir`, if there is one.
     pub async fn restore(data_dir: impl AsRef<Path>) -> Result<Option<Self>> {
+        let started = std::time::Instant::now();
+        let restored = Self::restore_inner(data_dir).await;
+        if let Ok(Some(_)) = &restored {
+            tracing::info!(target: "tessera::perf", ms = started.elapsed().as_millis(), "session restored");
+        }
+        restored
+    }
+
+    async fn restore_inner(data_dir: impl AsRef<Path>) -> Result<Option<Self>> {
         let data_dir = data_dir.as_ref().to_owned();
         let Some(file) = read_session(&data_dir).await? else { return Ok(None) };
+        let t = std::time::Instant::now();
         let secrets = match &file.secrets {
             SecretsAt::Keyring { id } => secrets::load(id).await?,
             SecretsAt::File(secrets) => secrets.clone(),
         };
+        let keyring_ms = t.elapsed().as_millis();
+        let t = std::time::Instant::now();
         let client =
             build_client(&data_dir, &secrets.store_passphrase, Server::Url(&file.homeserver)).await?;
+        let stores_ms = t.elapsed().as_millis();
+        let t = std::time::Instant::now();
         let session = MatrixSession { meta: file.meta, tokens: secrets.tokens };
         client.restore_session(AuthSession::Matrix(session)).await?;
-        Ok(Some(Self::finish(client, data_dir).await?))
+        let session_ms = t.elapsed().as_millis();
+        let t = std::time::Instant::now();
+        let tessera = Self::finish(client, data_dir).await?;
+        tracing::info!(
+            target: "tessera::perf",
+            keyring_ms,
+            stores_ms,
+            session_ms,
+            sync_setup_ms = t.elapsed().as_millis(),
+            "restore steps"
+        );
+        Ok(Some(tessera))
     }
 
     async fn finish(client: Client, data_dir: PathBuf) -> Result<Self> {

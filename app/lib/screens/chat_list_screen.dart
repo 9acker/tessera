@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../perf.dart';
 import '../src/rust/api/client.dart';
 import '../state/security.dart';
 import '../state/session.dart';
@@ -25,7 +26,20 @@ class ChatListScreen extends StatefulWidget {
 class _ChatListScreenState extends State<ChatListScreen> {
   // Created once: every `watchRooms()` call starts a new watcher in Rust.
   late final TesseraClient client = widget.session.client!;
-  late final Stream<List<ChatListEntry>> _rooms = client.watchRooms();
+  late final Stream<List<ChatListEntry>> _rooms = client.watchRooms().map((
+    rooms,
+  ) {
+    if (!_firstListShown && rooms.isNotEmpty) {
+      _firstListShown = true;
+      Perf.mark(
+        'chat list shown',
+        Perf.appStart,
+        extra: ' (${rooms.length} chats)',
+      );
+    }
+    return rooms;
+  });
+  bool _firstListShown = false;
 
   /// The chat open in the right pane (wide layout only).
   String? _openId;

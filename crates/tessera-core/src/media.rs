@@ -51,6 +51,13 @@ impl Tessera {
             _ => MediaFormat::File,
         };
         let request = MediaRequestParameters { source, format };
-        self.client().media().get_media_content(&request, true).await.context("could not load media")
+        let started = std::time::Instant::now();
+        let bytes =
+            self.client().media().get_media_content(&request, true).await.context("could not load media")?;
+        let ms = started.elapsed().as_millis();
+        if ms > 300 {
+            tracing::info!(target: "tessera::perf", ms, bytes = bytes.len(), "slow media load");
+        }
+        Ok(bytes)
     }
 }

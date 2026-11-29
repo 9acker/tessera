@@ -1,21 +1,40 @@
 #!/usr/bin/env bash
-# Runs the last Linux debug build from a private copy, so rebuilding while the app
-# is open can't overwrite the libraries it has loaded (that crashes it).
+# Runs the last Linux build from a private copy, so rebuilding while the app is open
+# can't overwrite the libraries it has loaded (that crashes it).
 #
-#   scripts/run-desktop              # log goes to target/run/tessera.log
+#   scripts/run-desktop              # debug build; log goes to target/run/tessera.log
+#   scripts/run-desktop --profile    # profile build: optimised, with the Dart profiler
+#   scripts/run-desktop --release    # release build (flutter build linux --release)
+#
+# The app always runs on the host, not in the tessera-dev box: the box has no GPU
+# driver, so Flutter fell back to Mesa's software renderer (llvmpipe) and drew every
+# frame on the CPU, which made everything sluggish.
 #
 # Refuses to start a second instance: two processes on one account would share the
 # encrypted store.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-bundle="$root/app/build/linux/x64/debug/bundle"
+
+# Hop to the host first (from the VS Code Flatpak or from inside the box).
+if [ -f /.flatpak-info ]; then
+  exec flatpak-spawn --host "$0" "$@"
+elif [ -f /run/.containerenv ]; then
+  exec distrobox-host-exec "$0" "$@"
+fi
+
+mode=debug
+case "${1:-}" in
+  --release) mode=release ;;
+  --profile) mode=profile ;;
+esac
+bundle="$root/app/build/linux/x64/$mode/bundle"
 run="$root/target/run"
 
 if pgrep -f '/tessera$' -a | grep -qE '(bundle|target/run)/tessera$'; then
   echo "Tessera is already running; close it first." >&2
   exit 1
 fi
-[ -x "$bundle/tessera" ] || { echo "No build at $bundle; run flutter build linux --debug." >&2; exit 1; }
+[ -x "$bundle/tessera" ] || { echo "No build at $bundle; run flutter build linux --$mode." >&2; exit 1; }
 
 rm -rf "$run/bundle"
 mkdir -p "$run"

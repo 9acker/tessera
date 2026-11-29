@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+
+import 'animated_frames.dart';
 
 /// Loads media bytes by handle; `maxSize` asks for a thumbnail.
 typedef MediaLoader = Future<Uint8List> Function(
@@ -25,19 +29,38 @@ class MediaScope extends InheritedWidget {
 }
 
 class MediaCache {
-  MediaCache(this._load);
+  MediaCache(this._load, {this.maxAnimatedLoads = 4});
 
   final MediaLoader _load;
+
+  /// Decoded frames of small animations (see [FrameCache]).
+  final frames = FrameCache();
+
+  /// Animated images are often the full original (~1 MB). Loading a few at a time,
+  /// in request order, makes the first ones (the visible rows) finish quickly
+  /// instead of all sharing the bandwidth and finishing together much later.
+  final int maxAnimatedLoads;
+  int _animatedRunning = 0;
+  final _animatedQueue = Queue<void Function()>();
 
   /// Recently used results (or in-flight loads), oldest first.
   final _entries = <String, Future<Uint8List>>{}; // insertion-ordered
   static const _capacity = 300;
 
+  /// Whether [get] would answer from memory right away.
+  bool has(String handle, {int? maxSize, bool animated = false}) =>
+      _entries.containsKey(_key(handle, maxSize, animated));
+
+  static String _key(String handle, int? maxSize, bool animated) =>
+      '$maxSize|$animated|$handle';
+
   Future<Uint8List> get(String handle, {int? maxSize, bool animated = false}) {
-    final key = '$maxSize|$animated|$handle';
+    final key = _key(handle, maxSize, animated);
     final hit = _entries.remove(key);
     if (hit != null) return _entries[key] = hit;
-    final future = _load(handle, maxSize, animated);
+    final future = animated
+        ? _queued(() => _load(handle, maxSize, true))
+        : _load(handle, maxSize, false);
     // Failed loads are not cached, so they are retried next time.
     future.catchError((Object _) {
       _entries.remove(key);
@@ -49,9 +72,31 @@ class MediaCache {
     }
     return future;
   }
+
+  Future<Uint8List> _queued(Future<Uint8List> Function() load) {
+    final done = Completer<Uint8List>();
+    void run() {
+      _animatedRunning++;
+      load().then(done.complete, onError: done.completeError).whenComplete(() {
+        _animatedRunning--;
+        if (_animatedQueue.isNotEmpty) _animatedQueue.removeFirst()();
+      });
+    }
+
+    if (_animatedRunning < maxAnimatedLoads) {
+      run();
+    } else {
+      _animatedQueue.add(run);
+    }
+    return done.future;
+  }
 }
 
 /// An image from Matrix media. Shows [placeholder] while loading and on errors.
+///
+/// Animated images first show a still thumbnail (small, quick) and switch to the
+/// animation once it has loaded. Images are decoded at their display size, which
+/// keeps big animations cheap to play.
 class MxcImage extends StatefulWidget {
   const MxcImage({
     super.key,
@@ -79,32 +124,109 @@ class MxcImage extends StatefulWidget {
 }
 
 class _MxcImageState extends State<MxcImage> {
-  Future<Uint8List>? _bytes;
+  /// Animations up to this size (logical px) play from pre-decoded frames.
+  static const _maxFramesBox = 512.0;
+
   MediaCache? _cache;
+  Uint8List? _still;
+  Uint8List? _animated;
+  Frames? _frames;
+  FrameTicket? _ticket;
+  int _generation = 0;
+
+  @override
+  void dispose() {
+    _dropFrames();
+    super.dispose();
+  }
+
+  /// Lets go of the frames; the cache frees them after the next frame if unused.
+  void _dropFrames() {
+    _ticket?.release();
+    _ticket = null;
+    _frames = null;
+  }
+
+  /// Device-pixel box to decode frames for, if this image is small enough.
+  Size? _framesBox() {
+    final w = widget.width, h = widget.height;
+    if (w == null || h == null) return null;
+    if (w > _maxFramesBox || h > _maxFramesBox) return null;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return Size(w * dpr, h * dpr);
+  }
+
+  void _decodeFrames(Uint8List bytes, int gen) {
+    final cache = _cache, box = _framesBox();
+    if (cache == null || box == null) return;
+    _dropFrames();
+    final key = '${widget.handle}|${widget.maxSize}';
+    final ticket = _ticket = cache.frames.acquire(
+      key,
+      bytes,
+      box: box,
+      cover: widget.fit == BoxFit.cover,
+    );
+    ticket.frames.then((f) {
+      final current =
+          mounted && gen == _generation && identical(ticket, _ticket);
+      if (!current || f.images.isEmpty) return;
+      setState(() => _frames = f);
+    }, onError: (Object _) {});
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _resolve();
+    final cache = MediaScope.maybeOf(context);
+    if (!identical(cache, _cache)) {
+      _cache = cache;
+      _load();
+    }
   }
 
   @override
   void didUpdateWidget(MxcImage old) {
     super.didUpdateWidget(old);
-    if (old.handle != widget.handle || old.maxSize != widget.maxSize) {
-      _resolve(force: true);
+    if (old.handle != widget.handle ||
+        old.maxSize != widget.maxSize ||
+        old.animated != widget.animated) {
+      _load();
     }
   }
 
-  void _resolve({bool force = false}) {
-    final cache = MediaScope.maybeOf(context);
-    if (!force && identical(cache, _cache) && _bytes != null) return;
-    _cache = cache;
-    _bytes = cache?.get(
-      widget.handle,
-      maxSize: widget.maxSize,
-      animated: widget.animated,
-    );
+  void _load() {
+    final cache = _cache;
+    final gen = ++_generation;
+    _still = _animated = null;
+    _dropFrames();
+    if (cache == null) return;
+    final handle = widget.handle, size = widget.maxSize;
+
+    void take(Future<Uint8List> f, {required bool animated}) {
+      f.then(
+        (bytes) {
+          if (!mounted || gen != _generation || bytes.isEmpty) return;
+          setState(() => animated ? _animated = bytes : _still = bytes);
+          if (animated) _decodeFrames(bytes, gen);
+        },
+        onError: (Object _) {
+          if (!mounted || gen != _generation) return;
+          // A failed animation leaves the still thumbnail if there is one;
+          // otherwise the placeholder stays.
+        },
+      );
+    }
+
+    if (widget.animated) {
+      // Already have the animation in memory: skip the still step.
+      if (!cache.has(handle, maxSize: size, animated: true) && size != null) {
+        take(cache.get(handle, maxSize: size), animated: false);
+      }
+      take(cache.get(handle, maxSize: size, animated: true), animated: true);
+    } else {
+      take(cache.get(handle, maxSize: size), animated: false);
+    }
   }
 
   @override
@@ -114,23 +236,61 @@ class _MxcImageState extends State<MxcImage> {
       height: widget.height,
       child: widget.placeholder ?? const SizedBox.shrink(),
     );
-    final bytes = _bytes;
-    if (bytes == null) return placeholder;
-    return FutureBuilder<Uint8List>(
-      future: bytes,
-      builder: (context, snap) {
-        final data = snap.data;
-        if (data == null || data.isEmpty) return placeholder;
-        return Image.memory(
-          data,
+    final frames = _frames;
+    if (frames != null) {
+      return Semantics(
+        image: true,
+        label: widget.semanticLabel,
+        excludeSemantics: true,
+        child: SizedBox(
           width: widget.width,
           height: widget.height,
-          fit: widget.fit,
-          gaplessPlayback: true,
-          semanticLabel: widget.semanticLabel,
-          errorBuilder: (_, _, _) => placeholder,
-        );
-      },
+          child: AnimatedFrames(frames: frames, fit: widget.fit),
+        ),
+      );
+    }
+    // Small animations keep showing the still while their frames decode;
+    // big ones (no frame cache) play through `Image`.
+    final small = widget.animated && _framesBox() != null;
+    final bytes = small ? (_still ?? _animated) : (_animated ?? _still);
+    if (bytes == null) return placeholder;
+
+    // Decode at display size: a 1 MB animation shown at 100 px needn't be decoded
+    // at 1000 px for every frame.
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    int? px(double? logical) =>
+        logical == null || logical.isInfinite ? null : (logical * dpr).ceil();
+    final w = px(widget.width), h = px(widget.height);
+    ImageProvider provider = MemoryImage(bytes);
+    if (w != null || h != null) {
+      // `contain` fits inside the box; `cover` may need up to twice the box on the
+      // longer side (for images up to 2:1 that are wider or taller than the box).
+      final cover = widget.fit == BoxFit.cover;
+      final side =
+          [w ?? 0, h ?? 0].reduce((a, b) => a > b ? a : b) * (cover ? 2 : 1);
+      provider = ResizeImage(
+        provider,
+        width: cover ? side : w,
+        height: cover ? side : h,
+        policy: ResizeImagePolicy.fit,
+        allowUpscaling: false,
+      );
+    }
+    // The label sits outside the image: `Image` rebuilds on every animation frame,
+    // and a label inside it made the accessibility tree update every frame too.
+    return Semantics(
+      image: true,
+      label: widget.semanticLabel,
+      excludeSemantics: true,
+      child: Image(
+        image: provider,
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+        gaplessPlayback: true,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => placeholder,
+      ),
     );
   }
 }

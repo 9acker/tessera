@@ -158,7 +158,7 @@ void main() {
           ],
         ),
       ]);
-      final req = rust.client.mediaRequests.singleWhere(
+      final req = rust.client.mediaRequests.lastWhere(
         (r) => r.handle == 'mxc://example.org/wave',
       );
       expect(req.animated, isTrue);
@@ -458,6 +458,24 @@ void main() {
     });
   });
 
+  testWidgets('picker stickers show a still preview first, then animate', (
+    tester,
+  ) async {
+    await chat(tester, [msg(r'$1', 'hello')]);
+    await tester.tap(find.byTooltip('Emoji and stickers'));
+    await settle(tester);
+    await tester.tap(find.text('Stickers'));
+    await settle(tester);
+    final parrot = rust.client.mediaRequests
+        .where((r) => r.handle == 'mxc://example.org/parrot')
+        .toList();
+    expect(parrot.map((r) => r.animated), [
+      false,
+      true,
+    ], reason: 'still preview first, then the animation');
+    expect(parrot.every((r) => r.maxSize! <= 128), isTrue);
+  });
+
   testWidgets('opening the picker reloads packs, so new ones show up', (
     tester,
   ) async {
@@ -469,5 +487,88 @@ void main() {
     await tester.tap(find.text('Stickers'));
     await settle(tester);
     expect(find.byTooltip(':parrot:'), findsOneWidget);
+  });
+
+  group('sticker packs as tabs', () {
+    final dogs = ImagePack(
+      name: 'Dogs',
+      roomId: '!f:example.org',
+      stateKey: 'dogs',
+      legacy: false,
+      everywhere: false,
+      avatarUrl: 'mxc://example.org/dog-avatar',
+      items: [
+        packItem('corgi', emoticon: false, sticker: true),
+        packItem('pug', emoticon: false, sticker: true),
+      ],
+    );
+
+    Future<void> openStickers(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Stickers'));
+      await settle(tester);
+    }
+
+    testWidgets('one tab per pack, showing only that pack', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')], packs: [catPack, dogs]);
+      await openStickers(tester);
+      expect(find.byTooltip('Cats'), findsOneWidget);
+      expect(find.byTooltip('Dogs'), findsOneWidget);
+      expect(
+        find.byTooltip(':parrot:'),
+        findsOneWidget,
+        reason: 'first pack shown',
+      );
+      expect(find.byTooltip(':corgi:'), findsNothing);
+      // The tab preview is the pack avatar, as a still image.
+      final avatar = rust.client.mediaRequests.lastWhere(
+        (r) => r.handle == 'mxc://example.org/dog-avatar',
+      );
+      expect(avatar.animated, isFalse);
+
+      await tester.tap(find.byTooltip('Dogs'));
+      await settle(tester);
+      expect(find.byTooltip(':corgi:'), findsOneWidget);
+      expect(find.byTooltip(':parrot:'), findsNothing);
+      expect(
+        find.text('Dogs'),
+        findsOneWidget,
+        reason: 'pack heading with its name',
+      );
+    });
+
+    testWidgets('search looks through all packs', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')], packs: [catPack, dogs]);
+      await openStickers(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Search'), 'p');
+      await settle(tester);
+      expect(find.byTooltip(':parrot:'), findsOneWidget);
+      expect(find.byTooltip(':pug:'), findsOneWidget);
+      expect(
+        find.byTooltip('Dogs'),
+        findsNothing,
+        reason: 'no tabs while searching',
+      );
+    });
+
+    testWidgets('the chosen pack is remembered', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')], packs: [catPack, dogs]);
+      await openStickers(tester);
+      await tester.tap(find.byTooltip('Dogs'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Close emoji'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      expect(find.byTooltip(':corgi:'), findsOneWidget);
+    });
+
+    testWidgets('a single pack needs no tabs', (tester) async {
+      await chat(tester, [msg(r'$1', 'hello')], packs: [catPack]);
+      await openStickers(tester);
+      expect(find.byTooltip('Cats'), findsNothing);
+      expect(find.byTooltip(':parrot:'), findsOneWidget);
+    });
   });
 }

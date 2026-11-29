@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use anyhow::Result;
+use futures_util::future::join_all;
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::ruma::events::{GlobalAccountDataEventType, StateEventType};
 use matrix_sdk::ruma::serde::Raw;
@@ -34,14 +35,28 @@ impl Tessera {
 /// All packs to offer while the user is in `room_id`, ordered by the spec's source
 /// priority: globally enabled packs, then the room's own, then its canonical spaces.
 pub async fn packs_for_room(client: &Client, room_id: &str) -> Result<Vec<ImagePack>> {
-    let mut packs = global_packs(client).await?;
-    if let Some(room) = client.get_room(<&RoomId>::try_from(room_id)?) {
-        packs.extend(room_packs(&room, PackOrigin::CurrentRoom).await?);
-        for space in canonical_spaces(client, &room).await? {
-            packs.extend(room_packs(&space, PackOrigin::Space).await?);
-        }
-    }
-    Ok(merge_packs(packs))
+    let started = std::time::Instant::now();
+    let room = client.get_room(<&RoomId>::try_from(room_id)?);
+    // Legacy packs may need a request each, so everything loads at once.
+    let local = async {
+        let Some(room) = &room else { return Ok(Vec::new()) };
+        let spaces = canonical_spaces(client, room).await?;
+        let sources = std::iter::once((room.clone(), PackOrigin::CurrentRoom))
+            .chain(spaces.into_iter().map(|s| (s, PackOrigin::Space)));
+        let loaded = join_all(sources.map(|(r, origin)| async move { room_packs(&r, origin).await })).await;
+        loaded.into_iter().collect::<Result<Vec<_>>>().map(|v| v.concat())
+    };
+    let (global, local) = tokio::join!(global_packs(client), local);
+    let mut packs = global?;
+    packs.extend(local?);
+    let packs = merge_packs(packs);
+    tracing::info!(
+        target: "tessera::perf",
+        packs = packs.len(),
+        ms = started.elapsed().as_millis(),
+        "packs loaded"
+    );
+    Ok(packs)
 }
 
 /// Packs available everywhere: the legacy personal pack and globally enabled room packs.
@@ -59,36 +74,52 @@ pub async fn global_packs(client: &Client) -> Result<Vec<ImagePack>> {
         ));
     }
 
+    let mut wanted = Vec::new();
     for (event_type, legacy) in [(ENABLED_ROOMS_EVENT, false), (LEGACY_ENABLED_ROOMS_EVENT, true)] {
         let Some(enabled) = account_data::<EnabledRoomPacks>(client, event_type).await? else { continue };
         for (room_id, state_key) in enabled.references() {
             let Ok(room_id) = <&RoomId>::try_from(room_id) else { continue };
             // We can only see packs of rooms we are in; the UI can offer to join.
             let Some(room) = client.get_room(room_id) else { continue };
-            let wanted = [(ROOM_PACK_EVENT, false), (LEGACY_ROOM_PACK_EVENT, true)];
-            for (pack_type, pack_legacy) in wanted {
-                // Legacy references may point at either namespace; stable ones at stable packs.
-                if !legacy && pack_legacy {
-                    continue;
-                }
-                let local =
-                    pack_events(&room, pack_type).await?.into_iter().find(|(key, _)| key == state_key);
-                let content = match local {
-                    Some((_, content)) => Some(content),
-                    // Legacy packs aren't synced (see `room_packs`); fetch the one referenced.
-                    None if pack_legacy => legacy_pack_from_server(&room, state_key).await,
-                    None => None,
-                };
-                if let Some(content) = content {
-                    packs.push(resolve_in_room(
-                        &room,
-                        state_key.to_owned(),
-                        PackOrigin::Global,
-                        pack_legacy,
-                        &content,
-                    ));
-                }
-            }
+            wanted.push((room, state_key.to_owned(), legacy));
+        }
+    }
+    // One lookup per enabled pack, all at once (legacy ones may hit the server).
+    let found = join_all(
+        wanted
+            .into_iter()
+            .map(|(room, state_key, legacy)| async move { enabled_pack(&room, &state_key, legacy).await }),
+    )
+    .await;
+    for result in found {
+        packs.extend(result?);
+    }
+    Ok(packs)
+}
+
+/// The packs a reference in an enabled-rooms list points at.
+async fn enabled_pack(room: &Room, state_key: &str, legacy: bool) -> Result<Vec<ImagePack>> {
+    let mut packs = Vec::new();
+    for (pack_type, pack_legacy) in [(ROOM_PACK_EVENT, false), (LEGACY_ROOM_PACK_EVENT, true)] {
+        // Legacy references may point at either namespace; stable ones at stable packs.
+        if !legacy && pack_legacy {
+            continue;
+        }
+        let local = pack_events(room, pack_type).await?.into_iter().find(|(key, _)| key == state_key);
+        let content = match local {
+            Some((_, content)) => Some(content),
+            // Legacy packs aren't synced (see `room_packs`); fetch the one referenced.
+            None if pack_legacy => legacy_pack_from_server(room, state_key).await,
+            None => None,
+        };
+        if let Some(content) = content {
+            packs.push(resolve_in_room(
+                room,
+                state_key.to_owned(),
+                PackOrigin::Global,
+                pack_legacy,
+                &content,
+            ));
         }
     }
     Ok(packs)

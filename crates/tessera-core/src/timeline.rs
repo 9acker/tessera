@@ -185,7 +185,9 @@ impl Tessera {
     pub async fn timeline(&self, room_id: &str) -> Result<RoomTimeline> {
         let room_id = <&RoomId>::try_from(room_id)?;
         let room = self.client().get_room(room_id).context("unknown room")?;
+        let started = std::time::Instant::now();
         let timeline = room.timeline().await.context("could not open the timeline")?;
+        tracing::info!(target: "tessera::perf", ms = started.elapsed().as_millis(), "timeline opened");
         let own_user = self.client().user_id().context("not logged in")?.to_owned();
         Ok(RoomTimeline {
             timeline: Arc::new(timeline),
@@ -201,9 +203,16 @@ impl RoomTimeline {
     /// Calls `on_diffs` with a [`TimelineDiff::Reset`] of the current items, then with
     /// every change, until it returns [`ControlFlow::Break`] (e.g. the UI went away).
     pub async fn watch(&self, mut on_diffs: impl FnMut(Vec<TimelineDiff>) -> ControlFlow<()>) {
+        let started = std::time::Instant::now();
         let (items, stream) = self.timeline.subscribe().await;
         let own = self.own_user.clone();
-        let initial = items.iter().map(|i| entry(i, &own)).collect();
+        let initial: Vec<_> = items.iter().map(|i| entry(i, &own)).collect();
+        tracing::info!(
+            target: "tessera::perf",
+            items = initial.len(),
+            ms = started.elapsed().as_millis(),
+            "timeline first items"
+        );
         if on_diffs(vec![TimelineDiff::Reset(initial)]).is_break() {
             return;
         }
@@ -217,7 +226,10 @@ impl RoomTimeline {
 
     /// Loads up to `count` older events. Returns `true` once the start is reached.
     pub async fn load_older(&self, count: u16) -> Result<bool> {
-        Ok(self.timeline.paginate_backwards(count).await?)
+        let started = std::time::Instant::now();
+        let done = self.timeline.paginate_backwards(count).await?;
+        tracing::info!(target: "tessera::perf", ms = started.elapsed().as_millis(), "loaded older messages");
+        Ok(done)
     }
 
     /// Sends a Markdown message, optionally as a reply to the event with `reply_to` key.

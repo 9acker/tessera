@@ -41,7 +41,8 @@ terminal, and inside the box):
 scripts/dev cargo test                       # core tests
 scripts/dev cargo clippy --workspace
 cd app
-../scripts/dev flutter run -d linux          # desktop
+../scripts/dev flutter build linux --debug    # desktop build
+../scripts/run-desktop                       # runs it on the host (GPU; the box has none)
 ../scripts/dev flutter run -d <android-id>   # phone (adb devices)
 ../scripts/dev flutter_rust_bridge_codegen generate   # after changing app/rust/src/api
 ../scripts/dev flutter test integration_test -d linux

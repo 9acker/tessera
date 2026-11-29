@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/state/session.dart';
+import 'package:tessera/widgets/animated_frames.dart';
+import 'package:tessera/widgets/mxc_image.dart';
 
 import 'fake_rust.dart';
 
@@ -30,15 +32,18 @@ Future<void> home(WidgetTester tester, List<dynamic> rooms) async {
   await settle(tester);
 }
 
-Finder imageWithLabel(String label) =>
-    find.byWidgetPredicate((w) => w is Image && w.semanticLabel == label);
+/// A loaded image (an `Image` inside the `MxcImage` labelled [label]).
+Finder imageWithLabel(String label) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is MxcImage && w.semanticLabel == label),
+  matching: find.byWidgetPredicate((w) => w is Image || w is AnimatedFrames),
+);
 
 void main() {
   setUp(() => rust = installFakeRust());
 
   testWidgets('chat list avatars load small thumbnails', (tester) async {
     await home(tester, [room('Family', avatar: 'mxc://example.org/fam')]);
-    final req = rust.client.mediaRequests.singleWhere(
+    final req = rust.client.mediaRequests.lastWhere(
       (r) => r.handle == 'mxc://example.org/fam',
     );
     expect(req.maxSize, 48, reason: '48 px avatar at 1x');
@@ -113,7 +118,7 @@ void main() {
           media: 'mxc://x/parrot',
         ),
       ]);
-      final req = rust.client.mediaRequests.singleWhere(
+      final req = rust.client.mediaRequests.lastWhere(
         (r) => r.handle == 'mxc://x/parrot',
       );
       expect(req.animated, isTrue);

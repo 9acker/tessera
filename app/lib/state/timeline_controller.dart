@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
+import '../perf.dart';
 import '../src/rust/api/timeline.dart';
 
 /// What the composer is doing besides writing a new message.
@@ -29,6 +30,8 @@ class TimelineController extends ChangeNotifier {
   TimelineController({required this.client, required this.roomId}) {
     _open();
   }
+
+  final _opened = Stopwatch()..start();
 
   final TesseraClient client;
   final String roomId;
@@ -103,6 +106,7 @@ class TimelineController extends ChangeNotifier {
     if (rows.any((r) => r.kind == RowKind.timelineStart)) reachedStart = true;
     if (!loaded) {
       loaded = true;
+      Perf.mark('chat shown', _opened, extra: ' (${rows.length} rows)');
       // A fresh chat may show only a few messages; fill the screen.
       if (_messageCount < 20) loadOlder();
     }
@@ -119,7 +123,13 @@ class TimelineController extends ChangeNotifier {
 
   Future<void> _loadPacks(ChatTimeline t, {bool refresh = false}) async {
     try {
+      final started = Stopwatch()..start();
       packs = refresh ? await t.refreshPacks() : await t.packs();
+      Perf.mark(
+        refresh ? 'packs refreshed' : 'packs ready',
+        started,
+        extra: ' (${packs.length} packs)',
+      );
       final table = <String, PackItem>{};
       for (final p in packs) {
         for (final i in p.items.where((i) => i.emoticon)) {

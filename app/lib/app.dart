@@ -1,3 +1,5 @@
+import 'dart:ui' show AppExitResponse;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/chat_list_screen.dart';
@@ -21,6 +23,31 @@ class _TesseraAppState extends State<TesseraApp> {
   final _navigator = GlobalKey<NavigatorState>();
 
   SessionController get session => widget.session;
+
+  /// Stops syncing before the app exits, so no request is cut off half-way
+  /// (the Linux runner then leaves without exit handlers, see main.cc).
+  late final _lifecycle = AppLifecycleListener(
+    onExitRequested: () async {
+      try {
+        await session.client?.stopSync().timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // Slow or failed: exit anyway.
+      }
+      return AppExitResponse.exit;
+    },
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle; // start listening
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

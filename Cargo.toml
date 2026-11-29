@@ -34,3 +34,9 @@ indexmap = { version = "2", features = ["serde"] }
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+
+# Debug builds: optimise dependencies (matrix-sdk's crypto, SQLite, serde are very
+# slow unoptimised — session restore took 14 s instead of 0.9 s). Our own crates
+# stay at the default for quick rebuilds and good debugging.
+[profile.dev.package."*"]
+opt-level = 2

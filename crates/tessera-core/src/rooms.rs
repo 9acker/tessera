@@ -2,9 +2,12 @@
 
 use std::ops::ControlFlow;
 
+use std::time::Instant;
+
 use anyhow::Result;
-use eyeball_im::Vector;
+use eyeball_im::{Vector, VectorDiff};
 use futures_util::StreamExt;
+use futures_util::future::join_all;
 use matrix_sdk_ui::room_list_service::RoomListItem;
 use matrix_sdk_ui::room_list_service::filters::{
     new_filter_all, new_filter_deduplicate_versions, new_filter_non_left,
@@ -36,11 +39,12 @@ impl Tessera {
     /// `on_update` returns [`ControlFlow::Break`] (the UI stopped listening).
     ///
     /// Snapshots keep the Dart side trivial; switch to forwarding diffs if large
-    /// accounts make this measurable.
+    /// accounts make sending them measurable.
     pub async fn watch_rooms(
         &self,
         mut on_update: impl FnMut(Vec<RoomSummary>) -> ControlFlow<()>,
     ) -> Result<()> {
+        let started = Instant::now();
         let room_list = self.sync_service().room_list_service().all_rooms().await?;
         let (stream, controller) = room_list.entries_with_dynamic_adapters(PAGE_SIZE);
         controller.set_filter(Box::new(new_filter_all(vec![
@@ -48,21 +52,91 @@ impl Tessera {
             Box::new(new_filter_deduplicate_versions()),
         ])));
 
-        let mut rooms: Vector<RoomListItem> = Vector::new();
+        // Summaries are kept in step with the room list, so an update only
+        // summarizes the rooms it touches (each summary reads from the store).
+        let mut summaries: Vector<RoomSummary> = Vector::new();
+        let mut first = true;
         let mut stream = std::pin::pin!(stream);
         while let Some(diffs) = stream.next().await {
+            let t = Instant::now();
+            let mut touched = 0;
             for diff in diffs {
-                diff.apply(&mut rooms);
+                touched += apply_summarized(&mut summaries, diff).await;
             }
-            let mut snapshot = Vec::with_capacity(rooms.len());
-            for room in rooms.iter() {
-                snapshot.push(summarize(room).await);
+            let took = t.elapsed();
+            if first {
+                first = false;
+                tracing::info!(
+                    target: "tessera::perf",
+                    rooms = summaries.len(),
+                    since_start_ms = started.elapsed().as_millis(),
+                    summarize_ms = took.as_millis(),
+                    "first chat list"
+                );
+            } else if took.as_millis() > 50 {
+                tracing::info!(target: "tessera::perf", touched, ms = took.as_millis(), "slow chat list update");
             }
-            if on_update(snapshot).is_break() {
+            if on_update(summaries.iter().cloned().collect()).is_break() {
                 break;
             }
         }
         Ok(())
+    }
+}
+
+/// Applies one room-list diff to `summaries`, summarizing only the rooms it adds or
+/// replaces. Returns how many rooms were summarized.
+async fn apply_summarized(summaries: &mut Vector<RoomSummary>, diff: VectorDiff<RoomListItem>) -> usize {
+    async fn all(rooms: &Vector<RoomListItem>) -> Vector<RoomSummary> {
+        join_all(rooms.iter().map(summarize)).await.into_iter().collect()
+    }
+    match diff {
+        VectorDiff::Append { values } => {
+            let n = values.len();
+            summaries.append(all(&values).await);
+            n
+        }
+        VectorDiff::Clear => {
+            summaries.clear();
+            0
+        }
+        VectorDiff::PushFront { value } => {
+            summaries.push_front(summarize(&value).await);
+            1
+        }
+        VectorDiff::PushBack { value } => {
+            summaries.push_back(summarize(&value).await);
+            1
+        }
+        VectorDiff::PopFront => {
+            summaries.pop_front();
+            0
+        }
+        VectorDiff::PopBack => {
+            summaries.pop_back();
+            0
+        }
+        VectorDiff::Insert { index, value } => {
+            summaries.insert(index, summarize(&value).await);
+            1
+        }
+        VectorDiff::Set { index, value } => {
+            summaries.set(index, summarize(&value).await);
+            1
+        }
+        VectorDiff::Remove { index } => {
+            summaries.remove(index);
+            0
+        }
+        VectorDiff::Truncate { length } => {
+            summaries.truncate(length);
+            0
+        }
+        VectorDiff::Reset { values } => {
+            let n = values.len();
+            *summaries = all(&values).await;
+            n
+        }
     }
 }
 

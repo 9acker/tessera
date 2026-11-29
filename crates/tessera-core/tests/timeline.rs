@@ -273,6 +273,11 @@ async fn replies_reference_the_original() {
     let events = watched.until("reply echo", |e| e.iter().any(|e| body(e) == "answer")).await;
     let reply = events.iter().find(|e| body(e) == "answer").unwrap();
     assert_eq!(reply.reply_to.as_ref().unwrap().event_id, "$q");
+    // The local echo shows before the request goes out; wait for the server's answer
+    // so the mock's `expect(1)` has seen it.
+    watched
+        .until("reply sent", |e| e.iter().any(|e| body(e) == "answer" && e.send_state == SendState::Sent))
+        .await;
 }
 
 #[tokio::test]
