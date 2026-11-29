@@ -63,6 +63,18 @@ dev_dependencies:
   integration_test:
     sdk: flutter
 
+dependency_overrides:
+  # unifiedpush_linux pins window_manager ^0.6.0, whose nativeapi 0.5.x imports
+  # Dart 3.13's removed experimental Isolate API from its main entrypoint. Flutter
+  # compiles every platform's Dart plugin code, so this broke the Android build.
+  # 0.7.x (nativeapi 0.6) fixes it. Drop once unifiedpush_linux allows 0.7.
+  window_manager: ^0.7.1
+  # Tessera's patch for hardware video rendering on Linux (see the "Tessera
+  # patch" comments in third_party/media_kit_video/linux). Drop once upstream
+  # handles Flutter rendering on its own EGL contexts.
+  media_kit_video:
+    path: third_party/media_kit_video
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
