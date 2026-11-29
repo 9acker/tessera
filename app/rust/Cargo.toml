@@ -7,6 +7,9 @@ publish = false
 
 [lib]
 crate-type = ["cdylib", "staticlib"]
+# No tests here (they live in tessera-core); building them links everything again.
+test = false
+doctest = false
 
 [dependencies]
 flutter_rust_bridge = "=2.13.0"

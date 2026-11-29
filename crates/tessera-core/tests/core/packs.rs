@@ -1,6 +1,6 @@
 //! Loading image packs from synced state and account data.
 
-mod common;
+use crate::common;
 
 use common::server_with_sliding_sync;
 use matrix_sdk::ruma::RoomId;

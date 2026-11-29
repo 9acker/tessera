@@ -1,0 +1,14 @@
+//! Integration tests against a mocked homeserver, in one binary: each test binary
+//! links all of matrix-sdk, so one instead of eight saves most of the build time.
+
+#[path = "../common/mod.rs"]
+mod common;
+
+mod directory;
+mod media;
+mod notifications;
+mod packs;
+mod recovery;
+mod session;
+mod timeline;
+mod verification;

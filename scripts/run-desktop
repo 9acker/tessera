@@ -34,7 +34,7 @@ if pgrep -f '/tessera$' -a | grep -qE '(bundle|target/run)/tessera$'; then
   echo "Tessera is already running; close it first." >&2
   exit 1
 fi
-[ -x "$bundle/tessera" ] || { echo "No build at $bundle; run flutter build linux --$mode." >&2; exit 1; }
+[ -x "$bundle/tessera" ] || { echo "No build at $bundle; run scripts/build-desktop (or flutter build linux --$mode)." >&2; exit 1; }
 
 rm -rf "$run/bundle"
 mkdir -p "$run"

@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[lib]
+# No doc examples; rustdoc would still build a test binary for them.
+doctest = false
+
 [dependencies]
 matrix-sdk.workspace = true
 matrix-sdk-ui.workspace = true

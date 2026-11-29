@@ -1,6 +1,6 @@
 //! Media downloads against a mocked homeserver (authenticated media, Matrix v1.11).
 
-mod common;
+use crate::common;
 
 use std::io::Read;
 

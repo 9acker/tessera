@@ -1,6 +1,6 @@
 //! Notifications follow the push rules and skip what isn't new.
 
-mod common;
+use crate::common;
 
 use std::ops::ControlFlow;
 use std::time::Duration;

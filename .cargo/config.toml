@@ -1,0 +1,4 @@
+# lld links the large test and app binaries several times faster than GNU ld.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "link-arg=-fuse-ld=lld"]
+

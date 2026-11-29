@@ -150,3 +150,16 @@ async fn a_missing_keyring_entry_is_an_error_not_a_silent_logout() {
     let err = Tessera::restore(dir.path()).await.err().expect("must fail");
     assert!(format!("{err:#}").contains("OS keyring"), "{err:#}");
 }
+
+/// Talks to the real OS credential store. Opt-in, because CI has none:
+/// `cargo test -p tessera-core --test keyring -- --ignored`
+#[test]
+#[ignore = "needs a real OS keyring"]
+fn platform_store_round_trip() {
+    tessera_core::secrets::use_platform_store().expect("platform store");
+    let entry = keyring_core::Entry::new("chat.tessera", "tessera-selftest").unwrap();
+    entry.set_password("{\"probe\":true}").unwrap();
+    assert_eq!(entry.get_password().unwrap(), "{\"probe\":true}");
+    entry.delete_credential().unwrap();
+    assert!(matches!(entry.get_password(), Err(keyring_core::Error::NoEntry)));
+}

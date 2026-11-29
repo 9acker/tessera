@@ -1,6 +1,6 @@
 //! Starting chats, creating groups, joining rooms and answering invitations.
 
-mod common;
+use crate::common;
 
 use common::server_with_sliding_sync;
 use matrix_sdk::ruma::{RoomId, UserId};

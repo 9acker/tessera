@@ -38,11 +38,14 @@ Then run any command through `scripts/dev` (works from the host, from the VS Cod
 terminal, and inside the box):
 
 ```sh
-scripts/dev cargo test                       # core tests
+scripts/dev cargo test                       # core tests (~20 s after a change)
+scripts/dev cargo test --workspace --test core timeline   # one area: seconds
+                                             # (keep --workspace: -p builds matrix-sdk again)
 scripts/dev cargo clippy --workspace
+scripts/build-desktop                        # desktop profile build, quick to rebuild
+scripts/run-desktop --profile                # runs it on the host (GPU; the box has none)
+scripts/build-desktop --dist                 # release build as shipped (full LTO, slow)
 cd app
-../scripts/dev flutter build linux --debug    # desktop build
-../scripts/run-desktop                       # runs it on the host (GPU; the box has none)
 ../scripts/dev flutter run -d <android-id>   # phone (adb devices)
 ../scripts/dev flutter_rust_bridge_codegen generate   # after changing app/rust/src/api
 ../scripts/dev flutter test integration_test -d linux

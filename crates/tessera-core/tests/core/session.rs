@@ -1,6 +1,6 @@
 //! Login, restore and logout against a mocked homeserver.
 
-mod common;
+use crate::common;
 
 use common::{read_session, server_with_sliding_sync};
 use matrix_sdk::test_utils::mocks::{LoginResponseTemplate200, MatrixMockServer};

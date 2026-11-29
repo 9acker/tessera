@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Builds the Linux app for trying it out locally, in the tessera-dev box.
+#
+#   scripts/build-desktop              # profile build (optimised, Dart profiler on)
+#   scripts/build-desktop --release    # release build
+#   scripts/build-desktop --dist       # release build as shipped: full LTO
+#
+# Flutter's profile and release builds compile the Rust bridge with Cargo's release
+# profile: thin LTO and one codegen unit, so every small change re-optimised all of
+# matrix-sdk (about 6 minutes). Here that's switched off unless --dist: the app is
+# a little bigger and slower to start, and rebuilds take well under a minute.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+mode=profile
+dist=false
+case "${1:-}" in
+  --release) mode=release ;;
+  --dist) mode=release; dist=true ;;
+esac
+
+if ! $dist; then
+  export CARGO_PROFILE_RELEASE_LTO=false
+  export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+  export CARGO_PROFILE_RELEASE_INCREMENTAL=true
+fi
+
+cd "$root/app"
+exec "$root/scripts/dev" env \
+  ${CARGO_PROFILE_RELEASE_LTO:+CARGO_PROFILE_RELEASE_LTO=$CARGO_PROFILE_RELEASE_LTO} \
+  ${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:+CARGO_PROFILE_RELEASE_CODEGEN_UNITS=$CARGO_PROFILE_RELEASE_CODEGEN_UNITS} \
+  ${CARGO_PROFILE_RELEASE_INCREMENTAL:+CARGO_PROFILE_RELEASE_INCREMENTAL=$CARGO_PROFILE_RELEASE_INCREMENTAL} \
+  flutter build linux --$mode

@@ -1,6 +1,6 @@
 //! Room timelines against a mocked homeserver.
 
-mod common;
+use crate::common;
 
 use std::ops::ControlFlow;
 use std::sync::Arc;
