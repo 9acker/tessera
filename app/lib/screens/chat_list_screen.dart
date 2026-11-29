@@ -49,6 +49,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// sync) and isn't an invitation anymore.
   String? _pendingOpen;
 
+  /// Whether [_pendingOpen] may be an invitation (opened from a notification).
+  bool _pendingMayInvite = false;
+
+  /// The chat pushed on top (narrow layout only).
+  String? _pushedId;
+
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
 
@@ -56,11 +62,34 @@ class _ChatListScreenState extends State<ChatListScreen> {
   void initState() {
     super.initState();
     widget.session.security?.addListener(_offerConfirmation);
+    widget.session.notifications?.openRequests.addListener(
+      _openFromNotification,
+    );
+  }
+
+  /// A notification was clicked: show its chat (once it's listed).
+  void _openFromNotification() {
+    final requests = widget.session.notifications?.openRequests;
+    final room = requests?.value;
+    if (room == null) return;
+    requests!.value = null;
+    // On phones, go back to the list first so the chat opens on top of it.
+    if (_pushedId != null && _pushedId != room) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+    if (_pushedId == room) return;
+    setState(() {
+      _pendingOpen = room;
+      _pendingMayInvite = true;
+    });
   }
 
   @override
   void dispose() {
     widget.session.security?.removeListener(_offerConfirmation);
+    widget.session.notifications?.openRequests.removeListener(
+      _openFromNotification,
+    );
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -104,6 +133,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
           final wide = constraints.maxWidth >= twoPaneMinWidth;
           final rooms = snap.data;
           _openPendingWhenListed(context, rooms, wide: wide);
+          widget.session.notifications?.visibleRoom = wide
+              ? _openId
+              : _pushedId;
           final list = _ChatList(
             session: widget.session,
             client: client,
@@ -173,11 +205,18 @@ class _ChatListScreenState extends State<ChatListScreen> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(client: client, room: room),
-      ),
-    );
+    setState(() => _pushedId = room.id);
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => ChatScreen(client: client, room: room),
+          ),
+        )
+        .whenComplete(() {
+          if (mounted && _pushedId == room.id) {
+            setState(() => _pushedId = null);
+          }
+        });
   }
 
   Future<void> _newChat(BuildContext context) async {
@@ -194,9 +233,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }) {
     final pending = _pendingOpen;
     if (pending == null || rooms == null) return;
-    final room = rooms.where((r) => r.id == pending && !r.isInvite).firstOrNull;
+    final room = rooms
+        .where((r) => r.id == pending && (_pendingMayInvite || !r.isInvite))
+        .firstOrNull;
     if (room == null) return;
     _pendingOpen = null;
+    _pendingMayInvite = false;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (wide) {

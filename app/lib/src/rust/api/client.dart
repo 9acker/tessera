@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'directory.dart';
+import 'notifications.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -101,6 +102,10 @@ abstract class TesseraClient implements RustOpaqueInterface {
 
   /// Asks the user's other sessions to confirm this one.
   Future<SessionVerification> verifyWithOtherSession();
+
+  /// Emits messages the user's push rules say to notify about, as they arrive.
+  /// Ones from before the app started are skipped.
+  Stream<NewNotification> watchNotifications();
 
   /// Emits the full chat list whenever it changes. Stops when the Dart stream is
   /// cancelled.

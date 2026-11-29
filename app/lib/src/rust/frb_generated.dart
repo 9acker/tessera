@@ -6,6 +6,7 @@
 import 'api/client.dart';
 import 'api/directory.dart';
 import 'api/emoji.dart';
+import 'api/notifications.dart';
 import 'api/security.dart';
 import 'api/timeline.dart';
 
@@ -73,7 +74,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 219742921;
+  int get rustContentHash => -1216573153;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -276,6 +277,10 @@ abstract class RustLibApi extends BaseApi {
 
   Future<SessionVerification>
   crateApiClientTesseraClientVerifyWithOtherSession({
+    required TesseraClient that,
+  });
+
+  Stream<NewNotification> crateApiClientTesseraClientWatchNotifications({
     required TesseraClient that,
   });
 
@@ -1841,6 +1846,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Stream<NewNotification> crateApiClientTesseraClientWatchNotifications({
+    required TesseraClient that,
+  }) {
+    final sink = RustStreamSink<NewNotification>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_new_notification_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 40,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiClientTesseraClientWatchNotificationsConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientWatchNotificationsConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_watch_notifications",
+        argNames: ["that", "sink"],
+      );
+
+  @override
   Stream<List<ChatListEntry>> crateApiClientTesseraClientWatchRooms({
     required TesseraClient that,
   }) {
@@ -1858,7 +1904,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 40,
+              funcId: 41,
               port: port_,
             );
           },
@@ -1899,7 +1945,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 41,
+              funcId: 42,
               port: port_,
             );
           },
@@ -1944,7 +1990,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 42,
+              funcId: 43,
               port: port_,
             );
           },
@@ -1978,7 +2024,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 43,
+            funcId: 44,
             port: port_,
           );
         },
@@ -2014,7 +2060,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 44,
+            funcId: 45,
             port: port_,
           );
         },
@@ -2045,7 +2091,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 46,
             port: port_,
           );
         },
@@ -2070,7 +2116,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_unicode_emoji,
@@ -2097,7 +2143,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(query, serializer);
           sse_encode_u_32(limit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_emoji_match,
@@ -2254,6 +2300,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   RustStreamSink<List<TimelineChange>>
   dco_decode_StreamSink_list_timeline_change_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
+  RustStreamSink<NewNotification> dco_decode_StreamSink_new_notification_Sse(
+    dynamic raw,
+  ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
@@ -2560,6 +2614,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MessageKind dco_decode_message_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return MessageKind.values[raw as int];
+  }
+
+  @protected
+  NewNotification dco_decode_new_notification(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return NewNotification(
+      roomId: dco_decode_String(arr[0]),
+      eventId: dco_decode_opt_String(arr[1]),
+      roomName: dco_decode_String(arr[2]),
+      roomAvatar: dco_decode_opt_String(arr[3]),
+      isDirect: dco_decode_bool(arr[4]),
+      senderId: dco_decode_String(arr[5]),
+      senderName: dco_decode_String(arr[6]),
+      senderAvatar: dco_decode_opt_String(arr[7]),
+      body: dco_decode_String(arr[8]),
+      isMention: dco_decode_bool(arr[9]),
+      isNoisy: dco_decode_bool(arr[10]),
+      isInvite: dco_decode_bool(arr[11]),
+      timestamp: dco_decode_u_64(arr[12]),
+    );
   }
 
   @protected
@@ -3003,6 +3080,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<NewNotification> sse_decode_StreamSink_new_notification_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   RustStreamSink<SecurityInfo> sse_decode_StreamSink_security_info_Sse(
     SseDeserializer deserializer,
   ) {
@@ -3437,6 +3522,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
     return MessageKind.values[inner];
+  }
+
+  @protected
+  NewNotification sse_decode_new_notification(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_roomId = sse_decode_String(deserializer);
+    var var_eventId = sse_decode_opt_String(deserializer);
+    var var_roomName = sse_decode_String(deserializer);
+    var var_roomAvatar = sse_decode_opt_String(deserializer);
+    var var_isDirect = sse_decode_bool(deserializer);
+    var var_senderId = sse_decode_String(deserializer);
+    var var_senderName = sse_decode_String(deserializer);
+    var var_senderAvatar = sse_decode_opt_String(deserializer);
+    var var_body = sse_decode_String(deserializer);
+    var var_isMention = sse_decode_bool(deserializer);
+    var var_isNoisy = sse_decode_bool(deserializer);
+    var var_isInvite = sse_decode_bool(deserializer);
+    var var_timestamp = sse_decode_u_64(deserializer);
+    return NewNotification(
+      roomId: var_roomId,
+      eventId: var_eventId,
+      roomName: var_roomName,
+      roomAvatar: var_roomAvatar,
+      isDirect: var_isDirect,
+      senderId: var_senderId,
+      senderName: var_senderName,
+      senderAvatar: var_senderAvatar,
+      body: var_body,
+      isMention: var_isMention,
+      isNoisy: var_isNoisy,
+      isInvite: var_isInvite,
+      timestamp: var_timestamp,
+    );
   }
 
   @protected
@@ -3973,6 +4091,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_new_notification_Sse(
+    RustStreamSink<NewNotification> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_new_notification,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_StreamSink_security_info_Sse(
     RustStreamSink<SecurityInfo> self,
     SseSerializer serializer,
@@ -4370,6 +4505,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_message_kind(MessageKind self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_new_notification(
+    NewNotification self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.roomId, serializer);
+    sse_encode_opt_String(self.eventId, serializer);
+    sse_encode_String(self.roomName, serializer);
+    sse_encode_opt_String(self.roomAvatar, serializer);
+    sse_encode_bool(self.isDirect, serializer);
+    sse_encode_String(self.senderId, serializer);
+    sse_encode_String(self.senderName, serializer);
+    sse_encode_opt_String(self.senderAvatar, serializer);
+    sse_encode_String(self.body, serializer);
+    sse_encode_bool(self.isMention, serializer);
+    sse_encode_bool(self.isNoisy, serializer);
+    sse_encode_bool(self.isInvite, serializer);
+    sse_encode_u_64(self.timestamp, serializer);
   }
 
   @protected
@@ -4939,6 +5095,11 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
   /// Asks the user's other sessions to confirm this one.
   Future<SessionVerification> verifyWithOtherSession() => RustLib.instance.api
       .crateApiClientTesseraClientVerifyWithOtherSession(that: this);
+
+  /// Emits messages the user's push rules say to notify about, as they arrive.
+  /// Ones from before the app started are skipped.
+  Stream<NewNotification> watchNotifications() => RustLib.instance.api
+      .crateApiClientTesseraClientWatchNotifications(that: this);
 
   /// Emits the full chat list whenever it changes. Stops when the Dart stream is
   /// cancelled.

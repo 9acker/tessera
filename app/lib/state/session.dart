@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import '../src/rust/api/client.dart' as rust;
 import '../widgets/mxc_image.dart';
 import 'files.dart';
+import 'notifications.dart';
 import 'pack_usage.dart';
 import 'security.dart';
 
@@ -34,6 +35,9 @@ class SessionController extends ChangeNotifier {
 
   /// Received files saved to disk; `null` while logged out.
   Downloads? downloads;
+
+  /// System notifications for new messages; `null` while logged out.
+  NotificationController? notifications;
 
   /// Trust state of this session; `null` while logged out.
   SecurityController? security;
@@ -82,6 +86,8 @@ class SessionController extends ChangeNotifier {
     client = null;
     media = null;
     downloads = null;
+    notifications?.dispose();
+    notifications = null;
     packUsage?.close();
     packUsage = null;
     security?.dispose();
@@ -105,6 +111,7 @@ class SessionController extends ChangeNotifier {
       (handle, dir, filename) =>
           c.saveMedia(handle: handle, dir: dir, filename: filename),
     );
+    notifications = NotificationController(c);
     security = SecurityController(c);
     status = SessionStatus.loggedIn;
     notifyListeners();

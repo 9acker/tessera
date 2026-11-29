@@ -59,6 +59,7 @@ pub struct Tessera {
     client: Client,
     sync: Arc<SyncService>,
     data_dir: PathBuf,
+    pub(crate) notifications: tokio::sync::broadcast::Sender<crate::notifications::NewNotification>,
 }
 
 impl Tessera {
@@ -150,7 +151,9 @@ impl Tessera {
     async fn finish(client: Client, data_dir: PathBuf) -> Result<Self> {
         persist_token_refreshes(&client, &data_dir);
         let sync = Arc::new(SyncService::builder(client.clone()).build().await?);
-        Ok(Self { client, sync, data_dir })
+        let (notifications, _) = tokio::sync::broadcast::channel(64);
+        crate::notifications::register(&client, notifications.clone()).await;
+        Ok(Self { client, sync, data_dir, notifications })
     }
 
     pub fn client(&self) -> &Client {

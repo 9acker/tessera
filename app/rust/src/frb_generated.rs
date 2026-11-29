@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 219742921;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1216573153;
 
 // Section: executor
 
@@ -2182,6 +2182,65 @@ fn wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
         },
     )
 }
+fn wire__crate__api__client__TesseraClient_watch_notifications_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "TesseraClient_watch_notifications",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_sink = <StreamSink<
+                crate::api::notifications::NewNotification,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::client::TesseraClient::watch_notifications(
+                            &*api_that_guard,
+                            api_sink,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__client__TesseraClient_watch_rooms_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2634,6 +2693,16 @@ impl SseDecode
 }
 
 impl SseDecode
+    for StreamSink<crate::api::notifications::NewNotification, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
+impl SseDecode
     for StreamSink<crate::api::security::SecurityInfo, flutter_rust_bridge::for_generated::SseCodec>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -3067,6 +3136,40 @@ impl SseDecode for crate::api::timeline::MessageKind {
             11 => crate::api::timeline::MessageKind::RoomEvent,
             12 => crate::api::timeline::MessageKind::Unsupported,
             _ => unreachable!("Invalid variant for MessageKind: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::notifications::NewNotification {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_roomId = <String>::sse_decode(deserializer);
+        let mut var_eventId = <Option<String>>::sse_decode(deserializer);
+        let mut var_roomName = <String>::sse_decode(deserializer);
+        let mut var_roomAvatar = <Option<String>>::sse_decode(deserializer);
+        let mut var_isDirect = <bool>::sse_decode(deserializer);
+        let mut var_senderId = <String>::sse_decode(deserializer);
+        let mut var_senderName = <String>::sse_decode(deserializer);
+        let mut var_senderAvatar = <Option<String>>::sse_decode(deserializer);
+        let mut var_body = <String>::sse_decode(deserializer);
+        let mut var_isMention = <bool>::sse_decode(deserializer);
+        let mut var_isNoisy = <bool>::sse_decode(deserializer);
+        let mut var_isInvite = <bool>::sse_decode(deserializer);
+        let mut var_timestamp = <u64>::sse_decode(deserializer);
+        return crate::api::notifications::NewNotification {
+            room_id: var_roomId,
+            event_id: var_eventId,
+            room_name: var_roomName,
+            room_avatar: var_roomAvatar,
+            is_direct: var_isDirect,
+            sender_id: var_senderId,
+            sender_name: var_senderName,
+            sender_avatar: var_senderAvatar,
+            body: var_body,
+            is_mention: var_isMention,
+            is_noisy: var_isNoisy,
+            is_invite: var_isInvite,
+            timestamp: var_timestamp,
         };
     }
 }
@@ -3520,17 +3623,23 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
+        40 => wire__crate__api__client__TesseraClient_watch_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        43 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        44 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3544,8 +3653,8 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         38 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3809,6 +3918,38 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::timeline::MessageKind>
     for crate::api::timeline::MessageKind
 {
     fn into_into_dart(self) -> crate::api::timeline::MessageKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::notifications::NewNotification {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.room_id.into_into_dart().into_dart(),
+            self.event_id.into_into_dart().into_dart(),
+            self.room_name.into_into_dart().into_dart(),
+            self.room_avatar.into_into_dart().into_dart(),
+            self.is_direct.into_into_dart().into_dart(),
+            self.sender_id.into_into_dart().into_dart(),
+            self.sender_name.into_into_dart().into_dart(),
+            self.sender_avatar.into_into_dart().into_dart(),
+            self.body.into_into_dart().into_dart(),
+            self.is_mention.into_into_dart().into_dart(),
+            self.is_noisy.into_into_dart().into_dart(),
+            self.is_invite.into_into_dart().into_dart(),
+            self.timestamp.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::notifications::NewNotification
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::notifications::NewNotification>
+    for crate::api::notifications::NewNotification
+{
+    fn into_into_dart(self) -> crate::api::notifications::NewNotification {
         self
     }
 }
@@ -4240,6 +4381,15 @@ impl SseEncode
 }
 
 impl SseEncode
+    for StreamSink<crate::api::notifications::NewNotification, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
+impl SseEncode
     for StreamSink<crate::api::security::SecurityInfo, flutter_rust_bridge::for_generated::SseCodec>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -4602,6 +4752,25 @@ impl SseEncode for crate::api::timeline::MessageKind {
             },
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::notifications::NewNotification {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.room_id, serializer);
+        <Option<String>>::sse_encode(self.event_id, serializer);
+        <String>::sse_encode(self.room_name, serializer);
+        <Option<String>>::sse_encode(self.room_avatar, serializer);
+        <bool>::sse_encode(self.is_direct, serializer);
+        <String>::sse_encode(self.sender_id, serializer);
+        <String>::sse_encode(self.sender_name, serializer);
+        <Option<String>>::sse_encode(self.sender_avatar, serializer);
+        <String>::sse_encode(self.body, serializer);
+        <bool>::sse_encode(self.is_mention, serializer);
+        <bool>::sse_encode(self.is_noisy, serializer);
+        <bool>::sse_encode(self.is_invite, serializer);
+        <u64>::sse_encode(self.timestamp, serializer);
     }
 }
 

@@ -7,9 +7,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/src/rust/api/directory.dart';
 import 'package:tessera/src/rust/api/emoji.dart';
+import 'package:tessera/src/rust/api/notifications.dart';
 import 'package:tessera/src/rust/api/security.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/src/rust/frb_generated.dart';
+import 'package:tessera/state/notifications.dart';
 
 /// Stands in for the Rust core so widget tests run without the native library.
 class FakeRust implements RustLibApi {
@@ -26,6 +28,7 @@ class FakeRust implements RustLibApi {
     onRestore = null;
     client = FakeClient();
     logins.clear();
+    NotificationPlatform.instance = notificationsShown = FakeNotifications();
   }
 
   @override
@@ -148,6 +151,11 @@ class FakeClient implements TesseraClient {
 
   /// Also for "animated" thumbnails, as servers do for images that don't move.
   bool jpegAnimatedThumbnails = false;
+
+  final notifications = StreamController<NewNotification>.broadcast();
+
+  @override
+  Stream<NewNotification> watchNotifications() => notifications.stream;
 
   /// Media saved to disk: (handle, dir, filename).
   final saved = <(String, String, String)>[];
@@ -520,6 +528,33 @@ FakeRust? _installed;
 FakeRust installFakeRust() {
   if (_installed == null) RustLib.initMock(api: _installed = FakeRust());
   return _installed!..reset();
+}
+
+late FakeNotifications notificationsShown;
+
+class FakeNotifications implements NotificationPlatform {
+  void Function(String roomId)? onOpen;
+
+  /// Notification ID → (title, body, roomId, sound), what's showing now.
+  final showing =
+      <int, ({String title, String body, String roomId, bool sound})>{};
+
+  @override
+  Future<void> init(void Function(String roomId) onOpen) async =>
+      this.onOpen = onOpen;
+
+  @override
+  Future<void> show({
+    required int id,
+    required String title,
+    required String body,
+    required String roomId,
+    required bool sound,
+  }) async =>
+      showing[id] = (title: title, body: body, roomId: roomId, sound: sound);
+
+  @override
+  Future<void> cancel(int id) async => showing.remove(id);
 }
 
 /// A valid 1×1 PNG.

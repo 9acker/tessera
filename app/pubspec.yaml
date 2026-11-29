@@ -41,6 +41,7 @@ dependencies:
   path_provider: ^2.1.6
   url_launcher: ^6.3.3
   file_selector: ^1.1.0
+  flutter_local_notifications: ^23.0.4
 
 dev_dependencies:
   flutter_test:

@@ -9,6 +9,7 @@ pub mod compose;
 pub mod directory;
 pub mod image_pack;
 pub mod media;
+pub mod notifications;
 pub mod packs;
 pub mod rich_text;
 pub mod rooms;

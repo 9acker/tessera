@@ -95,7 +95,12 @@ impl ChatTimeline {
     }
 
     /// `reaction` is an emoji, or a custom emoji's `mxc://` URL with its `shortcode`.
-    pub async fn toggle_reaction(&self, key: String, reaction: String, shortcode: Option<String>) -> Result<()> {
+    pub async fn toggle_reaction(
+        &self,
+        key: String,
+        reaction: String,
+        shortcode: Option<String>,
+    ) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move { inner.toggle_reaction(&key, &reaction, shortcode.as_deref()).await }).await
     }

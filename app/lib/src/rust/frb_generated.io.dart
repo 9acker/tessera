@@ -6,6 +6,7 @@
 import 'api/client.dart';
 import 'api/directory.dart';
 import 'api/emoji.dart';
+import 'api/notifications.dart';
 import 'api/security.dart';
 import 'api/timeline.dart';
 
@@ -112,6 +113,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   RustStreamSink<List<TimelineChange>>
   dco_decode_StreamSink_list_timeline_change_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<NewNotification> dco_decode_StreamSink_new_notification_Sse(
+    dynamic raw,
+  );
 
   @protected
   RustStreamSink<SecurityInfo> dco_decode_StreamSink_security_info_Sse(
@@ -232,6 +238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MessageKind dco_decode_message_kind(dynamic raw);
+
+  @protected
+  NewNotification dco_decode_new_notification(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -403,6 +412,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   sse_decode_StreamSink_list_timeline_change_Sse(SseDeserializer deserializer);
 
   @protected
+  RustStreamSink<NewNotification> sse_decode_StreamSink_new_notification_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<SecurityInfo> sse_decode_StreamSink_security_info_Sse(
     SseDeserializer deserializer,
   );
@@ -531,6 +545,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   MessageKind sse_decode_message_kind(SseDeserializer deserializer);
+
+  @protected
+  NewNotification sse_decode_new_notification(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -726,6 +743,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_new_notification_Sse(
+    RustStreamSink<NewNotification> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_security_info_Sse(
     RustStreamSink<SecurityInfo> self,
     SseSerializer serializer,
@@ -890,6 +913,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_message_kind(MessageKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_new_notification(
+    NewNotification self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
