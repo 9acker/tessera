@@ -606,4 +606,39 @@ void main() {
       );
     },
   );
+
+  testWidgets('recently used packs move to the front (on the next opening)', (
+    tester,
+  ) async {
+    final dogs = ImagePack(
+      name: 'Dogs',
+      roomId: '!f:example.org',
+      stateKey: 'dogs-recent',
+      legacy: false,
+      everywhere: false,
+      items: [packItem('corgi', emoticon: false, sticker: true)],
+    );
+    await chat(tester, [msg(r'$1', 'hello')], packs: [catPack, dogs]);
+    double x(String tip) => tester.getTopLeft(find.byTooltip(tip)).dx;
+
+    await tester.tap(find.byTooltip('Emoji and stickers'));
+    await settle(tester);
+    await tester.tap(find.text('Stickers'));
+    await settle(tester);
+    expect(
+      x('Cats'),
+      lessThan(x('Dogs')),
+      reason: 'nothing used yet: room order',
+    );
+
+    await tester.tap(find.byTooltip('Dogs'));
+    await settle(tester);
+    await tester.tap(find.byTooltip(':corgi:'));
+    await settle(tester);
+
+    // Sending closed the picker; reopening shows Dogs first.
+    await tester.tap(find.byTooltip('Emoji and stickers'));
+    await settle(tester);
+    expect(x('Dogs'), lessThan(x('Cats')));
+  });
 }

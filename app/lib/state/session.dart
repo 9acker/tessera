@@ -1,8 +1,11 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/client.dart' as rust;
 import '../widgets/mxc_image.dart';
+import 'pack_usage.dart';
 import 'security.dart';
 
 enum SessionStatus { restoring, loggedOut, loggedIn }
@@ -10,8 +13,17 @@ enum SessionStatus { restoring, loggedOut, loggedIn }
 /// Owns the logged-in Rust client and tells the UI which screen to show.
 class SessionController extends ChangeNotifier {
   /// [dataDir] overrides where the account lives (tests).
-  SessionController({Future<String> Function()? dataDir})
-    : _dataDir = dataDir ?? _defaultDataDir;
+  ///
+  /// Pack usage (recent packs first in the picker) is saved in the account folder;
+  /// with a custom [dataDir] it stays in memory unless [savePackUsage] is set.
+  SessionController({Future<String> Function()? dataDir, bool? savePackUsage})
+    : _dataDir = dataDir ?? _defaultDataDir,
+      _savePackUsage = savePackUsage ?? dataDir == null;
+
+  final bool _savePackUsage;
+
+  /// Which packs were used when; `null` while logged out.
+  PackUsage? packUsage;
 
   SessionStatus status = SessionStatus.restoring;
   rust.TesseraClient? client;
@@ -65,6 +77,8 @@ class SessionController extends ChangeNotifier {
     final c = client;
     client = null;
     media = null;
+    packUsage?.close();
+    packUsage = null;
     security?.dispose();
     security = null;
     freshLogin = false;
@@ -75,6 +89,9 @@ class SessionController extends ChangeNotifier {
 
   Future<void> _activate(rust.TesseraClient c) async {
     client = c;
+    packUsage = PackUsage(
+      file: _savePackUsage ? File('${await _dataDir()}/pack_usage.json') : null,
+    );
     media = MediaCache(
       (handle, maxSize, animated) =>
           c.media(handle: handle, maxSize: maxSize, animated: animated),

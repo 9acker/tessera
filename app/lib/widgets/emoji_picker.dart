@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/emoji.dart';
 import '../src/rust/api/timeline.dart';
 import 'emoji_data.dart';
+import '../state/pack_usage.dart';
 import 'mxc_image.dart';
 
 enum PickerTab { emoji, custom, stickers }
@@ -46,7 +47,22 @@ class _EmojiPickerState extends State<EmojiPicker> {
 
   void _select(PickerTab tab) => setState(() => _tab = lastTab = tab);
 
-  static String packId(ImagePack p) => '${p.roomId}|${p.stateKey}|${p.name}';
+  static String packId(ImagePack p) => packKey(p);
+
+  /// When packs were last used, as of opening the picker: the order shouldn't
+  /// shift under the pointer while it's open.
+  Map<String, int> _recent = const {};
+  PackUsage? _usage;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final usage = PackUsageScope.maybeOf(context);
+    if (!identical(usage, _usage)) {
+      _usage = usage;
+      _recent = usage?.snapshot() ?? const {};
+    }
+  }
 
   bool get _searching => _query.trim().isNotEmpty;
 
@@ -103,7 +119,11 @@ class _EmojiPickerState extends State<EmojiPicker> {
     final stickers = _tab == PickerTab.stickers;
     final packs = _tab == PickerTab.emoji
         ? const <(ImagePack, List<PackItem>)>[]
-        : _packSections(stickers: stickers);
+        : PackUsage.sortByRecent(
+            _packSections(stickers: stickers),
+            (s) => s.$1,
+            _recent,
+          );
     final shown = _shownSections(packs);
     final sliver = switch (_tab) {
       PickerTab.emoji => _emojiSlivers(context),
@@ -311,9 +331,12 @@ class _EmojiPickerState extends State<EmojiPicker> {
                 message: ':${item.shortcode}:',
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
-                  onTap: () => stickers
-                      ? widget.onSticker(item)
-                      : widget.onCustomEmoji(item),
+                  onTap: () {
+                    _usage?.used(pack);
+                    stickers
+                        ? widget.onSticker(item)
+                        : widget.onCustomEmoji(item);
+                  },
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: MxcImage(

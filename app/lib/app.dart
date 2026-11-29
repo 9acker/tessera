@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/chat_list_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/security_screens.dart';
+import 'state/pack_usage.dart';
 import 'state/security.dart';
 import 'state/session.dart';
 import 'theme.dart';
@@ -70,6 +71,10 @@ class _TesseraAppState extends State<TesseraApp> {
               navigator: _navigator,
               child: content,
             );
+          }
+          final usage = session.packUsage;
+          if (usage != null) {
+            content = PackUsageScope(usage: usage, child: content);
           }
           return media == null
               ? content
