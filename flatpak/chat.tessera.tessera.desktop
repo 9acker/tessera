@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Tessera
+Comment=Chat on Matrix
+Exec=tessera
+Icon=chat.tessera.tessera
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=Matrix;Chat;Messenger;
+StartupWMClass=chat.tessera.tessera

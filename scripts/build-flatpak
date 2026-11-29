@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Builds Tessera as a Flatpak (chat.tessera.tessera) and installs it for the user.
+#
+#   scripts/build-flatpak          # with the quick profile build (scripts/build-desktop)
+#   scripts/build-flatpak --dist   # with the shipping build (full LTO), and a single
+#                                  # file to share: target/flatpak/tessera.flatpak
+#
+# libmpv and its libraries are compiled once (a few minutes) and then come from
+# flatpak-builder's cache in target/flatpak/state; later builds only repack the
+# app. Needs the org.flatpak.Builder Flatpak and the GNOME 49 runtime on the host.
+#
+# For day-to-day work there's no need to rebuild the Flatpak after every change:
+# scripts/run-desktop runs the latest scripts/build-desktop output inside it.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+mode=profile
+args=()
+if [ "${1:-}" = --dist ]; then
+  mode=release
+  args=(--dist)
+fi
+
+# The app is built in the tessera-dev box (the script hops there itself).
+"$root/scripts/build-desktop" "${args[@]}"
+
+host() {
+  if [ -f /.flatpak-info ]; then flatpak-spawn --host "$@"
+  elif [ -f /run/.containerenv ]; then distrobox-host-exec "$@"
+  else "$@"; fi
+}
+
+out="$root/target/flatpak"
+rm -rf "$out/bundle"
+mkdir -p "$out"
+cp -r --reflink=auto "$root/app/build/linux/x64/$mode/bundle" "$out/bundle"
+
+repo=()
+[ "$mode" = release ] && repo=(--repo="$out/repo")
+host flatpak run --filesystem="$root" org.flatpak.Builder \
+  --user --install --force-clean --disable-updates \
+  --state-dir="$out/state" "${repo[@]}" \
+  "$out/build" "$root/flatpak/chat.tessera.tessera.yml"
+rm -rf "$out/build" "$out/bundle"
+
+if [ "$mode" = release ]; then
+  host flatpak build-bundle "$out/repo" "$out/tessera.flatpak" chat.tessera.tessera
+  echo "Shareable: $out/tessera.flatpak"
+fi

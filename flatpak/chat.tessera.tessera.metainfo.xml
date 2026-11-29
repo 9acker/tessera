@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>chat.tessera.tessera</id>
+  <name>Tessera</name>
+  <summary>Chat on Matrix, with custom emoji and stickers</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <description>
+    <p>A Matrix client that is easy to use and supports image packs: custom emoji and stickers.</p>
+  </description>
+  <launchable type="desktop-id">chat.tessera.tessera.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+</component>

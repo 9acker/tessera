@@ -1,0 +1,87 @@
+# Tessera as a Flatpak: the Flutter bundle (built in the tessera-dev box) on the
+# GNOME runtime, plus libmpv for video and audio. Build with scripts/build-flatpak.
+#
+# The libraries are built against org.freedesktop.Sdk 25.08, which GNOME 49 is
+# based on, so the GNOME SDK (~1 GB) isn't needed. Full codecs (H.264, AAC, …)
+# come from the runtime's org.freedesktop.Platform.codecs-extra extension.
+id: chat.tessera.tessera
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.freedesktop.Sdk//25.08
+command: tessera
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --socket=pulseaudio
+  # Notifications, and the keyring (secrets stay in the Secret Service).
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  # Received files are saved to Downloads.
+  - --filesystem=xdg-download
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.la'
+  - '*.a'
+modules:
+  - name: libass
+    config-opts: [--disable-static, --disable-libunibreak]
+    sources:
+      - type: archive
+        url: https://github.com/libass/libass/releases/download/0.17.4/libass-0.17.4.tar.xz
+        sha256: 78f1179b838d025e9c26e8fef33f8092f65611444ffa1bfc0cfac6a33511a05a
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts:
+      - -Dvulkan=disabled
+      - -Dshaderc=disabled
+      - -Dglslang=disabled
+      - -Ddemos=false
+      - -Dtests=false
+    sources:
+      - type: git
+        url: https://code.videolan.org/videolan/libplacebo.git
+        tag: v7.351.0
+        commit: 3188549fba13bbdf3a5a98de2a38c2e71f04e21e
+
+  # Only the library: no player, no scripting, no docs.
+  - name: mpv
+    buildsystem: meson
+    config-opts:
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dlua=disabled
+      - -Djavascript=disabled
+      - -Dvulkan=disabled
+      - -Dmanpage-build=disabled
+      - -Dhtml-build=disabled
+      - -Dpdf-build=disabled
+    sources:
+      - type: archive
+        url: https://github.com/mpv-player/mpv/archive/refs/tags/v0.40.0.tar.gz
+        sha256: 10a0f4654f62140a6dd4d380dcf0bbdbdcf6e697556863dc499c296182f081a3
+
+  - name: tessera
+    buildsystem: simple
+    build-commands:
+      - cp -r bundle /app/tessera
+      - mkdir -p /app/bin && ln -s /app/tessera/tessera /app/bin/tessera
+      - install -Dm644 chat.tessera.tessera.desktop -t /app/share/applications
+      - install -Dm644 chat.tessera.tessera.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 chat.tessera.tessera.svg -t /app/share/icons/hicolor/scalable/apps
+    sources:
+      # Copied there by scripts/build-flatpak (profile or release build).
+      - type: dir
+        path: ../target/flatpak/bundle
+        dest: bundle
+      - type: file
+        path: chat.tessera.tessera.desktop
+      - type: file
+        path: chat.tessera.tessera.metainfo.xml
+      - type: file
+        path: chat.tessera.tessera.svg

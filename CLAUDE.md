@@ -32,9 +32,16 @@ README.md has setup and the roadmap; this file has the decisions and how to work
     `scripts/build-desktop --dist` only for shipping (full LTO, minutes).
 - **Run the app on the host**: `scripts/run-desktop --profile`. The `tessera-dev`
   distrobox has no GPU driver (software rendering = sluggish). The script runs a
-  private copy, refuses a second instance; log in `target/run/tessera.log`
-  (`perf:` / `tessera::perf` lines). Claude may close and restart the app itself
-  (kill only the PID of `target/run/bundle/tessera`).
+  private copy inside the Tessera Flatpak (its GNOME runtime + libmpv; the host has
+  no libmpv and gets nothing installed), refuses a second instance; log in
+  `target/run/tessera.log` (`perf:` / `tessera::perf` lines). Claude may close and
+  restart the app itself (kill only the PID of `target/run/bundle/tessera`).
+- **Flatpak** (`flatpak/chat.tessera.tessera.yml`, `scripts/build-flatpak`): needed
+  once (and after changing the manifest) so `run-desktop` has its runtime;
+  `--dist` makes the shareable `target/flatpak/tessera.flatpak`. libmpv/libass/
+  libplacebo are built against `org.freedesktop.Sdk//25.08` (GNOME 49's base) to
+  skip the GNOME SDK download; cached in `target/flatpak/state`. The Flatpak's data
+  lives in `~/.var/app/chat.tessera.tessera` (its own session).
 - Everything else runs inside the box via `scripts/dev …`.
 - Commit when a feature is done and green; the user wants to try each step in the app.
 - Talk to the user in German; code, comments, commits and docs in English.
@@ -94,8 +101,8 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   `app/rust/src/api/client.rs`), because two engines must never open the store twice.
   Desktop needs no push: the running app syncs.
 - **Video/audio**: one API (`video_player`) everywhere; Android uses ExoPlayer, Linux
-  libmpv via `video_player_media_kit` (the system needs libmpv: `mpv-libs`, in the
-  box `mpv-devel`; `scripts/run-desktop` checks). mimalloc from media_kit is off.
+  libmpv via `video_player_media_kit` (libmpv comes with the Flatpak; the box has
+  `mpv-devel` to build against). mimalloc from media_kit is off.
   Media is downloaded once into `<account>/media/` and played from there; one
   player at a time (`NowPlaying`). Rust can't decode video, so for sending the app
   probes size, length and a frame (Linux: mpv screenshot; Android:
