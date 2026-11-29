@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:tessera/src/rust/api/client.dart';
+import 'package:tessera/src/rust/api/directory.dart';
 import 'package:tessera/src/rust/api/emoji.dart';
 import 'package:tessera/src/rust/api/security.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
@@ -222,6 +223,71 @@ class FakeClient implements TesseraClient {
     ));
     if (failEverywhere) throw rustError('could not save', 'M_FORBIDDEN');
   }
+
+  // New chats, groups, joining and invitations.
+  List<Person> people = const [];
+  final searches = <String>[];
+  final directChats = <String>[];
+  final groups =
+      <({String name, String? topic, List<String> people, bool encrypted})>[];
+  final joins = <String>[];
+  final accepted = <String>[];
+  final declined = <String>[];
+  String? joinError;
+
+  @override
+  Future<List<Person>> searchPeople({required String query}) async {
+    searches.add(query);
+    final q = query.toLowerCase();
+    return people
+        .where((p) => '${p.displayName} ${p.userId}'.toLowerCase().contains(q))
+        .toList();
+  }
+
+  @override
+  Future<String> openDirectChat({required String userId}) async {
+    directChats.add(userId);
+    return '!dm-$userId';
+  }
+
+  @override
+  Future<String> createGroup({
+    required String name,
+    String? topic,
+    required List<String> people,
+    required bool encrypted,
+  }) async {
+    groups.add((
+      name: name,
+      topic: topic,
+      people: people,
+      encrypted: encrypted,
+    ));
+    return '!group:example.org';
+  }
+
+  @override
+  Future<String> joinRoom({required String address}) async {
+    joins.add(address);
+    if (joinError != null) throw rustError(joinError!, 'M_NOT_FOUND');
+    return '!joined:example.org';
+  }
+
+  @override
+  Future<InviteInfo> inviteInfo({required String roomId}) async =>
+      const InviteInfo(
+        inviterId: '@bob:example.org',
+        inviterName: 'Bob',
+        isDirect: false,
+      );
+
+  @override
+  Future<void> acceptInvite({required String roomId}) async =>
+      accepted.add(roomId);
+
+  @override
+  Future<void> declineInvite({required String roomId}) async =>
+      declined.add(roomId);
 
   /// Packs that newly opened timelines offer.
   List<ImagePack> packs = [];

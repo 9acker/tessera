@@ -8,6 +8,7 @@ import '../state/session.dart';
 import '../widgets/avatar.dart';
 import '../widgets/time_format.dart';
 import 'chat_view.dart';
+import 'new_chat_screen.dart';
 import 'security_screens.dart';
 
 /// Wide windows show the chat list and the open chat side by side.
@@ -43,6 +44,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   /// The chat open in the right pane (wide layout only).
   String? _openId;
+
+  /// A chat to open once it shows up in the list (new chats arrive with the next
+  /// sync) and isn't an invitation anymore.
+  String? _pendingOpen;
 
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
@@ -98,6 +103,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         builder: (context, constraints) {
           final wide = constraints.maxWidth >= twoPaneMinWidth;
           final rooms = snap.data;
+          _openPendingWhenListed(context, rooms, wide: wide);
           final list = _ChatList(
             session: widget.session,
             client: client,
@@ -108,6 +114,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
             searchFocus: _searchFocus,
             onOpen: (room) =>
                 wide ? setState(() => _openId = room.id) : _push(context, room),
+            onNewChat: () => _newChat(context),
           );
           if (!wide) return list;
 
@@ -125,11 +132,21 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     ? const _NoChatOpen()
                     // Its own messenger, or snackbars would show under both panes.
                     : ScaffoldMessenger(
-                        child: ChatView(
-                          key: ValueKey(open.id),
-                          client: client,
-                          room: open,
-                        ),
+                        child: open.isInvite
+                            ? InviteView(
+                                key: ValueKey('invite-${open.id}'),
+                                client: client,
+                                room: open,
+                                onAnswered: (accepted) => setState(() {
+                                  // Accepted: it turns into a normal chat here.
+                                  if (!accepted) _openId = null;
+                                }),
+                              )
+                            : ChatView(
+                                key: ValueKey(open.id),
+                                client: client,
+                                room: open,
+                              ),
                       ),
               ),
             ],
@@ -140,11 +157,54 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   void _push(BuildContext context, ChatListEntry room) {
+    if (room.isInvite) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (ctx) => InviteView(
+            client: client,
+            room: room,
+            showBack: true,
+            onAnswered: (accepted) {
+              Navigator.of(ctx).pop();
+              if (accepted) setState(() => _pendingOpen = room.id);
+            },
+          ),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChatScreen(client: client, room: room),
       ),
     );
+  }
+
+  Future<void> _newChat(BuildContext context) async {
+    final roomId = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => NewChatScreen(client: client)),
+    );
+    if (roomId != null && mounted) setState(() => _pendingOpen = roomId);
+  }
+
+  void _openPendingWhenListed(
+    BuildContext context,
+    List<ChatListEntry>? rooms, {
+    required bool wide,
+  }) {
+    final pending = _pendingOpen;
+    if (pending == null || rooms == null) return;
+    final room = rooms.where((r) => r.id == pending && !r.isInvite).firstOrNull;
+    if (room == null) return;
+    _pendingOpen = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (wide) {
+        setState(() => _openId = room.id);
+      } else {
+        _push(context, room);
+      }
+    });
   }
 }
 
@@ -158,7 +218,10 @@ class _ChatList extends StatelessWidget {
     required this.search,
     required this.searchFocus,
     required this.onOpen,
+    required this.onNewChat,
   });
+
+  final VoidCallback onNewChat;
 
   final TextEditingController search;
   final FocusNode searchFocus;
@@ -244,7 +307,7 @@ class _ChatList extends StatelessWidget {
         },
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {},
+        onPressed: onNewChat,
         tooltip: 'New chat',
         child: const Icon(Icons.edit_outlined),
       ),

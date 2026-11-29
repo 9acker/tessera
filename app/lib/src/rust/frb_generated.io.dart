@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/client.dart';
+import 'api/directory.dart';
 import 'api/emoji.dart';
 import 'api/security.dart';
 import 'api/timeline.dart';
@@ -176,6 +177,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ImagePack dco_decode_image_pack(dynamic raw);
 
   @protected
+  InviteInfo dco_decode_invite_info(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
@@ -189,6 +193,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PackItem> dco_decode_list_pack_item(dynamic raw);
+
+  @protected
+  List<Person> dco_decode_list_person(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -243,6 +250,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PackItem dco_decode_pack_item(dynamic raw);
+
+  @protected
+  Person dco_decode_person(dynamic raw);
 
   @protected
   ReactionCount dco_decode_reaction_count(dynamic raw);
@@ -444,6 +454,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ImagePack sse_decode_image_pack(SseDeserializer deserializer);
 
   @protected
+  InviteInfo sse_decode_invite_info(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
@@ -459,6 +472,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<PackItem> sse_decode_list_pack_item(SseDeserializer deserializer);
+
+  @protected
+  List<Person> sse_decode_list_person(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -525,6 +541,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PackItem sse_decode_pack_item(SseDeserializer deserializer);
+
+  @protected
+  Person sse_decode_person(SseDeserializer deserializer);
 
   @protected
   ReactionCount sse_decode_reaction_count(SseDeserializer deserializer);
@@ -762,6 +781,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_image_pack(ImagePack self, SseSerializer serializer);
 
   @protected
+  void sse_encode_invite_info(InviteInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
@@ -784,6 +806,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_pack_item(List<PackItem> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_person(List<Person> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -869,6 +894,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_pack_item(PackItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_person(Person self, SseSerializer serializer);
 
   @protected
   void sse_encode_reaction_count(ReactionCount self, SseSerializer serializer);

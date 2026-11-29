@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'directory.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -32,10 +33,27 @@ Future<TesseraClient?> restore({required String dataDir}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>>
 abstract class TesseraClient implements RustOpaqueInterface {
+  Future<void> acceptInvite({required String roomId});
+
+  /// Creates a private group inviting `people`; returns its room ID.
+  Future<String> createGroup({
+    required String name,
+    String? topic,
+    required List<String> people,
+    required bool encrypted,
+  });
+
+  Future<void> declineInvite({required String roomId});
+
   /// Sets up recovery and returns the recovery key to show the user once.
   Future<String> enableRecovery();
 
   Future<bool> hasOtherSessions();
+
+  Future<InviteInfo> inviteInfo({required String roomId});
+
+  /// Joins by `#alias:server`, `!id:server` or a matrix.to / matrix: link.
+  Future<String> joinRoom({required String address});
 
   Future<void> logout();
 
@@ -47,11 +65,17 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required bool animated,
   });
 
+  /// Room ID of the direct chat with `user_id` (existing, or new and encrypted).
+  Future<String> openDirectChat({required String userId});
+
   Future<ChatTimeline> openTimeline({required String roomId});
 
   /// Unlocks this session with the recovery key or passphrase. Errors are worded
   /// for the user ("That recovery key or passphrase doesn't match").
   Future<void> recover({required String key});
+
+  /// People to start a chat with; a typed full Matrix ID is offered too.
+  Future<List<Person>> searchPeople({required String query});
 
   /// Offers a room's pack in every chat (`enabled`), or only in its room again.
   Future<void> setPackEverywhere({

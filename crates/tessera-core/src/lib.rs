@@ -5,6 +5,7 @@
 //! tested and used on its own.
 
 pub mod compose;
+pub mod directory;
 pub mod image_pack;
 pub mod media;
 pub mod packs;
