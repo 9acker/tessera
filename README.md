@@ -76,7 +76,7 @@ Your server must support sliding sync (Synapse ≥ 1.114, Conduit/continuwuity, 
 - [x] Notifications (desktop while running; Android via UnifiedPush, e.g. ntfy)
 - [x] Chat info (name, topic, members, invite, leave, per-chat notifications) and profiles (message, ignore, remove, ban)
 - [x] Verifying other people (emoji, in the direct chat); warning when their identity changes
-- [ ] Own profile, sessions and settings (push distributor)
+- [x] Settings: own profile, sessions (verify, rename, sign out), notifications per device, push distributor
 - [ ] Pack management: create/edit packs
 - [ ] OIDC login (next-gen auth / MAS)
 

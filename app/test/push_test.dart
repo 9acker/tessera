@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/notifications.dart';
 import 'package:tessera/state/notifications.dart';
@@ -17,7 +18,9 @@ class FakeDistributor implements PushDistributor {
   late void Function(String) newEndpoint;
   late void Function() unregistered;
   late void Function(Uint8List) message;
-  bool installed = true;
+  bool available = true;
+  String? chosen = 'io.heckel.ntfy';
+  final used = <String>[];
   int registrations = 0;
   int unregistrations = 0;
 
@@ -35,11 +38,24 @@ class FakeDistributor implements PushDistributor {
   @override
   Future<bool> register() async {
     registrations++;
-    return installed;
+    return available;
   }
 
   @override
   Future<void> unregister() async => unregistrations++;
+
+  @override
+  Future<List<String>> installed() async =>
+      available ? ['io.heckel.ntfy', 'org.example.push'] : [];
+
+  @override
+  Future<String?> current() async => available ? chosen : null;
+
+  @override
+  Future<void> use(String distributor) async {
+    used.add(distributor);
+    chosen = distributor;
+  }
 }
 
 Future<void> settle(WidgetTester tester) async {
@@ -106,6 +122,41 @@ void main() {
     expect(rust.client.pushers.last.$1, 'https://ntfy.example.org/upXyZ?up=1');
   });
 
+  testWidgets('notifications off removes the pusher; on brings it back', (
+    tester,
+  ) async {
+    await loggedIn(tester);
+    distributor.newEndpoint('https://ntfy.example.org/upAbC?up=1');
+    await settle(tester);
+
+    session.settings!.notifications = false;
+    await settle(tester);
+    expect(rust.client.removedPushers, ['https://ntfy.example.org/upAbC?up=1']);
+    expect(distributor.unregistrations, 1);
+    expect(
+      File('${dataDir.path}/settings.json').existsSync(),
+      isFalse,
+      reason: 'tests keep settings in memory',
+    );
+
+    session.settings!.notifications = true;
+    await settle(tester);
+    expect(distributor.registrations, 2);
+  });
+
+  testWidgets('another push app can be chosen in the settings', (tester) async {
+    await loggedIn(tester);
+    await tester.tap(find.byKey(const ValueKey('settings')));
+    await settle(tester);
+    expect(find.text('ntfy'), findsOneWidget);
+    await tester.tap(find.text('Push service'));
+    await settle(tester);
+    await tester.tap(find.text('org.example.push'));
+    await settle(tester);
+    expect(distributor.used, ['org.example.push']);
+    expect(find.text('org.example.push'), findsOneWidget);
+  });
+
   testWidgets('pushes are shown, once even if sync brings them too', (
     tester,
   ) async {
@@ -153,7 +204,7 @@ void main() {
   ) async {
     rust.onRestore = () async => rust.client;
     session = SessionController(dataDir: () async => dataDir.path);
-    distributor = FakeDistributor()..installed = false;
+    distributor = FakeDistributor()..available = false;
     final push = PushService(session, distributor: distributor);
     await push.start();
     await tester.pumpWidget(TesseraApp(session: session));

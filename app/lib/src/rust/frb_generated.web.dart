@@ -6,6 +6,7 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/account.dart';
 import 'api/client.dart';
 import 'api/directory.dart';
 import 'api/emoji.dart';
@@ -135,6 +136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AccountSession dco_decode_account_session(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
@@ -199,6 +203,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<AccountSession> dco_decode_list_account_session(dynamic raw);
 
   @protected
   List<ChatListEntry> dco_decode_list_chat_list_entry(dynamic raw);
@@ -328,6 +335,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SecurityInfo dco_decode_security_info(dynamic raw);
+
+  @protected
+  SignOutResult dco_decode_sign_out_result(dynamic raw);
 
   @protected
   TimelineChange dco_decode_timeline_change(dynamic raw);
@@ -462,6 +472,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AccountSession sse_decode_account_session(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
@@ -528,6 +541,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<AccountSession> sse_decode_list_account_session(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ChatListEntry> sse_decode_list_chat_list_entry(
@@ -673,6 +691,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SecurityInfo sse_decode_security_info(SseDeserializer deserializer);
+
+  @protected
+  SignOutResult sse_decode_sign_out_result(SseDeserializer deserializer);
 
   @protected
   TimelineChange sse_decode_timeline_change(SseDeserializer deserializer);
@@ -831,6 +852,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_account_session(
+    AccountSession self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -911,6 +938,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_account_session(
+    List<AccountSession> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_chat_list_entry(
@@ -1089,6 +1122,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_security_info(SecurityInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sign_out_result(SignOutResult self, SseSerializer serializer);
 
   @protected
   void sse_encode_timeline_change(

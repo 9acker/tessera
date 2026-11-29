@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'account.dart';
 import 'directory.dart';
 import 'members.dart';
 import 'notifications.dart';
@@ -99,11 +100,15 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required String lang,
   });
 
+  Future<void> removeAvatar();
+
   Future<void> removeMember({
     required String roomId,
     required String userId,
     String? reason,
   });
+
+  Future<void> renameSession({required String deviceId, required String name});
 
   Future<RoomDetails> roomDetails({required String roomId});
 
@@ -121,6 +126,14 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// People to start a chat with; a typed full Matrix ID is offered too.
   Future<List<Person>> searchPeople({required String query});
 
+  /// This session first, then by last use.
+  Future<List<AccountSession>> sessions();
+
+  /// Uploads the picture at `path` as the user's avatar (squared, scaled down).
+  Future<void> setAvatar({required String path});
+
+  Future<void> setDisplayName({required String name});
+
   Future<void> setIgnored({required String userId, required bool ignored});
 
   Future<void> setNotificationMode({
@@ -136,9 +149,16 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required bool enabled,
   });
 
+  Future<void> setRoomAvatar({required String roomId, required String path});
+
   Future<void> setRoomName({required String roomId, required String name});
 
   Future<void> setRoomTopic({required String roomId, required String topic});
+
+  Future<SignOutResult> signOutSession({
+    required String deviceId,
+    String? password,
+  });
 
   Future<void> startSync();
 
@@ -153,6 +173,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
 
   /// A person's profile; with `room_id`, also their role there.
   Future<UserProfile> userProfile({required String userId, String? roomId});
+
+  /// Emoji verification with another of the user's sessions.
+  Future<SessionVerification> verifySession({required String deviceId});
 
   /// Starts verifying another person, in the direct chat with them.
   Future<SessionVerification> verifyUser({required String userId});

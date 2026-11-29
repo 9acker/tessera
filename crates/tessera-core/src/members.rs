@@ -27,6 +27,8 @@ pub struct RoomDetails {
     pub is_encrypted: bool,
     /// The user may change the name and topic.
     pub can_edit: bool,
+    /// The user may change the chat's picture.
+    pub can_set_avatar: bool,
     pub can_invite: bool,
     pub notifications: NotificationMode,
 }
@@ -102,6 +104,7 @@ impl Tessera {
             is_direct,
             is_encrypted,
             can_edit: may(StateEventType::RoomName) && may(StateEventType::RoomTopic),
+            can_set_avatar: may(StateEventType::RoomAvatar),
             can_invite: me.as_ref().is_some_and(|m| m.can_invite()),
             notifications: self.notification_mode(&room).await,
         })

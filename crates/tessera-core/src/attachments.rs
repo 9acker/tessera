@@ -75,6 +75,31 @@ pub fn prepare(bytes: Vec<u8>, filename: &str) -> Result<Prepared> {
 }
 
 /// Formats we can read, and that every client can show.
+/// Longest side of uploaded avatars, in pixels.
+pub const AVATAR_SIZE: u32 = 512;
+
+/// A picture as an avatar: upright, cropped to a centred square, at most
+/// [`AVATAR_SIZE`], re-encoded (so without metadata). PNG if it has transparency.
+/// Returns bytes, MIME type and side length. CPU heavy: call off the runtime.
+pub fn prepare_avatar(bytes: &[u8]) -> Result<(Vec<u8>, Mime, u32)> {
+    let format = image_format(bytes).context("that's not a picture Tessera can use")?;
+    let mut decoder = ImageReader::with_format(Cursor::new(bytes), format).into_decoder()?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    let side = image.width().min(image.height());
+    let image = image
+        .crop_imm((image.width() - side) / 2, (image.height() - side) / 2, side, side)
+        .thumbnail(AVATAR_SIZE, AVATAR_SIZE);
+    if image.color().has_alpha() {
+        let mut out = Vec::new();
+        image.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)?;
+        Ok((out, mime::IMAGE_PNG, image.width()))
+    } else {
+        Ok((encode_jpeg(&image, 88)?, mime::IMAGE_JPEG, image.width()))
+    }
+}
+
 fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
     image::guess_format(bytes)
         .ok()
@@ -265,6 +290,16 @@ mod tests {
         assert_eq!(dims(&p.info), (Some(20u32.into()), Some(60u32.into())));
         let decoded = image::load_from_memory(&p.bytes).unwrap();
         assert_eq!((decoded.width(), decoded.height()), (20, 60));
+    }
+
+    #[test]
+    fn avatars_are_square_small_and_clean() {
+        let (bytes, mime, side) = prepare_avatar(&with_exif(jpeg(1200, 800), 1)).unwrap();
+        assert_eq!((mime, side), (mime::IMAGE_JPEG, AVATAR_SIZE));
+        assert!(!has_exif(&bytes));
+        let decoded = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (512, 512), "centre-cropped");
+        assert!(prepare_avatar(b"not a picture").is_err());
     }
 
     #[test]

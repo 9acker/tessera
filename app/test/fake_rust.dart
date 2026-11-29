@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
+import 'package:tessera/src/rust/api/account.dart';
 import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/src/rust/api/directory.dart';
 import 'package:tessera/src/rust/api/emoji.dart';
@@ -346,6 +347,45 @@ class FakeClient implements TesseraClient {
   Future<void> declineInvite({required String roomId}) async =>
       declined.add(roomId);
 
+  // The own account and its sessions.
+  final displayNames = <String>[];
+  final avatars = <String>[];
+  List<AccountSession> accountSessions = const [];
+  final signOutAttempts = <(String, String?)>[];
+  final renamedSessions = <(String, String)>[];
+
+  @override
+  Future<void> setDisplayName({required String name}) async =>
+      displayNames.add(name);
+
+  @override
+  Future<void> setAvatar({required String path}) async => avatars.add(path);
+
+  @override
+  Future<List<AccountSession>> sessions() async => accountSessions;
+
+  @override
+  Future<void> renameSession({
+    required String deviceId,
+    required String name,
+  }) async => renamedSessions.add((deviceId, name));
+
+  /// Like Synapse: the password "pw" is needed.
+  @override
+  Future<SignOutResult> signOutSession({
+    required String deviceId,
+    String? password,
+  }) async {
+    signOutAttempts.add((deviceId, password));
+    if (password == null) return SignOutResult.passwordNeeded;
+    if (password != 'pw') return SignOutResult.wrongPassword;
+    accountSessions = [
+      for (final s in accountSessions)
+        if (s.deviceId != deviceId) s,
+    ];
+    return SignOutResult.done;
+  }
+
   // Chat details, members and profiles.
   List<Member> members = const [];
   final verifiedUsers = <String>{};
@@ -378,6 +418,7 @@ class FakeClient implements TesseraClient {
         isDirect: false,
         isEncrypted: true,
         canEdit: true,
+        canSetAvatar: true,
         canInvite: true,
         notifications: notificationModes.lastOrNull ?? NotificationMode.all,
       );
@@ -393,7 +434,9 @@ class FakeClient implements TesseraClient {
     final m = members.where((m) => m.userId == userId).firstOrNull;
     return UserProfile(
       userId: userId,
-      displayName: m?.displayName,
+      displayName: userId == this.userId()
+          ? displayNames.lastOrNull ?? 'Alice'
+          : m?.displayName,
       isMe: userId == this.userId(),
       ignored: false,
       verified: verifiedUsers.contains(userId),

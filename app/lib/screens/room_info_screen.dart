@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/client.dart';
 import '../src/rust/api/directory.dart';
 import '../src/rust/api/members.dart';
+import '../state/files.dart';
 import '../widgets/avatar.dart';
+import '../widgets/text_dialog.dart';
 import 'new_chat_screen.dart' show PeopleSearch, friendlyError, showError;
 import 'profile_screen.dart';
 
@@ -73,47 +75,21 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
   }
 
   Future<void> _edit(RoomDetails d) async {
-    final name = TextEditingController(text: d.name);
-    final topic = TextEditingController(text: d.topic ?? '');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit chat'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('room-name'),
-              controller: name,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Name'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('room-topic'),
-              controller: topic,
-              minLines: 1,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: 'Topic'),
-            ),
-          ],
+    final values = await askFields(
+      context,
+      title: 'Edit chat',
+      fields: [
+        DialogField('Name', initial: d.name, key: const ValueKey('room-name')),
+        DialogField(
+          'Topic',
+          initial: d.topic ?? '',
+          key: const ValueKey('room-topic'),
+          maxLines: 4,
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      ],
     );
-    final newName = name.text.trim(), newTopic = topic.text.trim();
-    name.dispose();
-    topic.dispose();
-    if (ok != true) return;
+    if (values == null) return;
+    final newName = values[0].trim(), newTopic = values[1].trim();
     await _run(() async {
       if (newName.isNotEmpty && newName != d.name) {
         await _client.setRoomName(roomId: d.id, name: newName);
@@ -122,6 +98,12 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
         await _client.setRoomTopic(roomId: d.id, topic: newTopic);
       }
     });
+  }
+
+  Future<void> _changePicture(RoomDetails d) async {
+    final path = await FilePlatform.pickImage();
+    if (path == null) return;
+    await _run(() => _client.setRoomAvatar(roomId: d.id, path: path));
   }
 
   Future<void> _leave(RoomDetails d) async {
@@ -239,11 +221,25 @@ class _RoomInfoScreenState extends State<RoomInfoScreen> {
       children: [
         const SizedBox(height: 8),
         Center(
-          child: InitialsAvatar(
-            name: d.name,
-            seed: d.id,
-            size: 96,
-            image: d.avatarUrl,
+          child: Stack(
+            children: [
+              InitialsAvatar(
+                name: d.name,
+                seed: d.id,
+                size: 96,
+                image: d.avatarUrl,
+              ),
+              if (d.canSetAvatar && !d.isDirect)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: IconButton.filledTonal(
+                    tooltip: 'Change picture',
+                    icon: const Icon(Icons.photo_camera_outlined, size: 20),
+                    onPressed: _busy ? null : () => _changePicture(d),
+                  ),
+                ),
+            ],
           ),
         ),
         const SizedBox(height: 14),

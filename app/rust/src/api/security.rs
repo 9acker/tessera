@@ -165,6 +165,10 @@ impl From<VerificationStep> for VerificationUpdate {
 }
 
 impl SessionVerification {
+    pub(crate) fn new(inner: Arc<Verification>) -> Self {
+        Self { inner }
+    }
+
     /// The person being verified; `None` for the user's own sessions.
     #[frb(sync)]
     pub fn other_user_id(&self) -> Option<String> {

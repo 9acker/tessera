@@ -59,6 +59,7 @@ class RoomDetails {
 
   /// The user may change the name and topic.
   final bool canEdit;
+  final bool canSetAvatar;
   final bool canInvite;
   final NotificationMode notifications;
 
@@ -71,6 +72,7 @@ class RoomDetails {
     required this.isDirect,
     required this.isEncrypted,
     required this.canEdit,
+    required this.canSetAvatar,
     required this.canInvite,
     required this.notifications,
   });
@@ -85,6 +87,7 @@ class RoomDetails {
       isDirect.hashCode ^
       isEncrypted.hashCode ^
       canEdit.hashCode ^
+      canSetAvatar.hashCode ^
       canInvite.hashCode ^
       notifications.hashCode;
 
@@ -101,6 +104,7 @@ class RoomDetails {
           isDirect == other.isDirect &&
           isEncrypted == other.isEncrypted &&
           canEdit == other.canEdit &&
+          canSetAvatar == other.canSetAvatar &&
           canInvite == other.canInvite &&
           notifications == other.notifications;
 }

@@ -250,6 +250,17 @@ impl Verification {
         Ok(Self::new(request))
     }
 
+    /// Exposed for tests; the app uses [`Tessera::verify_session`].
+    pub async fn request_device(
+        client: &Client,
+        device_id: &matrix_sdk::ruma::DeviceId,
+    ) -> Result<Verification> {
+        let me = client.user_id().context("not logged in")?;
+        let device = client.encryption().get_device(me, device_id).await?.context("unknown session")?;
+        let request = device.request_verification_with_methods(vec![VerificationMethod::SasV1]).await?;
+        Ok(Self::new(request))
+    }
+
     /// The person being verified; `None` when it's one of the user's own sessions.
     pub fn other_user(&self) -> Option<String> {
         (!self.request.is_self_verification()).then(|| self.request.other_user_id().to_string())

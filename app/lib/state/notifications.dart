@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
 import '../src/rust/api/notifications.dart';
+import 'settings.dart';
 
 /// Shows and removes system notifications. Tests replace [instance].
 abstract class NotificationPlatform {
@@ -115,13 +116,19 @@ class SystemNotifications implements NotificationPlatform {
 /// Turns the account's new notifications into system notifications: one per
 /// chat, with its latest messages, none for the chat being looked at.
 class NotificationController {
-  NotificationController(this._client, {NotificationPlatform? platform})
-    : _platform = platform ?? NotificationPlatform.instance {
+  NotificationController(
+    this._client, {
+    NotificationPlatform? platform,
+    this.settings,
+  }) : _platform = platform ?? NotificationPlatform.instance {
     _start();
   }
 
   final TesseraClient _client;
   final NotificationPlatform _platform;
+
+  /// Notifications can be switched off for this device.
+  final DeviceSettings? settings;
   StreamSubscription<NewNotification>? _sub;
   late final AppLifecycleListener _lifecycle;
 
@@ -177,6 +184,7 @@ class NotificationController {
   void showPush(NewNotification n) => _show(n);
 
   void _show(NewNotification n) {
+    if (settings?.notifications == false) return;
     if (_focused && n.roomId == _visibleRoom) return;
     final id = n.eventId;
     if (id != null) {

@@ -5,6 +5,7 @@ import '../src/rust/api/client.dart';
 import '../src/rust/api/members.dart';
 import 'security_screens.dart' show VerificationScreen;
 import '../widgets/avatar.dart';
+import '../widgets/text_dialog.dart';
 import 'new_chat_screen.dart' show friendlyError, showError;
 
 /// "Admin", "Moderator"…; null for ordinary members.
@@ -165,40 +166,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String body,
     required String action,
     bool askReason = false,
-  }) {
-    final reason = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(body),
-            if (askReason) ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: reason,
-                decoration: const InputDecoration(
-                  labelText: 'Reason (optional)',
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton.tonal(
-            onPressed: () => Navigator.pop(ctx, reason.text),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ).whenComplete(reason.dispose);
+  }) async {
+    final values = await askFields(
+      context,
+      title: title,
+      message: body,
+      action: action,
+      tonal: true,
+      fields: [if (askReason) const DialogField('Reason (optional)')],
+    );
+    return values == null ? null : (values.firstOrNull ?? '');
   }
 
   @override

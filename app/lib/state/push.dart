@@ -10,6 +10,7 @@ import '../src/rust/api/client.dart' as rust;
 import '../src/rust/api/notifications.dart';
 import 'notifications.dart';
 import 'session.dart';
+import 'settings.dart';
 
 /// The app's ID towards the homeserver (its Android package name).
 const pushAppId = 'chat.tessera.tessera';
@@ -31,6 +32,13 @@ abstract class PushDistributor {
   Future<bool> register();
 
   Future<void> unregister();
+
+  /// Installed distributor apps (package names), and the one in use.
+  Future<List<String>> installed();
+  Future<String?> current();
+
+  /// Switches to [distributor] (from [installed]) and registers with it.
+  Future<void> use(String distributor);
 }
 
 class UnifiedPushDistributor implements PushDistributor {
@@ -68,6 +76,18 @@ class UnifiedPushDistributor implements PushDistributor {
 
   @override
   Future<void> unregister() => UnifiedPush.unregister();
+
+  @override
+  Future<List<String>> installed() => UnifiedPush.getDistributors();
+
+  @override
+  Future<String?> current() => UnifiedPush.getDistributor();
+
+  @override
+  Future<void> use(String distributor) async {
+    await UnifiedPush.saveDistributor(distributor);
+    await UnifiedPush.register();
+  }
 }
 
 /// Push notifications on Android through UnifiedPush: gets an endpoint from the
@@ -106,6 +126,7 @@ class PushService {
       onMessage: (m) => unawaited(_onMessage(m)),
     );
     if (background) return;
+    _session.push = this;
     _session.addListener(_onSession);
     _session.beforeLogout.add(_onLogout);
     _onSession();
@@ -114,8 +135,17 @@ class PushService {
   Future<File> _savedFile() async =>
       File('${await _session.dataDir()}/push.json');
 
+  DeviceSettings? _watched;
+
   void _onSession() {
+    final settings = _session.settings;
+    if (settings != _watched) {
+      _watched?.removeListener(_onSettings);
+      _watched = settings?..addListener(_onSettings);
+    }
     if (_session.status != SessionStatus.loggedIn || _registered) return;
+    // Switched off on this device: no pusher, so the server doesn't push.
+    if (settings?.notifications == false) return;
     _registered = true;
     unawaited(() async {
       try {
@@ -127,6 +157,30 @@ class PushService {
       // Registering with the distributor may not repeat the endpoint.
       await _registerPusher();
     }());
+  }
+
+  void _onSettings() {
+    final on = _session.settings?.notifications ?? true;
+    if (on) {
+      _onSession();
+    } else if (_registered) {
+      final client = _session.client;
+      if (client != null) unawaited(_onLogout(client));
+    }
+  }
+
+  /// Distributor apps installed (e.g. `io.heckel.ntfy`), for the settings.
+  Future<List<String>> installedDistributors() => _distributor.installed();
+  Future<String?> currentDistributor() => _distributor.current();
+
+  /// Moves pushes to another distributor app.
+  Future<void> useDistributor(String distributor) async {
+    await _forget();
+    await _distributor.unregister();
+    await _distributor.use(distributor);
+    missingDistributor.value = false;
+    _registered = _session.settings?.notifications ?? true;
+    // The new endpoint arrives through onNewEndpoint.
   }
 
   Future<rust.TesseraClient?> _client() async {

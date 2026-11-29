@@ -8,7 +8,9 @@ import '../widgets/mxc_image.dart';
 import 'files.dart';
 import 'notifications.dart';
 import 'pack_usage.dart';
+import 'push.dart';
 import 'security.dart';
+import 'settings.dart';
 
 enum SessionStatus { restoring, loggedOut, loggedIn }
 
@@ -41,6 +43,12 @@ class SessionController extends ChangeNotifier {
 
   /// Trust state of this session; `null` while logged out.
   SecurityController? security;
+
+  /// This device's settings; `null` while logged out.
+  DeviceSettings? settings;
+
+  /// Pushes (Android only); set when the push service starts.
+  PushService? push;
 
   /// Set right after a password login, so the app can offer to confirm the new
   /// session once. Restored sessions don't get the prompt again.
@@ -101,6 +109,8 @@ class SessionController extends ChangeNotifier {
     notifications = null;
     packUsage?.close();
     packUsage = null;
+    settings?.close();
+    settings = null;
     security?.dispose();
     security = null;
     freshLogin = false;
@@ -114,6 +124,9 @@ class SessionController extends ChangeNotifier {
     packUsage = PackUsage(
       file: _savePackUsage ? File('${await _dataDir()}/pack_usage.json') : null,
     );
+    settings = DeviceSettings(
+      file: _savePackUsage ? File('${await _dataDir()}/settings.json') : null,
+    );
     media = MediaCache(
       (handle, maxSize, animated) =>
           c.media(handle: handle, maxSize: maxSize, animated: animated),
@@ -122,7 +135,7 @@ class SessionController extends ChangeNotifier {
       (handle, dir, filename) =>
           c.saveMedia(handle: handle, dir: dir, filename: filename),
     );
-    notifications = NotificationController(c);
+    notifications = NotificationController(c, settings: settings);
     security = SecurityController(c);
     status = SessionStatus.loggedIn;
     notifyListeners();

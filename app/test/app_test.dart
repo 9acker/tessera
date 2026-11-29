@@ -207,10 +207,14 @@ void main() {
       tester,
     ) async {
       await loggedIn(tester);
-      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.tap(find.byKey(const ValueKey('settings')));
       await settle(tester);
       expect(find.text('@alice:example.org'), findsOneWidget);
+      await tester.ensureVisible(find.text('Sign out'));
+      await settle(tester);
       await tester.tap(find.text('Sign out'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
       await settle(tester);
       expect(find.text('Welcome to Tessera'), findsOneWidget);
       expect(rust.client.logouts, 1);

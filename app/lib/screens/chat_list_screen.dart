@@ -10,6 +10,7 @@ import '../widgets/time_format.dart';
 import 'chat_view.dart';
 import 'new_chat_screen.dart';
 import 'security_screens.dart';
+import 'settings_screen.dart';
 
 /// Wide windows show the chat list and the open chat side by side.
 const twoPaneMinWidth = 720.0;
@@ -305,20 +306,15 @@ class _ChatList extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
         actions: [
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert),
-            itemBuilder: (_) => [
-              PopupMenuItem(enabled: false, child: Text(client.userId())),
-              const PopupMenuItem(
-                value: 'security',
-                child: Text('This device'),
+          IconButton(
+            key: const ValueKey('settings'),
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SettingsScreen(session: session),
               ),
-              const PopupMenuItem(value: 'logout', child: Text('Sign out')),
-            ],
-            onSelected: (v) {
-              if (v == 'security') openSecurity(context, session);
-              if (v == 'logout') session.logout();
-            },
+            ),
           ),
         ],
         // In the app bar, not the body: it then takes on the app bar's

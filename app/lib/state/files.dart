@@ -10,6 +10,9 @@ class FilePlatform {
   /// Lets the user choose files to send; their paths, or none if cancelled.
   static Future<List<String>> Function() pick = _pick;
 
+  /// Lets the user choose one picture (an avatar); its path, or null.
+  static Future<String?> Function() pickImage = _pickImage;
+
   /// Where received files are saved.
   static Future<String> Function() downloadsDir = _downloadsDir;
 
@@ -19,6 +22,20 @@ class FilePlatform {
   static Future<List<String>> _pick() async {
     final files = await fs.openFiles();
     return [for (final f in files) f.path];
+  }
+
+  static Future<String?> _pickImage() async {
+    final file = await fs.openFile(
+      acceptedTypeGroups: const [
+        fs.XTypeGroup(
+          label: 'Pictures',
+          extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'],
+          mimeTypes: ['image/jpeg', 'image/png', 'image/gif', 'image/webp'],
+          uniformTypeIdentifiers: ['public.image'],
+        ),
+      ],
+    );
+    return file?.path;
   }
 
   static Future<String> _downloadsDir() async {

@@ -15,6 +15,7 @@ pub struct RoomDetails {
     pub is_encrypted: bool,
     /// The user may change the name and topic.
     pub can_edit: bool,
+    pub can_set_avatar: bool,
     pub can_invite: bool,
     pub notifications: NotificationMode,
 }
@@ -104,6 +105,7 @@ impl TesseraClient {
             is_direct: d.is_direct,
             is_encrypted: d.is_encrypted,
             can_edit: d.can_edit,
+            can_set_avatar: d.can_set_avatar,
             can_invite: d.can_invite,
             notifications: d.notifications.into(),
         })
