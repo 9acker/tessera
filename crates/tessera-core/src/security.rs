@@ -1,4 +1,5 @@
-//! Proving that a new session belongs to the user, so it can read old messages.
+//! Proving that a new session belongs to the user, so it can read old messages; and
+//! verifying other people (emoji, in the direct chat with them).
 //!
 //! Two ways in, both ending with this device trusted (cross-signed) and holding the
 //! key to the server-side message backup, from which old room keys are fetched as
@@ -21,7 +22,10 @@ use matrix_sdk::encryption::secret_storage::SecretStorageError;
 use matrix_sdk::encryption::verification::{
     SasState, SasVerification, Verification as SdkVerification, VerificationRequest, VerificationRequestState,
 };
+use matrix_sdk::ruma::UserId;
+use matrix_sdk::ruma::events::key::verification::VerificationMethod;
 use matrix_sdk::ruma::events::key::verification::request::ToDeviceKeyVerificationRequestEvent;
+use matrix_sdk::ruma::events::room::message::{MessageType, OriginalSyncRoomMessageEvent};
 use tokio::sync::{Mutex, mpsc};
 
 use crate::Tessera;
@@ -127,8 +131,24 @@ impl Tessera {
         Verification::request_self(self.client()).await
     }
 
-    /// Calls `on_request` for every verification request from the user's other
-    /// sessions, until it returns [`ControlFlow::Break`].
+    /// Starts verifying another person: the request goes to the direct chat with
+    /// them (made if there is none).
+    pub async fn verify_user(&self, user_id: &str) -> Result<Verification> {
+        let user = <&UserId>::try_from(user_id).context("not a Matrix ID")?;
+        Verification::request_user(self.client(), user).await
+    }
+
+    /// Forgets that `user_id` was verified, after their identity changed: accepts
+    /// the new identity as unverified (they can be verified again).
+    pub async fn withdraw_verification(&self, user_id: &str) -> Result<()> {
+        let user = <&UserId>::try_from(user_id).context("not a Matrix ID")?;
+        let identity =
+            self.client().encryption().get_user_identity(user).await?.context("they have no identity")?;
+        Ok(identity.withdraw_verification().await?)
+    }
+
+    /// Calls `on_request` for every verification request: from the user's other
+    /// sessions, and from other people, until it returns [`ControlFlow::Break`].
     pub async fn watch_verification_requests(&self, on_request: impl FnMut(Verification) -> ControlFlow<()>) {
         watch_requests(self.client(), on_request).await
     }
@@ -213,6 +233,26 @@ impl Verification {
             .context("this account has no cross-signing identity yet")?;
         let request = identity.request_verification().await?;
         Ok(Self::new(request))
+    }
+
+    /// Exposed for tests that drive raw clients; the app uses [`Tessera::verify_user`].
+    pub async fn request_user(client: &Client, user: &UserId) -> Result<Verification> {
+        if Some(user) == client.user_id() {
+            return Self::request_self(client).await;
+        }
+        let identity = client
+            .encryption()
+            .request_user_identity(user)
+            .await?
+            .context("they haven't set up secure messaging yet, so they can't be verified")?;
+        // Emoji only: QR codes need a camera and aren't offered here.
+        let request = identity.request_verification_with_methods(vec![VerificationMethod::SasV1]).await?;
+        Ok(Self::new(request))
+    }
+
+    /// The person being verified; `None` when it's one of the user's own sessions.
+    pub fn other_user(&self) -> Option<String> {
+        (!self.request.is_self_verification()).then(|| self.request.other_user_id().to_string())
     }
 
     fn new(request: VerificationRequest) -> Self {
@@ -366,10 +406,11 @@ impl Verification {
 /// Exposed for tests that drive raw clients; the app uses [`Tessera`].
 pub async fn watch_requests(client: &Client, mut on_request: impl FnMut(Verification) -> ControlFlow<()>) {
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let handle = client.add_event_handler(move |ev: ToDeviceKeyVerificationRequestEvent, client: Client| {
-        let tx = tx.clone();
+    // The user's own sessions ask over to-device messages…
+    let own_tx = tx.clone();
+    let own = client.add_event_handler(move |ev: ToDeviceKeyVerificationRequestEvent, client: Client| {
+        let tx = own_tx.clone();
         async move {
-            // Only the user's own sessions; verifying other people comes later.
             if Some(ev.sender.as_ref()) != client.user_id() {
                 return;
             }
@@ -380,12 +421,31 @@ pub async fn watch_requests(client: &Client, mut on_request: impl FnMut(Verifica
             }
         }
     });
+    // …other people in the direct chat. The SDK only keeps fresh requests, so old
+    // ones in the history don't pop up again.
+    let others = client.add_event_handler(move |ev: OriginalSyncRoomMessageEvent, client: Client| {
+        let tx = tx.clone();
+        async move {
+            let MessageType::VerificationRequest(content) = &ev.content.msgtype else { return };
+            if Some(content.to.as_ref()) != client.user_id() || Some(ev.sender.as_ref()) == client.user_id() {
+                return;
+            }
+            if let Some(request) =
+                client.encryption().get_verification_request(&ev.sender, ev.event_id.as_str()).await
+                && !request.is_done()
+                && !request.is_cancelled()
+            {
+                let _ = tx.send(request);
+            }
+        }
+    });
     while let Some(request) = rx.recv().await {
         if on_request(Verification::new(request)).is_break() {
             break;
         }
     }
-    client.remove_event_handler(handle);
+    client.remove_event_handler(own);
+    client.remove_event_handler(others);
 }
 
 #[cfg(test)]

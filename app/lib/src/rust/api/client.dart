@@ -154,6 +154,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// A person's profile; with `room_id`, also their role there.
   Future<UserProfile> userProfile({required String userId, String? roomId});
 
+  /// Starts verifying another person, in the direct chat with them.
+  Future<SessionVerification> verifyUser({required String userId});
+
   /// Asks the user's other sessions to confirm this one.
   Future<SessionVerification> verifyWithOtherSession();
 
@@ -168,8 +171,12 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// Emits the current security status, then every change.
   Stream<SecurityInfo> watchSecurity();
 
-  /// Emits every request from the user's other sessions to verify this one.
+  /// Emits every verification request: from the user's other sessions, and
+  /// from other people.
   Stream<SessionVerification> watchVerificationRequests();
+
+  /// Accepts a verified person's changed identity as unverified.
+  Future<void> withdrawVerification({required String userId});
 }
 
 /// One row of the chat list.

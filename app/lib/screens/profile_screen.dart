@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
 import '../src/rust/api/members.dart';
+import 'security_screens.dart' show VerificationScreen;
 import '../widgets/avatar.dart';
 import 'new_chat_screen.dart' show friendlyError, showError;
 
@@ -89,6 +90,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   String get _name => _profile?.displayName ?? widget.userId;
+
+  /// Emoji verification with them; after a changed identity, first accepts the
+  /// new one as unverified.
+  Future<void> _verify(UserProfile p) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (p.identityChanged) {
+        await widget.client.withdrawVerification(userId: p.userId);
+      }
+      final v = await widget.client.verifyUser(userId: p.userId);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute<bool>(
+          builder: (_) => VerificationScreen(verification: v, name: _name),
+        ),
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _toggleIgnore(UserProfile p) async {
     if (!p.ignored) {
@@ -287,8 +312,45 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         const SizedBox(height: 12),
+        if (p.identityChanged)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Card(
+              color: scheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.gpp_maybe_outlined,
+                      color: scheme.onErrorContainer,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '$_name’s identity has changed since you verified them. '
+                        'That happens when they reset their encryption, or if someone '
+                        'else is posing as them. Verify them again to be sure.',
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         if (!p.isMe) ...[
           const Divider(),
+          if (p.canVerify && (!p.verified || p.identityChanged))
+            ListTile(
+              leading: const Icon(Icons.verified_user_outlined),
+              title: Text(p.identityChanged ? 'Verify again' : 'Verify'),
+              subtitle: const Text(
+                'Compare emoji with them, in person or on a call',
+              ),
+              onTap: _busy ? null : () => _verify(p),
+            ),
           ListTile(
             leading: Icon(p.ignored ? Icons.visibility : Icons.block),
             title: Text(p.ignored ? 'Stop ignoring' : 'Ignore'),

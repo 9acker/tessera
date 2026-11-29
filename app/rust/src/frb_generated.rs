@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -533807241;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -914006578;
 
 // Section: executor
 
@@ -1090,6 +1090,50 @@ fn wire__crate__api__security__SessionVerification_mismatch_impl(
                     .await,
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__security__SessionVerification_other_user_id_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SessionVerification_other_user_id",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SessionVerification>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    Ok::<_, ()>(crate::api::security::SessionVerification::other_user_id(&*api_that_guard))?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -2937,6 +2981,60 @@ fn wire__crate__api__client__TesseraClient_user_profile_impl(
         },
     )
 }
+fn wire__crate__api__client__TesseraClient_verify_user_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "TesseraClient_verify_user",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_user_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok =
+                            crate::api::client::TesseraClient::verify_user(&*api_that_guard, api_user_id)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3212,6 +3310,62 @@ fn wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
                         let output_ok = crate::api::client::TesseraClient::watch_verification_requests(
                             &*api_that_guard,
                             api_sink,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__client__TesseraClient_withdraw_verification_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "TesseraClient_withdraw_verification",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_user_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::client::TesseraClient::withdraw_verification(
+                            &*api_that_guard,
+                            api_user_id,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -4468,6 +4622,8 @@ impl SseDecode for crate::api::members::UserProfile {
         let mut var_isMe = <bool>::sse_decode(deserializer);
         let mut var_ignored = <bool>::sse_decode(deserializer);
         let mut var_verified = <bool>::sse_decode(deserializer);
+        let mut var_identityChanged = <bool>::sse_decode(deserializer);
+        let mut var_canVerify = <bool>::sse_decode(deserializer);
         let mut var_directRoom = <Option<String>>::sse_decode(deserializer);
         let mut var_role = <Option<crate::api::members::Role>>::sse_decode(deserializer);
         let mut var_canRemove = <bool>::sse_decode(deserializer);
@@ -4479,6 +4635,8 @@ impl SseDecode for crate::api::members::UserProfile {
             is_me: var_isMe,
             ignored: var_ignored,
             verified: var_verified,
+            identity_changed: var_identityChanged,
+            can_verify: var_canVerify,
             direct_room: var_directRoom,
             role: var_role,
             can_remove: var_canRemove,
@@ -4570,83 +4728,90 @@ fn pde_ffi_dispatcher_primary_impl(
         19 => {
             wire__crate__api__security__SessionVerification_mismatch_impl(port, ptr, rust_vec_len, data_len)
         }
-        20 => wire__crate__api__security__SessionVerification_watch_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__client__TesseraClient_accept_invite_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__client__TesseraClient_ban_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__client__TesseraClient_create_group_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__client__TesseraClient_decline_invite_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__client__TesseraClient_enable_recovery_impl(port, ptr, rust_vec_len, data_len),
-        26 => {
+        21 => wire__crate__api__security__SessionVerification_watch_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__client__TesseraClient_accept_invite_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__client__TesseraClient_ban_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__client__TesseraClient_create_group_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__client__TesseraClient_decline_invite_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__client__TesseraClient_enable_recovery_impl(port, ptr, rust_vec_len, data_len),
+        27 => {
             wire__crate__api__client__TesseraClient_has_other_sessions_impl(port, ptr, rust_vec_len, data_len)
         }
-        27 => wire__crate__api__client__TesseraClient_invite_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__client__TesseraClient_invite_info_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__client__TesseraClient_join_room_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__client__TesseraClient_leave_room_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__client__TesseraClient_logout_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__client__TesseraClient_media_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__client__TesseraClient_notification_for_push_impl(
+        28 => wire__crate__api__client__TesseraClient_invite_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__client__TesseraClient_invite_info_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__client__TesseraClient_join_room_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__client__TesseraClient_leave_room_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__client__TesseraClient_logout_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__client__TesseraClient_media_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__client__TesseraClient_notification_for_push_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        34 => {
+        35 => {
             wire__crate__api__client__TesseraClient_open_direct_chat_impl(port, ptr, rust_vec_len, data_len)
         }
-        35 => wire__crate__api__client__TesseraClient_open_timeline_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__client__TesseraClient_recover_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__client__TesseraClient_register_pusher_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__client__TesseraClient_remove_member_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__client__TesseraClient_room_details_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__client__TesseraClient_room_members_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__client__TesseraClient_save_media_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__client__TesseraClient_search_people_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__client__TesseraClient_set_ignored_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__client__TesseraClient_set_notification_mode_impl(
+        36 => wire__crate__api__client__TesseraClient_open_timeline_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__client__TesseraClient_recover_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__client__TesseraClient_register_pusher_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__client__TesseraClient_remove_member_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__client__TesseraClient_room_details_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__client__TesseraClient_room_members_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__client__TesseraClient_save_media_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__client__TesseraClient_search_people_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__client__TesseraClient_set_ignored_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__client__TesseraClient_set_notification_mode_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__client__TesseraClient_set_pack_everywhere_impl(
+        46 => wire__crate__api__client__TesseraClient_set_pack_everywhere_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        46 => wire__crate__api__client__TesseraClient_set_room_name_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__client__TesseraClient_set_room_topic_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__client__TesseraClient_start_sync_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__client__TesseraClient_stop_sync_impl(port, ptr, rust_vec_len, data_len),
-        50 => {
+        47 => wire__crate__api__client__TesseraClient_set_room_name_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__client__TesseraClient_set_room_topic_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__client__TesseraClient_start_sync_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__client__TesseraClient_stop_sync_impl(port, ptr, rust_vec_len, data_len),
+        51 => {
             wire__crate__api__client__TesseraClient_unregister_pusher_impl(port, ptr, rust_vec_len, data_len)
         }
-        52 => wire__crate__api__client__TesseraClient_user_profile_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
+        53 => wire__crate__api__client__TesseraClient_user_profile_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__client__TesseraClient_verify_user_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        54 => wire__crate__api__client__TesseraClient_watch_notifications_impl(
+        56 => wire__crate__api__client__TesseraClient_watch_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
+        57 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => wire__crate__api__notifications__discover_push_gateway_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__client__TesseraClient_withdraw_verification_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        61 => wire__crate__api__notifications__discover_push_gateway_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4659,9 +4824,10 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        51 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__security__SessionVerification_other_user_id_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5325,6 +5491,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::members::UserProfile {
             self.is_me.into_into_dart().into_dart(),
             self.ignored.into_into_dart().into_dart(),
             self.verified.into_into_dart().into_dart(),
+            self.identity_changed.into_into_dart().into_dart(),
+            self.can_verify.into_into_dart().into_dart(),
             self.direct_room.into_into_dart().into_dart(),
             self.role.into_into_dart().into_dart(),
             self.can_remove.into_into_dart().into_dart(),
@@ -6264,6 +6432,8 @@ impl SseEncode for crate::api::members::UserProfile {
         <bool>::sse_encode(self.is_me, serializer);
         <bool>::sse_encode(self.ignored, serializer);
         <bool>::sse_encode(self.verified, serializer);
+        <bool>::sse_encode(self.identity_changed, serializer);
+        <bool>::sse_encode(self.can_verify, serializer);
         <Option<String>>::sse_encode(self.direct_room, serializer);
         <Option<crate::api::members::Role>>::sse_encode(self.role, serializer);
         <bool>::sse_encode(self.can_remove, serializer);

@@ -19,6 +19,9 @@ abstract class SessionVerification implements RustOpaqueInterface {
 
   Future<void> mismatch();
 
+  /// The person being verified; `None` for the user's own sessions.
+  String? otherUserId();
+
   Stream<VerificationUpdate> watch();
 }
 

@@ -348,6 +348,23 @@ class FakeClient implements TesseraClient {
 
   // Chat details, members and profiles.
   List<Member> members = const [];
+  final verifiedUsers = <String>{};
+  final changedIdentities = <String>{};
+  final withdrawn = <String>[];
+
+  /// The last verification started with someone ([verifyUser]).
+  FakeVerification? lastUserVerification;
+
+  @override
+  Future<SessionVerification> verifyUser({required String userId}) async =>
+      lastUserVerification = FakeVerification(otherUser: userId);
+
+  @override
+  Future<void> withdrawVerification({required String userId}) async {
+    withdrawn.add(userId);
+    changedIdentities.remove(userId);
+  }
+
   final removed = <String>[];
   final left = <String>[];
   final notificationModes = <NotificationMode>[];
@@ -379,7 +396,9 @@ class FakeClient implements TesseraClient {
       displayName: m?.displayName,
       isMe: userId == this.userId(),
       ignored: false,
-      verified: false,
+      verified: verifiedUsers.contains(userId),
+      identityChanged: changedIdentities.contains(userId),
+      canVerify: userId != this.userId(),
       role: removed.contains(userId) ? null : m?.role,
       canRemove: m != null && !removed.contains(userId),
       canBan: false,
@@ -663,6 +682,14 @@ SecurityInfo securityInfo({
 
 /// A verification the test steps through by pushing [updates].
 class FakeVerification implements SessionVerification {
+  FakeVerification({this.otherUser});
+
+  /// Set when verifying another person; null for the user's own sessions.
+  final String? otherUser;
+
+  @override
+  String? otherUserId() => otherUser;
+
   final updates = StreamController<VerificationUpdate>.broadcast();
   final calls = <String>[];
 

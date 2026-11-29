@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/members.dart';
+import 'package:tessera/src/rust/api/security.dart';
 import 'package:tessera/state/session.dart';
 
 import 'fake_rust.dart';
@@ -101,5 +102,39 @@ void main() {
       contains('!dm-@bob:example.org'),
       reason: 'the direct chat opened',
     );
+  });
+
+  testWidgets('people are verified from their profile, again after a change', (
+    tester,
+  ) async {
+    rust.client.changedIdentities.add('@bob:example.org');
+    await openFamily(tester);
+    await tester.tap(find.text('Bob').last);
+    await settle(tester);
+    await settle(tester);
+    expect(find.textContaining('identity has changed'), findsOneWidget);
+
+    await tester.tap(find.text('Verify again'));
+    await settle(tester);
+    expect(rust.client.withdrawn, ['@bob:example.org']);
+    final v = rust.client.lastUserVerification!;
+    v.step(VerificationStage.waiting);
+    await settle(tester);
+    expect(find.text('Waiting for Bob'), findsOneWidget);
+    v.step(VerificationStage.compare, emojis: sevenEmoji);
+    await settle(tester);
+    expect(find.textContaining('Compare with what Bob sees'), findsOneWidget);
+    await tester.tap(find.text('They match'));
+    await settle(tester);
+    expect(v.calls, ['confirm']);
+
+    rust.client.verifiedUsers.add('@bob:example.org');
+    v.step(VerificationStage.done);
+    await settle(tester);
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+    expect(find.byTooltip('Verified'), findsOneWidget, reason: 'reloaded');
+    expect(find.text('Verify'), findsNothing);
+    expect(find.textContaining('identity has changed'), findsNothing);
   });
 }

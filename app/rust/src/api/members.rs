@@ -49,6 +49,9 @@ pub struct UserProfile {
     pub is_me: bool,
     pub ignored: bool,
     pub verified: bool,
+    /// They were verified, but their identity changed since.
+    pub identity_changed: bool,
+    pub can_verify: bool,
     /// An existing direct chat with them.
     pub direct_room: Option<String>,
     /// Their role in the chat the profile was opened from.
@@ -133,6 +136,8 @@ impl TesseraClient {
             is_me: p.is_me,
             ignored: p.ignored,
             verified: p.verified,
+            identity_changed: p.identity_changed,
+            can_verify: p.can_verify,
             direct_room: p.direct_room,
             role: p.role.map(Into::into),
             can_remove: p.can_remove,

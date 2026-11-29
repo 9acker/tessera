@@ -335,10 +335,14 @@ class _RecoveryKeyScreenState extends State<RecoveryKeyScreen> {
   }
 }
 
-/// The emoji comparison with another session, for both directions.
+/// The emoji comparison with another session or another person, for both
+/// directions.
 class VerificationScreen extends StatefulWidget {
-  const VerificationScreen({super.key, required this.verification});
+  const VerificationScreen({super.key, required this.verification, this.name});
   final SessionVerification verification;
+
+  /// The other person's display name, when known (else their Matrix ID shows).
+  final String? name;
 
   @override
   State<VerificationScreen> createState() => _VerificationScreenState();
@@ -385,6 +389,8 @@ class _VerificationScreenState extends State<VerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final other = widget.verification.otherUserId();
+    if (other != null) return _person(context, widget.name ?? other, other);
     final u = _update;
     final v = widget.verification;
     return switch (u?.stage) {
@@ -469,6 +475,107 @@ class _VerificationScreenState extends State<VerificationScreen> {
         title: 'Not confirmed',
         children: [
           _Explainer(u!.reason ?? 'The confirmation was stopped.'),
+          const SizedBox(height: 28),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    };
+  }
+
+  /// The same steps, worded for verifying someone else.
+  Widget _person(BuildContext context, String who, String userId) {
+    final u = _update;
+    final v = widget.verification;
+    return switch (u?.stage) {
+      null || VerificationStage.waiting => _Page(
+        icon: Icons.people_outline,
+        title: 'Waiting for $who',
+        children: [
+          const _Explainer(
+            'Ask them to accept the request in their Matrix app. It works best together, in person or on a call.',
+          ),
+          const SizedBox(height: 28),
+          const Center(child: CircularProgressIndicator()),
+          const SizedBox(height: 20),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+      VerificationStage.incoming => _Page(
+        icon: Icons.people_outline,
+        title: 'Verify $who?',
+        children: [
+          _Explainer(
+            '$userId wants you both to confirm you’re really talking to each other. Accept if you’re in touch with them right now, in person or on a call.',
+          ),
+          const SizedBox(height: 28),
+          FilledButton(
+            onPressed: _busy ? null : () => _run(v.accept),
+            child: const Text('Accept'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Decline'),
+          ),
+        ],
+      ),
+      VerificationStage.compare => _Page(
+        title: 'Do these emoji match?',
+        children: [
+          _Explainer(
+            'Compare with what $who sees. They must be the same, in the same order.',
+          ),
+          const SizedBox(height: 24),
+          _EmojiGrid(u!.emojis),
+          const SizedBox(height: 28),
+          FilledButton(
+            onPressed: _busy ? null : () => _run(v.confirm),
+            child: const Text('They match'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: _busy ? null : () => _run(v.mismatch),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            child: const Text('They don’t match'),
+          ),
+        ],
+      ),
+      VerificationStage.confirmed => _Page(
+        icon: Icons.hourglass_top,
+        title: 'Almost there',
+        children: [
+          _Explainer('Waiting for $who to confirm too.'),
+          const SizedBox(height: 28),
+          const Center(child: CircularProgressIndicator()),
+        ],
+      ),
+      VerificationStage.done => _Page(
+        icon: Icons.verified_user_outlined,
+        title: '$who is verified',
+        children: [
+          const _Explainer(
+            'Their profile shows a shield now. If their identity ever changes, Tessera will warn you.',
+          ),
+          const SizedBox(height: 28),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+      VerificationStage.cancelled => _Page(
+        icon: Icons.cancel_outlined,
+        title: 'Not verified',
+        children: [
+          _Explainer(u!.reason ?? 'The verification was stopped.'),
           const SizedBox(height: 28),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(false),

@@ -84,7 +84,21 @@ impl TesseraClient {
         Ok(SessionVerification { inner: Arc::new(v) })
     }
 
-    /// Emits every request from the user's other sessions to verify this one.
+    /// Starts verifying another person, in the direct chat with them.
+    pub async fn verify_user(&self, user_id: String) -> Result<SessionVerification> {
+        let inner = self.inner.clone();
+        let v = on_runtime(async move { inner.verify_user(&user_id).await }).await?;
+        Ok(SessionVerification { inner: Arc::new(v) })
+    }
+
+    /// Accepts a verified person's changed identity as unverified.
+    pub async fn withdraw_verification(&self, user_id: String) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.withdraw_verification(&user_id).await }).await
+    }
+
+    /// Emits every verification request: from the user's other sessions, and
+    /// from other people.
     pub async fn watch_verification_requests(&self, sink: StreamSink<SessionVerification>) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move {
@@ -102,7 +116,8 @@ impl TesseraClient {
     }
 }
 
-/// A running emoji verification with another of the user's sessions.
+/// A running emoji verification with another of the user's sessions, or with
+/// another person.
 #[frb(opaque)]
 pub struct SessionVerification {
     inner: Arc<Verification>,
@@ -150,6 +165,12 @@ impl From<VerificationStep> for VerificationUpdate {
 }
 
 impl SessionVerification {
+    /// The person being verified; `None` for the user's own sessions.
+    #[frb(sync)]
+    pub fn other_user_id(&self) -> Option<String> {
+        self.inner.other_user()
+    }
+
     pub async fn watch(&self, sink: StreamSink<VerificationUpdate>) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move {

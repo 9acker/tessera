@@ -113,6 +113,10 @@ class UserProfile {
   final bool ignored;
   final bool verified;
 
+  /// They were verified, but their identity changed since.
+  final bool identityChanged;
+  final bool canVerify;
+
   /// An existing direct chat with them.
   final String? directRoom;
 
@@ -128,6 +132,8 @@ class UserProfile {
     required this.isMe,
     required this.ignored,
     required this.verified,
+    required this.identityChanged,
+    required this.canVerify,
     this.directRoom,
     this.role,
     required this.canRemove,
@@ -142,6 +148,8 @@ class UserProfile {
       isMe.hashCode ^
       ignored.hashCode ^
       verified.hashCode ^
+      identityChanged.hashCode ^
+      canVerify.hashCode ^
       directRoom.hashCode ^
       role.hashCode ^
       canRemove.hashCode ^
@@ -158,6 +166,8 @@ class UserProfile {
           isMe == other.isMe &&
           ignored == other.ignored &&
           verified == other.verified &&
+          identityChanged == other.identityChanged &&
+          canVerify == other.canVerify &&
           directRoom == other.directRoom &&
           role == other.role &&
           canRemove == other.canRemove &&

@@ -68,6 +68,11 @@ pub struct UserProfile {
     pub ignored: bool,
     /// Their identity is verified by the user.
     pub verified: bool,
+    /// They were verified, but their identity has changed since: warn, offer to
+    /// verify again ([`Tessera::withdraw_verification`] accepts the change).
+    pub identity_changed: bool,
+    /// They have an identity at all (set up cross-signing), so can be verified.
+    pub can_verify: bool,
     /// An existing direct chat with them.
     pub direct_room: Option<String>,
     /// Their role in the chat the profile was opened from, if they're in it.
@@ -139,6 +144,8 @@ impl Tessera {
             is_me: user == me_id,
             ignored: client.is_user_ignored(user).await,
             verified: false,
+            identity_changed: false,
+            can_verify: false,
             direct_room: client
                 .get_dm_rooms(user)
                 .find(|r| r.state() == matrix_sdk::RoomState::Joined)
@@ -171,8 +178,17 @@ impl Tessera {
                 profile.avatar_url = profile.avatar_url.or_else(|| field("avatar_url"));
             }
         }
-        if let Ok(Some(identity)) = client.encryption().get_user_identity(user).await {
+        // From the server, not just the store: someone never seen in an encrypted
+        // chat isn't tracked yet. Offline, fall back to what's stored.
+        let encryption = client.encryption();
+        let identity = match encryption.request_user_identity(user).await {
+            Ok(identity) => identity,
+            Err(_) => encryption.get_user_identity(user).await.ok().flatten(),
+        };
+        if let Some(identity) = identity {
             profile.verified = identity.is_verified();
+            profile.identity_changed = identity.has_verification_violation();
+            profile.can_verify = !profile.is_me;
         }
         Ok(profile)
     }

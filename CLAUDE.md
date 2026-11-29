@@ -103,12 +103,12 @@ redactions, read receipts, typing), media, photos/files, verification + recovery
 image packs (render, picker, send, use everywhere, legacy), custom reactions, new
 chats/groups/join/invites, notifications, UnifiedPush, chat info (members, invite,
 leave, per-chat notification mode) and profiles (tap a name, avatar or mention;
-message, ignore, remove, ban).
+message, ignore, remove, ban, verify by emoji in the DM; warning when a verified
+person's identity changed).
 
 Not yet verified on a real phone: the Android build and UnifiedPush end to end.
 
-Open / next ideas: verifying other people (from their profile; the request handler
-in `security.rs` still drops requests from others), own profile + session list +
+Open / next ideas: own profile + session list +
 settings screen (notifications on/off, choose push distributor, show "install ntfy"
 hint — `PushService.missingDistributor`), own pack creation/editing, drag & drop / paste of files, video thumbnails, bring window
 to front on notification click, OIDC login, then **milestone 2: calls**.
