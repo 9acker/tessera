@@ -178,6 +178,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                 key: ValueKey(open.id),
                                 client: client,
                                 room: open,
+                                onOpenRoom: _openRoom,
+                                onLeft: _left,
                               ),
                       ),
               ),
@@ -209,7 +211,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
     Navigator.of(context)
         .push(
           MaterialPageRoute<void>(
-            builder: (_) => ChatScreen(client: client, room: room),
+            builder: (_) => ChatScreen(
+              client: client,
+              room: room,
+              onOpenRoom: _openRoom,
+              onLeft: _left,
+            ),
           ),
         )
         .whenComplete(() {
@@ -217,6 +224,19 @@ class _ChatListScreenState extends State<ChatListScreen> {
             setState(() => _pushedId = null);
           }
         });
+  }
+
+  /// Opens [roomId] from a screen on top (a profile, chat info): back to the
+  /// list first, then the chat once it's listed.
+  void _openRoom(String roomId) {
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    setState(() => _pendingOpen = roomId);
+  }
+
+  /// The open chat was left: back to the list.
+  void _left() {
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    setState(() => _openId = null);
   }
 
   Future<void> _newChat(BuildContext context) async {
@@ -301,6 +321,25 @@ class _ChatList extends StatelessWidget {
             },
           ),
         ],
+        // In the app bar, not the body: it then takes on the app bar's
+        // scrolled-under colour instead of standing out as a separate band.
+        bottom: rooms == null || rooms.isEmpty
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(_SearchField.height),
+                child: ListenableBuilder(
+                  listenable: search,
+                  builder: (context, _) => _SearchField(
+                    controller: search,
+                    focus: searchFocus,
+                    // Filter again: Enter can arrive before the list redraws.
+                    onSubmit: () {
+                      final now = filterChats(rooms, search.text);
+                      if (now.isNotEmpty) onOpen(now.first);
+                    },
+                  ),
+                ),
+              ),
       ),
       body: ListenableBuilder(
         listenable: search,
@@ -309,16 +348,6 @@ class _ChatList extends StatelessWidget {
           final shown = rooms == null ? null : filterChats(rooms, query);
           return Column(
             children: [
-              if (rooms != null && rooms.isNotEmpty)
-                _SearchField(
-                  controller: search,
-                  focus: searchFocus,
-                  // Filter again: Enter can arrive before the list redraws.
-                  onSubmit: () {
-                    final now = filterChats(rooms, search.text);
-                    if (now.isNotEmpty) onOpen(now.first);
-                  },
-                ),
               if (session.security case final security?)
                 _SecurityBanner(session: session, security: security),
               Expanded(
@@ -396,6 +425,9 @@ class _SearchField extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focus;
   final VoidCallback onSubmit;
+
+  /// Dense field (48) plus the bottom padding.
+  static const height = 56.0;
 
   @override
   Widget build(BuildContext context) {

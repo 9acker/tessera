@@ -17,8 +17,9 @@ void showError(BuildContext context, Object e) =>
         .showSnackBar(SnackBar(content: Text(friendlyError(e))));
 
 /// Searches people as you type (debounced), for new chats and groups.
-class _PeopleSearch extends StatefulWidget {
-  const _PeopleSearch({
+class PeopleSearch extends StatefulWidget {
+  const PeopleSearch({
+    super.key,
     required this.client,
     required this.onPick,
     this.trailing,
@@ -30,10 +31,10 @@ class _PeopleSearch extends StatefulWidget {
   final bool autofocus;
 
   @override
-  State<_PeopleSearch> createState() => _PeopleSearchState();
+  State<PeopleSearch> createState() => _PeopleSearchState();
 }
 
-class _PeopleSearchState extends State<_PeopleSearch> {
+class _PeopleSearchState extends State<PeopleSearch> {
   final _query = TextEditingController();
   Timer? _debounce;
   List<Person> _results = const [];
@@ -201,7 +202,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
             onTap: () => _push(JoinRoomScreen(client: widget.client)),
           ),
           const Divider(),
-          _PeopleSearch(client: widget.client, onPick: _open),
+          PeopleSearch(client: widget.client, onPick: _open),
         ],
       ),
     );
@@ -326,7 +327,7 @@ class _NewGroupScreenState extends State<NewGroupScreen> {
               style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
-          _PeopleSearch(
+          PeopleSearch(
             client: widget.client,
             autofocus: false,
             onPick: _toggle,

@@ -74,7 +74,8 @@ Your server must support sliding sync (Synapse ≥ 1.114, Conduit/continuwuity, 
 - [x] Adaptive layout: phone list→chat, desktop two panes
 - [x] New chats, groups, joining by address/link, invitations
 - [x] Notifications (desktop while running; Android via UnifiedPush, e.g. ntfy)
-- [ ] Settings (notifications, mute, push distributor)
+- [x] Chat info (name, topic, members, invite, leave, per-chat notifications) and profiles (message, ignore, remove, ban)
+- [ ] Verifying other people; own profile, sessions and settings (push distributor)
 - [ ] Pack management: create/edit packs
 - [ ] OIDC login (next-gen auth / MAS)
 

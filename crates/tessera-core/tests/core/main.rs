@@ -6,6 +6,7 @@ mod common;
 
 mod directory;
 mod media;
+mod members;
 mod notifications;
 mod packs;
 mod push;

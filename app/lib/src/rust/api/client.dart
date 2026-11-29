@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'directory.dart';
+import 'members.dart';
 import 'notifications.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -36,6 +37,12 @@ Future<TesseraClient?> restore({required String dataDir}) =>
 abstract class TesseraClient implements RustOpaqueInterface {
   Future<void> acceptInvite({required String roomId});
 
+  Future<void> ban({
+    required String roomId,
+    required String userId,
+    String? reason,
+  });
+
   /// Creates a private group inviting `people`; returns its room ID.
   Future<String> createGroup({
     required String name,
@@ -51,10 +58,14 @@ abstract class TesseraClient implements RustOpaqueInterface {
 
   Future<bool> hasOtherSessions();
 
+  Future<void> invite({required String roomId, required String userId});
+
   Future<InviteInfo> inviteInfo({required String roomId});
 
   /// Joins by `#alias:server`, `!id:server` or a matrix.to / matrix: link.
   Future<String> joinRoom({required String address});
+
+  Future<void> leaveRoom({required String roomId});
 
   Future<void> logout();
 
@@ -88,6 +99,17 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required String lang,
   });
 
+  Future<void> removeMember({
+    required String roomId,
+    required String userId,
+    String? reason,
+  });
+
+  Future<RoomDetails> roomDetails({required String roomId});
+
+  /// Joined and invited members: admins first, then by name.
+  Future<List<Member>> roomMembers({required String roomId});
+
   /// Downloads media into `dir` as `filename` (made safe, never overwriting).
   /// Returns the saved file's path.
   Future<String> saveMedia({
@@ -99,6 +121,13 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// People to start a chat with; a typed full Matrix ID is offered too.
   Future<List<Person>> searchPeople({required String query});
 
+  Future<void> setIgnored({required String userId, required bool ignored});
+
+  Future<void> setNotificationMode({
+    required String roomId,
+    required NotificationMode mode,
+  });
+
   /// Offers a room's pack in every chat (`enabled`), or only in its room again.
   Future<void> setPackEverywhere({
     required String roomId,
@@ -106,6 +135,10 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required bool legacy,
     required bool enabled,
   });
+
+  Future<void> setRoomName({required String roomId, required String name});
+
+  Future<void> setRoomTopic({required String roomId, required String topic});
 
   Future<void> startSync();
 
@@ -117,6 +150,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
   });
 
   String userId();
+
+  /// A person's profile; with `room_id`, also their role there.
+  Future<UserProfile> userProfile({required String userId, String? roomId});
 
   /// Asks the user's other sessions to confirm this one.
   Future<SessionVerification> verifyWithOtherSession();

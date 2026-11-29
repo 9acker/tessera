@@ -29,7 +29,11 @@ class RichMessage extends StatefulWidget {
     this.jumbo = false,
     this.ownUserId,
     this.openLink,
+    this.openUser,
   });
+
+  /// Tapping a mention opens that person; without, mentions act as links.
+  final void Function(String userId)? openUser;
 
   final List<RichBlock> blocks;
   final TextStyle style;
@@ -262,14 +266,19 @@ class _RichMessageState extends State<RichMessage> {
         continue;
       }
       final link = s.link;
+      final mention = s.mention;
+      final openUser = widget.openUser;
+      final VoidCallback? onTap = mention != null && openUser != null
+          ? () => openUser(mention)
+          : link != null
+          ? () => (widget.openLink ?? linkOpener)(link)
+          : null;
       children.add(
         TextSpan(
           text: s.text,
           style: style,
-          recognizer: link == null
-              ? null
-              : _tap(() => (widget.openLink ?? linkOpener)(link)),
-          mouseCursor: link == null ? null : SystemMouseCursors.click,
+          recognizer: onTap == null ? null : _tap(onTap),
+          mouseCursor: onTap == null ? null : SystemMouseCursors.click,
         ),
       );
     }

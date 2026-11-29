@@ -7,6 +7,8 @@ import '../widgets/avatar.dart';
 import '../widgets/composer.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/time_format.dart';
+import 'profile_screen.dart';
+import 'room_info_screen.dart';
 
 /// Messages from the same sender within this gap are grouped into one run.
 const _groupGap = Duration(minutes: 5);
@@ -19,10 +21,18 @@ class ChatView extends StatefulWidget {
     required this.client,
     required this.room,
     this.showBack = false,
+    this.onOpenRoom,
+    this.onLeft,
   });
 
   final TesseraClient client;
   final ChatListEntry room;
+
+  /// Opens another chat, e.g. a direct chat started from someone's profile.
+  final void Function(String roomId)? onOpenRoom;
+
+  /// The user left this chat (from its info screen).
+  final VoidCallback? onLeft;
 
   /// Phones show a back arrow; the desktop sidebar doesn't need one.
   final bool showBack;
@@ -90,6 +100,28 @@ class _ChatViewState extends State<ChatView> {
     if (pos.pixels > pos.maxScrollExtent - 600) _c.loadOlder();
   }
 
+  void _openInfo() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => RoomInfoScreen(
+        client: widget.client,
+        roomId: widget.room.id,
+        onOpenRoom: widget.onOpenRoom,
+        onLeft: widget.onLeft,
+      ),
+    ),
+  );
+
+  void _openUser(String userId) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ProfileScreen(
+        client: widget.client,
+        userId: userId,
+        roomId: widget.room.id,
+        onOpenRoom: widget.onOpenRoom,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -98,24 +130,29 @@ class _ChatViewState extends State<ChatView> {
       appBar: AppBar(
         automaticallyImplyLeading: widget.showBack,
         titleSpacing: widget.showBack ? 0 : 16,
-        title: Row(
-          children: [
-            InitialsAvatar(
-              name: room.name,
-              seed: room.id,
-              size: 36,
-              image: room.avatarUrl,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                room.name.isEmpty ? 'Unnamed chat' : room.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700),
+        title: InkWell(
+          key: const ValueKey('chat-header'),
+          onTap: _openInfo,
+          borderRadius: BorderRadius.circular(8),
+          child: Row(
+            children: [
+              InitialsAvatar(
+                name: room.name,
+                seed: room.id,
+                size: 36,
+                image: room.avatarUrl,
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  room.name.isEmpty ? 'Unnamed chat' : room.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
         ),
         shape: Border(
           bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
@@ -152,6 +189,7 @@ class _ChatViewState extends State<ChatView> {
       imageNames: _c.imageNames,
       onEdit: _c.edit,
       onDelete: (m) => _confirmDelete(context, m),
+      onOpenUser: _openUser,
     );
     final showSender = !widget.room.isDirect;
     final read = _readByOthers(rows);
@@ -251,13 +289,26 @@ class _ChatViewState extends State<ChatView> {
 
 /// Phone route around [ChatView].
 class ChatScreen extends StatelessWidget {
-  const ChatScreen({super.key, required this.client, required this.room});
+  const ChatScreen({
+    super.key,
+    required this.client,
+    required this.room,
+    this.onOpenRoom,
+    this.onLeft,
+  });
   final TesseraClient client;
   final ChatListEntry room;
+  final void Function(String roomId)? onOpenRoom;
+  final VoidCallback? onLeft;
 
   @override
-  Widget build(BuildContext context) =>
-      ChatView(client: client, room: room, showBack: true);
+  Widget build(BuildContext context) => ChatView(
+    client: client,
+    room: room,
+    showBack: true,
+    onOpenRoom: onOpenRoom,
+    onLeft: onLeft,
+  );
 }
 
 class _DayDivider extends StatelessWidget {

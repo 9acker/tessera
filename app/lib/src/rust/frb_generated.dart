@@ -6,6 +6,7 @@
 import 'api/client.dart';
 import 'api/directory.dart';
 import 'api/emoji.dart';
+import 'api/members.dart';
 import 'api/notifications.dart';
 import 'api/security.dart';
 import 'api/timeline.dart';
@@ -74,7 +75,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1191906353;
+  int get rustContentHash => -533807241;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -190,6 +191,13 @@ abstract class RustLibApi extends BaseApi {
     required String roomId,
   });
 
+  Future<void> crateApiClientTesseraClientBan({
+    required TesseraClient that,
+    required String roomId,
+    required String userId,
+    String? reason,
+  });
+
   Future<String> crateApiClientTesseraClientCreateGroup({
     required TesseraClient that,
     required String name,
@@ -211,6 +219,12 @@ abstract class RustLibApi extends BaseApi {
     required TesseraClient that,
   });
 
+  Future<void> crateApiClientTesseraClientInvite({
+    required TesseraClient that,
+    required String roomId,
+    required String userId,
+  });
+
   Future<InviteInfo> crateApiClientTesseraClientInviteInfo({
     required TesseraClient that,
     required String roomId,
@@ -219,6 +233,11 @@ abstract class RustLibApi extends BaseApi {
   Future<String> crateApiClientTesseraClientJoinRoom({
     required TesseraClient that,
     required String address,
+  });
+
+  Future<void> crateApiClientTesseraClientLeaveRoom({
+    required TesseraClient that,
+    required String roomId,
   });
 
   Future<void> crateApiClientTesseraClientLogout({required TesseraClient that});
@@ -259,6 +278,23 @@ abstract class RustLibApi extends BaseApi {
     required String lang,
   });
 
+  Future<void> crateApiClientTesseraClientRemoveMember({
+    required TesseraClient that,
+    required String roomId,
+    required String userId,
+    String? reason,
+  });
+
+  Future<RoomDetails> crateApiClientTesseraClientRoomDetails({
+    required TesseraClient that,
+    required String roomId,
+  });
+
+  Future<List<Member>> crateApiClientTesseraClientRoomMembers({
+    required TesseraClient that,
+    required String roomId,
+  });
+
   Future<String> crateApiClientTesseraClientSaveMedia({
     required TesseraClient that,
     required String handle,
@@ -271,12 +307,36 @@ abstract class RustLibApi extends BaseApi {
     required String query,
   });
 
+  Future<void> crateApiClientTesseraClientSetIgnored({
+    required TesseraClient that,
+    required String userId,
+    required bool ignored,
+  });
+
+  Future<void> crateApiClientTesseraClientSetNotificationMode({
+    required TesseraClient that,
+    required String roomId,
+    required NotificationMode mode,
+  });
+
   Future<void> crateApiClientTesseraClientSetPackEverywhere({
     required TesseraClient that,
     required String roomId,
     required String stateKey,
     required bool legacy,
     required bool enabled,
+  });
+
+  Future<void> crateApiClientTesseraClientSetRoomName({
+    required TesseraClient that,
+    required String roomId,
+    required String name,
+  });
+
+  Future<void> crateApiClientTesseraClientSetRoomTopic({
+    required TesseraClient that,
+    required String roomId,
+    required String topic,
   });
 
   Future<void> crateApiClientTesseraClientStartSync({
@@ -294,6 +354,12 @@ abstract class RustLibApi extends BaseApi {
   });
 
   String crateApiClientTesseraClientUserId({required TesseraClient that});
+
+  Future<UserProfile> crateApiClientTesseraClientUserProfile({
+    required TesseraClient that,
+    required String userId,
+    String? roomId,
+  });
 
   Future<SessionVerification>
   crateApiClientTesseraClientVerifyWithOtherSession({
@@ -1183,6 +1249,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiClientTesseraClientBan({
+    required TesseraClient that,
+    required String roomId,
+    required String userId,
+    String? reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          sse_encode_String(userId, serializer);
+          sse_encode_opt_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientBanConstMeta,
+        argValues: [that, roomId, userId, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientBanConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_ban",
+        argNames: ["that", "roomId", "userId", "reason"],
+      );
+
+  @override
   Future<String> crateApiClientTesseraClientCreateGroup({
     required TesseraClient that,
     required String name,
@@ -1205,7 +1313,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 23,
             port: port_,
           );
         },
@@ -1243,7 +1351,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 24,
             port: port_,
           );
         },
@@ -1279,7 +1387,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1315,7 +1423,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1337,6 +1445,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiClientTesseraClientInvite({
+    required TesseraClient that,
+    required String roomId,
+    required String userId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          sse_encode_String(userId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 27,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientInviteConstMeta,
+        argValues: [that, roomId, userId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientInviteConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_invite",
+        argNames: ["that", "roomId", "userId"],
+      );
+
+  @override
   Future<InviteInfo> crateApiClientTesseraClientInviteInfo({
     required TesseraClient that,
     required String roomId,
@@ -1353,7 +1501,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1391,7 +1539,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1413,6 +1561,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiClientTesseraClientLeaveRoom({
+    required TesseraClient that,
+    required String roomId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 30,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientLeaveRoomConstMeta,
+        argValues: [that, roomId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientLeaveRoomConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_leave_room",
+        argNames: ["that", "roomId"],
+      );
+
+  @override
   Future<void> crateApiClientTesseraClientLogout({
     required TesseraClient that,
   }) {
@@ -1427,7 +1613,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1469,7 +1655,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1507,7 +1693,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1545,7 +1731,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 34,
             port: port_,
           );
         },
@@ -1583,7 +1769,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1622,7 +1808,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1668,7 +1854,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1697,6 +1883,124 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiClientTesseraClientRemoveMember({
+    required TesseraClient that,
+    required String roomId,
+    required String userId,
+    String? reason,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          sse_encode_String(userId, serializer);
+          sse_encode_opt_String(reason, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 38,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientRemoveMemberConstMeta,
+        argValues: [that, roomId, userId, reason],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientRemoveMemberConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_remove_member",
+        argNames: ["that", "roomId", "userId", "reason"],
+      );
+
+  @override
+  Future<RoomDetails> crateApiClientTesseraClientRoomDetails({
+    required TesseraClient that,
+    required String roomId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 39,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_room_details,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientRoomDetailsConstMeta,
+        argValues: [that, roomId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientRoomDetailsConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_room_details",
+        argNames: ["that", "roomId"],
+      );
+
+  @override
+  Future<List<Member>> crateApiClientTesseraClientRoomMembers({
+    required TesseraClient that,
+    required String roomId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 40,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_member,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientRoomMembersConstMeta,
+        argValues: [that, roomId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientRoomMembersConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_room_members",
+        argNames: ["that", "roomId"],
+      );
+
+  @override
   Future<String> crateApiClientTesseraClientSaveMedia({
     required TesseraClient that,
     required String handle,
@@ -1717,7 +2021,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 41,
             port: port_,
           );
         },
@@ -1755,7 +2059,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1774,6 +2078,86 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "TesseraClient_search_people",
         argNames: ["that", "query"],
+      );
+
+  @override
+  Future<void> crateApiClientTesseraClientSetIgnored({
+    required TesseraClient that,
+    required String userId,
+    required bool ignored,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(userId, serializer);
+          sse_encode_bool(ignored, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 43,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientSetIgnoredConstMeta,
+        argValues: [that, userId, ignored],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientSetIgnoredConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_set_ignored",
+        argNames: ["that", "userId", "ignored"],
+      );
+
+  @override
+  Future<void> crateApiClientTesseraClientSetNotificationMode({
+    required TesseraClient that,
+    required String roomId,
+    required NotificationMode mode,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          sse_encode_notification_mode(mode, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 44,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientSetNotificationModeConstMeta,
+        argValues: [that, roomId, mode],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientSetNotificationModeConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_set_notification_mode",
+        argNames: ["that", "roomId", "mode"],
       );
 
   @override
@@ -1799,7 +2183,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 45,
             port: port_,
           );
         },
@@ -1821,6 +2205,86 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiClientTesseraClientSetRoomName({
+    required TesseraClient that,
+    required String roomId,
+    required String name,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          sse_encode_String(name, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 46,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientSetRoomNameConstMeta,
+        argValues: [that, roomId, name],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientSetRoomNameConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_set_room_name",
+        argNames: ["that", "roomId", "name"],
+      );
+
+  @override
+  Future<void> crateApiClientTesseraClientSetRoomTopic({
+    required TesseraClient that,
+    required String roomId,
+    required String topic,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(roomId, serializer);
+          sse_encode_String(topic, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 47,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientSetRoomTopicConstMeta,
+        argValues: [that, roomId, topic],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientSetRoomTopicConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_set_room_topic",
+        argNames: ["that", "roomId", "topic"],
+      );
+
+  @override
   Future<void> crateApiClientTesseraClientStartSync({
     required TesseraClient that,
   }) {
@@ -1835,7 +2299,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 48,
             port: port_,
           );
         },
@@ -1871,7 +2335,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 49,
             port: port_,
           );
         },
@@ -1911,7 +2375,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 50,
             port: port_,
           );
         },
@@ -1942,7 +2406,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1962,6 +2426,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<UserProfile> crateApiClientTesseraClientUserProfile({
+    required TesseraClient that,
+    required String userId,
+    String? roomId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(userId, serializer);
+          sse_encode_opt_String(roomId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 52,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_user_profile,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientUserProfileConstMeta,
+        argValues: [that, userId, roomId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientUserProfileConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_user_profile",
+        argNames: ["that", "userId", "roomId"],
+      );
+
+  @override
   Future<SessionVerification>
   crateApiClientTesseraClientVerifyWithOtherSession({
     required TesseraClient that,
@@ -1977,7 +2481,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 42,
+            funcId: 53,
             port: port_,
           );
         },
@@ -2018,7 +2522,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 43,
+              funcId: 54,
               port: port_,
             );
           },
@@ -2059,7 +2563,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 44,
+              funcId: 55,
               port: port_,
             );
           },
@@ -2100,7 +2604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 45,
+              funcId: 56,
               port: port_,
             );
           },
@@ -2145,7 +2649,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 46,
+              funcId: 57,
               port: port_,
             );
           },
@@ -2182,7 +2686,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 47,
+            funcId: 58,
             port: port_,
           );
         },
@@ -2212,7 +2716,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 48,
+            funcId: 59,
             port: port_,
           );
         },
@@ -2248,7 +2752,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 49,
+            funcId: 60,
             port: port_,
           );
         },
@@ -2279,7 +2783,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 61,
             port: port_,
           );
         },
@@ -2304,7 +2808,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_unicode_emoji,
@@ -2331,7 +2835,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(query, serializer);
           sse_encode_u_32(limit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 63)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_emoji_match,
@@ -2569,6 +3073,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Role dco_decode_box_autoadd_role(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_role(raw);
+  }
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
@@ -2733,6 +3243,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<Member> dco_decode_list_member(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_member).toList();
+  }
+
+  @protected
   List<PackItem> dco_decode_list_pack_item(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_pack_item).toList();
@@ -2805,6 +3321,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Member dco_decode_member(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return Member(
+      userId: dco_decode_String(arr[0]),
+      displayName: dco_decode_opt_String(arr[1]),
+      avatarUrl: dco_decode_opt_String(arr[2]),
+      role: dco_decode_role(arr[3]),
+      invited: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
   MessageKind dco_decode_message_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return MessageKind.values[raw as int];
@@ -2831,6 +3362,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isInvite: dco_decode_bool(arr[11]),
       timestamp: dco_decode_u_64(arr[12]),
     );
+  }
+
+  @protected
+  NotificationMode dco_decode_notification_mode(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return NotificationMode.values[raw as int];
   }
 
   @protected
@@ -2874,6 +3411,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ReplyQuote? dco_decode_opt_box_autoadd_reply_quote(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_reply_quote(raw);
+  }
+
+  @protected
+  Role? dco_decode_opt_box_autoadd_role(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_role(raw);
   }
 
   @protected
@@ -3006,6 +3549,32 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Role dco_decode_role(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return Role.values[raw as int];
+  }
+
+  @protected
+  RoomDetails dco_decode_room_details(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return RoomDetails(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      topic: dco_decode_opt_String(arr[2]),
+      avatarUrl: dco_decode_opt_String(arr[3]),
+      alias: dco_decode_opt_String(arr[4]),
+      isDirect: dco_decode_bool(arr[5]),
+      isEncrypted: dco_decode_bool(arr[6]),
+      canEdit: dco_decode_bool(arr[7]),
+      canInvite: dco_decode_bool(arr[8]),
+      notifications: dco_decode_notification_mode(arr[9]),
+    );
+  }
+
+  @protected
   RowKind dco_decode_row_kind(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return RowKind.values[raw as int];
@@ -3094,6 +3663,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void dco_decode_unit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return;
+  }
+
+  @protected
+  UserProfile dco_decode_user_profile(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return UserProfile(
+      userId: dco_decode_String(arr[0]),
+      displayName: dco_decode_opt_String(arr[1]),
+      avatarUrl: dco_decode_opt_String(arr[2]),
+      isMe: dco_decode_bool(arr[3]),
+      ignored: dco_decode_bool(arr[4]),
+      verified: dco_decode_bool(arr[5]),
+      directRoom: dco_decode_opt_String(arr[6]),
+      role: dco_decode_opt_box_autoadd_role(arr[7]),
+      canRemove: dco_decode_bool(arr[8]),
+      canBan: dco_decode_bool(arr[9]),
+    );
   }
 
   @protected
@@ -3361,6 +3950,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Role sse_decode_box_autoadd_role(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_role(deserializer));
+  }
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_32(deserializer));
@@ -3584,6 +4179,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<Member> sse_decode_list_member(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Member>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_member(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<PackItem> sse_decode_list_pack_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -3726,6 +4333,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Member sse_decode_member(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_userId = sse_decode_String(deserializer);
+    var var_displayName = sse_decode_opt_String(deserializer);
+    var var_avatarUrl = sse_decode_opt_String(deserializer);
+    var var_role = sse_decode_role(deserializer);
+    var var_invited = sse_decode_bool(deserializer);
+    return Member(
+      userId: var_userId,
+      displayName: var_displayName,
+      avatarUrl: var_avatarUrl,
+      role: var_role,
+      invited: var_invited,
+    );
+  }
+
+  @protected
   MessageKind sse_decode_message_kind(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -3763,6 +4387,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isInvite: var_isInvite,
       timestamp: var_timestamp,
     );
+  }
+
+  @protected
+  NotificationMode sse_decode_notification_mode(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return NotificationMode.values[inner];
   }
 
   @protected
@@ -3837,6 +4468,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_reply_quote(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Role? sse_decode_opt_box_autoadd_role(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_role(deserializer));
     } else {
       return null;
     }
@@ -3986,6 +4628,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Role sse_decode_role(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return Role.values[inner];
+  }
+
+  @protected
+  RoomDetails sse_decode_room_details(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_topic = sse_decode_opt_String(deserializer);
+    var var_avatarUrl = sse_decode_opt_String(deserializer);
+    var var_alias = sse_decode_opt_String(deserializer);
+    var var_isDirect = sse_decode_bool(deserializer);
+    var var_isEncrypted = sse_decode_bool(deserializer);
+    var var_canEdit = sse_decode_bool(deserializer);
+    var var_canInvite = sse_decode_bool(deserializer);
+    var var_notifications = sse_decode_notification_mode(deserializer);
+    return RoomDetails(
+      id: var_id,
+      name: var_name,
+      topic: var_topic,
+      avatarUrl: var_avatarUrl,
+      alias: var_alias,
+      isDirect: var_isDirect,
+      isEncrypted: var_isEncrypted,
+      canEdit: var_canEdit,
+      canInvite: var_canInvite,
+      notifications: var_notifications,
+    );
+  }
+
+  @protected
   RowKind sse_decode_row_kind(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -4073,6 +4749,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_decode_unit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  UserProfile sse_decode_user_profile(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_userId = sse_decode_String(deserializer);
+    var var_displayName = sse_decode_opt_String(deserializer);
+    var var_avatarUrl = sse_decode_opt_String(deserializer);
+    var var_isMe = sse_decode_bool(deserializer);
+    var var_ignored = sse_decode_bool(deserializer);
+    var var_verified = sse_decode_bool(deserializer);
+    var var_directRoom = sse_decode_opt_String(deserializer);
+    var var_role = sse_decode_opt_box_autoadd_role(deserializer);
+    var var_canRemove = sse_decode_bool(deserializer);
+    var var_canBan = sse_decode_bool(deserializer);
+    return UserProfile(
+      userId: var_userId,
+      displayName: var_displayName,
+      avatarUrl: var_avatarUrl,
+      isMe: var_isMe,
+      ignored: var_ignored,
+      verified: var_verified,
+      directRoom: var_directRoom,
+      role: var_role,
+      canRemove: var_canRemove,
+      canBan: var_canBan,
+    );
   }
 
   @protected
@@ -4433,6 +5136,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_role(Role self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_role(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self, serializer);
@@ -4596,6 +5305,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_member(List<Member> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_member(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_pack_item(
     List<PackItem> self,
     SseSerializer serializer,
@@ -4732,6 +5450,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_member(Member self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.userId, serializer);
+    sse_encode_opt_String(self.displayName, serializer);
+    sse_encode_opt_String(self.avatarUrl, serializer);
+    sse_encode_role(self.role, serializer);
+    sse_encode_bool(self.invited, serializer);
+  }
+
+  @protected
   void sse_encode_message_kind(MessageKind self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -4756,6 +5484,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.isNoisy, serializer);
     sse_encode_bool(self.isInvite, serializer);
     sse_encode_u_64(self.timestamp, serializer);
+  }
+
+  @protected
+  void sse_encode_notification_mode(
+    NotificationMode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -4834,6 +5571,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_reply_quote(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_role(Role? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_role(self, serializer);
     }
   }
 
@@ -4943,6 +5690,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_role(Role self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_room_details(RoomDetails self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.topic, serializer);
+    sse_encode_opt_String(self.avatarUrl, serializer);
+    sse_encode_opt_String(self.alias, serializer);
+    sse_encode_bool(self.isDirect, serializer);
+    sse_encode_bool(self.isEncrypted, serializer);
+    sse_encode_bool(self.canEdit, serializer);
+    sse_encode_bool(self.canInvite, serializer);
+    sse_encode_notification_mode(self.notifications, serializer);
+  }
+
+  @protected
   void sse_encode_row_kind(RowKind self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
@@ -5013,6 +5781,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_unit(void self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+  }
+
+  @protected
+  void sse_encode_user_profile(UserProfile self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.userId, serializer);
+    sse_encode_opt_String(self.displayName, serializer);
+    sse_encode_opt_String(self.avatarUrl, serializer);
+    sse_encode_bool(self.isMe, serializer);
+    sse_encode_bool(self.ignored, serializer);
+    sse_encode_bool(self.verified, serializer);
+    sse_encode_opt_String(self.directRoom, serializer);
+    sse_encode_opt_box_autoadd_role(self.role, serializer);
+    sse_encode_bool(self.canRemove, serializer);
+    sse_encode_bool(self.canBan, serializer);
   }
 
   @protected
@@ -5228,6 +6011,17 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
   Future<void> acceptInvite({required String roomId}) => RustLib.instance.api
       .crateApiClientTesseraClientAcceptInvite(that: this, roomId: roomId);
 
+  Future<void> ban({
+    required String roomId,
+    required String userId,
+    String? reason,
+  }) => RustLib.instance.api.crateApiClientTesseraClientBan(
+    that: this,
+    roomId: roomId,
+    userId: userId,
+    reason: reason,
+  );
+
   /// Creates a private group inviting `people`; returns its room ID.
   Future<String> createGroup({
     required String name,
@@ -5252,6 +6046,13 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
   Future<bool> hasOtherSessions() => RustLib.instance.api
       .crateApiClientTesseraClientHasOtherSessions(that: this);
 
+  Future<void> invite({required String roomId, required String userId}) =>
+      RustLib.instance.api.crateApiClientTesseraClientInvite(
+        that: this,
+        roomId: roomId,
+        userId: userId,
+      );
+
   Future<InviteInfo> inviteInfo({required String roomId}) => RustLib
       .instance
       .api
@@ -5260,6 +6061,9 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
   /// Joins by `#alias:server`, `!id:server` or a matrix.to / matrix: link.
   Future<String> joinRoom({required String address}) => RustLib.instance.api
       .crateApiClientTesseraClientJoinRoom(that: this, address: address);
+
+  Future<void> leaveRoom({required String roomId}) => RustLib.instance.api
+      .crateApiClientTesseraClientLeaveRoom(that: this, roomId: roomId);
 
   Future<void> logout() =>
       RustLib.instance.api.crateApiClientTesseraClientLogout(that: this);
@@ -5317,6 +6121,28 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
     lang: lang,
   );
 
+  Future<void> removeMember({
+    required String roomId,
+    required String userId,
+    String? reason,
+  }) => RustLib.instance.api.crateApiClientTesseraClientRemoveMember(
+    that: this,
+    roomId: roomId,
+    userId: userId,
+    reason: reason,
+  );
+
+  Future<RoomDetails> roomDetails({required String roomId}) => RustLib
+      .instance
+      .api
+      .crateApiClientTesseraClientRoomDetails(that: this, roomId: roomId);
+
+  /// Joined and invited members: admins first, then by name.
+  Future<List<Member>> roomMembers({required String roomId}) => RustLib
+      .instance
+      .api
+      .crateApiClientTesseraClientRoomMembers(that: this, roomId: roomId);
+
   /// Downloads media into `dir` as `filename` (made safe, never overwriting).
   /// Returns the saved file's path.
   Future<String> saveMedia({
@@ -5336,6 +6162,22 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
       .api
       .crateApiClientTesseraClientSearchPeople(that: this, query: query);
 
+  Future<void> setIgnored({required String userId, required bool ignored}) =>
+      RustLib.instance.api.crateApiClientTesseraClientSetIgnored(
+        that: this,
+        userId: userId,
+        ignored: ignored,
+      );
+
+  Future<void> setNotificationMode({
+    required String roomId,
+    required NotificationMode mode,
+  }) => RustLib.instance.api.crateApiClientTesseraClientSetNotificationMode(
+    that: this,
+    roomId: roomId,
+    mode: mode,
+  );
+
   /// Offers a room's pack in every chat (`enabled`), or only in its room again.
   Future<void> setPackEverywhere({
     required String roomId,
@@ -5349,6 +6191,20 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
     legacy: legacy,
     enabled: enabled,
   );
+
+  Future<void> setRoomName({required String roomId, required String name}) =>
+      RustLib.instance.api.crateApiClientTesseraClientSetRoomName(
+        that: this,
+        roomId: roomId,
+        name: name,
+      );
+
+  Future<void> setRoomTopic({required String roomId, required String topic}) =>
+      RustLib.instance.api.crateApiClientTesseraClientSetRoomTopic(
+        that: this,
+        roomId: roomId,
+        topic: topic,
+      );
 
   Future<void> startSync() =>
       RustLib.instance.api.crateApiClientTesseraClientStartSync(that: this);
@@ -5367,6 +6223,14 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
 
   String userId() =>
       RustLib.instance.api.crateApiClientTesseraClientUserId(that: this);
+
+  /// A person's profile; with `room_id`, also their role there.
+  Future<UserProfile> userProfile({required String userId, String? roomId}) =>
+      RustLib.instance.api.crateApiClientTesseraClientUserProfile(
+        that: this,
+        userId: userId,
+        roomId: roomId,
+      );
 
   /// Asks the user's other sessions to confirm this one.
   Future<SessionVerification> verifyWithOtherSession() => RustLib.instance.api

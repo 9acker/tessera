@@ -21,7 +21,11 @@ class MessageActions {
     required this.onDelete,
     this.packs,
     this.imageNames = const {},
+    this.onOpenUser,
   });
+
+  /// A sender's name or avatar, or a mention, was tapped.
+  final void Function(String userId)? onOpenUser;
 
   final void Function(ChatMessage) onReply;
 
@@ -111,16 +115,25 @@ class MessageBubble extends StatelessWidget {
           if (showSender && !own && first)
             Padding(
               padding: const EdgeInsets.only(bottom: 2),
-              child: Text(
-                m.senderName,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: InitialsAvatar.colorFor(m.senderId),
-                  fontWeight: FontWeight.w700,
+              child: _UserTap(
+                userId: m.senderId,
+                onOpen: actions.onOpenUser,
+                child: Text(
+                  m.senderName,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: InitialsAvatar.colorFor(m.senderId),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
           if (m.reply != null) _Quote(m.reply!, own: own),
-          _Body(message: m, color: onBubble, ownUserId: ownUserId),
+          _Body(
+            message: m,
+            color: onBubble,
+            ownUserId: ownUserId,
+            openUser: actions.onOpenUser,
+          ),
           const SizedBox(height: 2),
           _Meta(
             message: m,
@@ -136,11 +149,15 @@ class MessageBubble extends StatelessWidget {
         ? SizedBox(
             width: 36,
             child: last
-                ? InitialsAvatar(
-                    name: m.senderName,
-                    seed: m.senderId,
-                    size: 30,
-                    image: m.senderAvatar,
+                ? _UserTap(
+                    userId: m.senderId,
+                    onOpen: actions.onOpenUser,
+                    child: InitialsAvatar(
+                      name: m.senderName,
+                      seed: m.senderId,
+                      size: 30,
+                      image: m.senderAvatar,
+                    ),
                   )
                 : null,
           )
@@ -333,10 +350,38 @@ class MessageBubble extends StatelessWidget {
   }
 }
 
+/// Opens [userId]'s profile on tap, with a pointer cursor.
+class _UserTap extends StatelessWidget {
+  const _UserTap({
+    required this.userId,
+    required this.onOpen,
+    required this.child,
+  });
+  final String userId;
+  final void Function(String)? onOpen;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = onOpen;
+    if (open == null) return child;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(onTap: () => open(userId), child: child),
+    );
+  }
+}
+
 class _Body extends StatelessWidget {
-  const _Body({required this.message, required this.color, this.ownUserId});
+  const _Body({
+    required this.message,
+    required this.color,
+    this.ownUserId,
+    this.openUser,
+  });
 
   final String? ownUserId;
+  final void Function(String)? openUser;
 
   final ChatMessage message;
   final Color color;
@@ -357,6 +402,7 @@ class _Body extends StatelessWidget {
           blocks: m.rich,
           jumbo: m.jumbo,
           ownUserId: ownUserId,
+          openUser: openUser,
           style: m.kind == MessageKind.notice
               ? base.copyWith(fontSize: 14)
               : base,
@@ -374,6 +420,7 @@ class _Body extends StatelessWidget {
               child: RichMessage(
                 blocks: m.rich,
                 ownUserId: ownUserId,
+                openUser: openUser,
                 style: base.copyWith(fontStyle: FontStyle.italic),
               ),
             ),

@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/src/rust/api/directory.dart';
 import 'package:tessera/src/rust/api/emoji.dart';
+import 'package:tessera/src/rust/api/members.dart';
 import 'package:tessera/src/rust/api/notifications.dart';
 import 'package:tessera/src/rust/api/security.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
@@ -344,6 +345,62 @@ class FakeClient implements TesseraClient {
   @override
   Future<void> declineInvite({required String roomId}) async =>
       declined.add(roomId);
+
+  // Chat details, members and profiles.
+  List<Member> members = const [];
+  final removed = <String>[];
+  final left = <String>[];
+  final notificationModes = <NotificationMode>[];
+
+  @override
+  Future<RoomDetails> roomDetails({required String roomId}) async =>
+      RoomDetails(
+        id: roomId,
+        name: 'Family',
+        topic: 'Dinner plans',
+        isDirect: false,
+        isEncrypted: true,
+        canEdit: true,
+        canInvite: true,
+        notifications: notificationModes.lastOrNull ?? NotificationMode.all,
+      );
+
+  @override
+  Future<List<Member>> roomMembers({required String roomId}) async => members;
+
+  @override
+  Future<UserProfile> userProfile({
+    required String userId,
+    String? roomId,
+  }) async {
+    final m = members.where((m) => m.userId == userId).firstOrNull;
+    return UserProfile(
+      userId: userId,
+      displayName: m?.displayName,
+      isMe: userId == this.userId(),
+      ignored: false,
+      verified: false,
+      role: removed.contains(userId) ? null : m?.role,
+      canRemove: m != null && !removed.contains(userId),
+      canBan: false,
+    );
+  }
+
+  @override
+  Future<void> removeMember({
+    required String roomId,
+    required String userId,
+    String? reason,
+  }) async => removed.add(userId);
+
+  @override
+  Future<void> leaveRoom({required String roomId}) async => left.add(roomId);
+
+  @override
+  Future<void> setNotificationMode({
+    required String roomId,
+    required NotificationMode mode,
+  }) async => notificationModes.add(mode);
 
   /// Packs that newly opened timelines offer.
   List<ImagePack> packs = [];

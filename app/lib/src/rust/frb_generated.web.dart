@@ -9,6 +9,7 @@
 import 'api/client.dart';
 import 'api/directory.dart';
 import 'api/emoji.dart';
+import 'api/members.dart';
 import 'api/notifications.dart';
 import 'api/security.dart';
 import 'api/timeline.dart';
@@ -158,6 +159,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReplyQuote dco_decode_box_autoadd_reply_quote(dynamic raw);
 
   @protected
+  Role dco_decode_box_autoadd_role(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -206,6 +210,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ImagePack> dco_decode_list_image_pack(dynamic raw);
 
   @protected
+  List<Member> dco_decode_list_member(dynamic raw);
+
+  @protected
   List<PackItem> dco_decode_list_pack_item(dynamic raw);
 
   @protected
@@ -242,10 +249,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VerificationEmoji> dco_decode_list_verification_emoji(dynamic raw);
 
   @protected
+  Member dco_decode_member(dynamic raw);
+
+  @protected
   MessageKind dco_decode_message_kind(dynamic raw);
 
   @protected
   NewNotification dco_decode_new_notification(dynamic raw);
+
+  @protected
+  NotificationMode dco_decode_notification_mode(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -267,6 +280,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ReplyQuote? dco_decode_opt_box_autoadd_reply_quote(dynamic raw);
+
+  @protected
+  Role? dco_decode_opt_box_autoadd_role(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -302,6 +318,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RichSpan dco_decode_rich_span(dynamic raw);
 
   @protected
+  Role dco_decode_role(dynamic raw);
+
+  @protected
+  RoomDetails dco_decode_room_details(dynamic raw);
+
+  @protected
   RowKind dco_decode_row_kind(dynamic raw);
 
   @protected
@@ -330,6 +352,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UserProfile dco_decode_user_profile(dynamic raw);
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
@@ -463,6 +488,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReplyQuote sse_decode_box_autoadd_reply_quote(SseDeserializer deserializer);
 
   @protected
+  Role sse_decode_box_autoadd_role(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -513,6 +541,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ImagePack> sse_decode_list_image_pack(SseDeserializer deserializer);
 
   @protected
+  List<Member> sse_decode_list_member(SseDeserializer deserializer);
+
+  @protected
   List<PackItem> sse_decode_list_pack_item(SseDeserializer deserializer);
 
   @protected
@@ -557,10 +588,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Member sse_decode_member(SseDeserializer deserializer);
+
+  @protected
   MessageKind sse_decode_message_kind(SseDeserializer deserializer);
 
   @protected
   NewNotification sse_decode_new_notification(SseDeserializer deserializer);
+
+  @protected
+  NotificationMode sse_decode_notification_mode(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -588,6 +625,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ReplyQuote? sse_decode_opt_box_autoadd_reply_quote(
     SseDeserializer deserializer,
   );
+
+  @protected
+  Role? sse_decode_opt_box_autoadd_role(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -623,6 +663,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RichSpan sse_decode_rich_span(SseDeserializer deserializer);
 
   @protected
+  Role sse_decode_role(SseDeserializer deserializer);
+
+  @protected
+  RoomDetails sse_decode_room_details(SseDeserializer deserializer);
+
+  @protected
   RowKind sse_decode_row_kind(SseDeserializer deserializer);
 
   @protected
@@ -651,6 +697,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UserProfile sse_decode_user_profile(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
@@ -822,6 +871,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_role(Role self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -877,6 +929,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<ImagePack> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_member(List<Member> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_pack_item(List<PackItem> self, SseSerializer serializer);
@@ -936,11 +991,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_member(Member self, SseSerializer serializer);
+
+  @protected
   void sse_encode_message_kind(MessageKind self, SseSerializer serializer);
 
   @protected
   void sse_encode_new_notification(
     NewNotification self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_notification_mode(
+    NotificationMode self,
     SseSerializer serializer,
   );
 
@@ -979,6 +1043,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_role(Role? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -1012,6 +1079,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_rich_span(RichSpan self, SseSerializer serializer);
 
   @protected
+  void sse_encode_role(Role self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_room_details(RoomDetails self, SseSerializer serializer);
+
+  @protected
   void sse_encode_row_kind(RowKind self, SseSerializer serializer);
 
   @protected
@@ -1043,6 +1116,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_user_profile(UserProfile self, SseSerializer serializer);
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);
