@@ -170,7 +170,7 @@ async fn sender_profile(room: &Room, sender: &UserId, invite: bool) -> (String, 
 
 /// The text to show for an event, or `None` if it isn't worth a notification
 /// (edits, reactions, state changes).
-fn message_text(event: &AnySyncTimelineEvent) -> Option<String> {
+pub(crate) fn message_text(event: &AnySyncTimelineEvent) -> Option<String> {
     let AnySyncTimelineEvent::MessageLike(event) = event else { return None };
     match event {
         AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(m)) => {
@@ -221,7 +221,7 @@ fn strip_reply_fallback(body: &str) -> String {
         .join("\n")
 }
 
-fn shorten(text: &str) -> String {
+pub(crate) fn shorten(text: &str) -> String {
     let text = text.trim();
     match text.char_indices().nth(MAX_BODY) {
         Some((cut, _)) => format!("{}…", text[..cut].trim_end()),

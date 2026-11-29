@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1216573153;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1191906353;
 
 // Section: executor
 
@@ -1643,6 +1643,62 @@ fn wire__crate__api__client__TesseraClient_media_impl(
         },
     )
 }
+fn wire__crate__api__client__TesseraClient_notification_for_push_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "TesseraClient_notification_for_push",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_payload = <Vec<u8>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::client::TesseraClient::notification_for_push(
+                            &*api_that_guard,
+                            api_payload,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__client__TesseraClient_open_direct_chat_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1798,6 +1854,70 @@ fn wire__crate__api__client__TesseraClient_recover_impl(
                         let api_that_guard = api_that_guard.unwrap();
                         let output_ok =
                             crate::api::client::TesseraClient::recover(&*api_that_guard, api_key).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__client__TesseraClient_register_pusher_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "TesseraClient_register_pusher",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_endpoint = <String>::sse_decode(&mut deserializer);
+            let api_gateway = <String>::sse_decode(&mut deserializer);
+            let api_app_id = <String>::sse_decode(&mut deserializer);
+            let api_device_name = <String>::sse_decode(&mut deserializer);
+            let api_lang = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::client::TesseraClient::register_pusher(
+                            &*api_that_guard,
+                            api_endpoint,
+                            api_gateway,
+                            api_app_id,
+                            api_device_name,
+                            api_lang,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -2078,6 +2198,64 @@ fn wire__crate__api__client__TesseraClient_stop_sync_impl(
                         let api_that_guard = api_that_guard.unwrap();
                         let output_ok =
                             crate::api::client::TesseraClient::stop_sync(&*api_that_guard).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__client__TesseraClient_unregister_pusher_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "TesseraClient_unregister_pusher",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<TesseraClient>,
+            >>::sse_decode(&mut deserializer);
+            let api_endpoint = <String>::sse_decode(&mut deserializer);
+            let api_app_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                                flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                ),
+                            ]);
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_async_ref().await),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::client::TesseraClient::unregister_pusher(
+                            &*api_that_guard,
+                            api_endpoint,
+                            api_app_id,
+                        )
+                        .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -2406,6 +2584,43 @@ fn wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
                             api_sink,
                         )
                         .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__notifications__discover_push_gateway_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "discover_push_gateway",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_endpoint = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let output_ok = Ok::<_, ()>(
+                            crate::api::notifications::discover_push_gateway(api_endpoint).await,
+                        )?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -3218,6 +3433,17 @@ impl SseDecode for Option<i64> {
     }
 }
 
+impl SseDecode for Option<crate::api::notifications::NewNotification> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::notifications::NewNotification>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::timeline::ReplyQuote> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3602,44 +3828,55 @@ fn pde_ffi_dispatcher_primary_impl(
         27 => wire__crate__api__client__TesseraClient_join_room_impl(port, ptr, rust_vec_len, data_len),
         28 => wire__crate__api__client__TesseraClient_logout_impl(port, ptr, rust_vec_len, data_len),
         29 => wire__crate__api__client__TesseraClient_media_impl(port, ptr, rust_vec_len, data_len),
-        30 => {
+        30 => wire__crate__api__client__TesseraClient_notification_for_push_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        31 => {
             wire__crate__api__client__TesseraClient_open_direct_chat_impl(port, ptr, rust_vec_len, data_len)
         }
-        31 => wire__crate__api__client__TesseraClient_open_timeline_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__client__TesseraClient_recover_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__client__TesseraClient_save_media_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__client__TesseraClient_search_people_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__client__TesseraClient_set_pack_everywhere_impl(
+        32 => wire__crate__api__client__TesseraClient_open_timeline_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__client__TesseraClient_recover_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__client__TesseraClient_register_pusher_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__client__TesseraClient_save_media_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__client__TesseraClient_search_people_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__client__TesseraClient_set_pack_everywhere_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        36 => wire__crate__api__client__TesseraClient_start_sync_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__client__TesseraClient_stop_sync_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
+        38 => wire__crate__api__client__TesseraClient_start_sync_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__client__TesseraClient_stop_sync_impl(port, ptr, rust_vec_len, data_len),
+        40 => {
+            wire__crate__api__client__TesseraClient_unregister_pusher_impl(port, ptr, rust_vec_len, data_len)
+        }
+        42 => wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__client__TesseraClient_watch_notifications_impl(
+        43 => wire__crate__api__client__TesseraClient_watch_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
+        44 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__notifications__discover_push_gateway_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3652,9 +3889,9 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        38 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4810,6 +5047,16 @@ impl SseEncode for Option<i64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <i64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::notifications::NewNotification> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::notifications::NewNotification>::sse_encode(value, serializer);
         }
     }
 }

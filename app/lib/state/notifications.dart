@@ -170,8 +170,19 @@ class NotificationController {
     return h;
   }
 
+  /// Event IDs shown already: a message can come both by sync and by push.
+  final _seen = <String>{};
+
+  /// A notification that came by push rather than through sync.
+  void showPush(NewNotification n) => _show(n);
+
   void _show(NewNotification n) {
     if (_focused && n.roomId == _visibleRoom) return;
+    final id = n.eventId;
+    if (id != null) {
+      if (!_seen.add(id)) return;
+      if (_seen.length > 500) _seen.remove(_seen.first);
+    }
     final String title;
     final String line;
     if (n.isInvite) {

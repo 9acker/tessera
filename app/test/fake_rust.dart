@@ -32,6 +32,11 @@ class FakeRust implements RustLibApi {
   }
 
   @override
+  Future<String> crateApiNotificationsDiscoverPushGateway({
+    required String endpoint,
+  }) async => '${Uri.parse(endpoint).origin}/_matrix/push/v1/notify';
+
+  @override
   Future<TesseraClient> crateApiClientLogin({
     required String dataDir,
     required String server,
@@ -153,6 +158,33 @@ class FakeClient implements TesseraClient {
   bool jpegAnimatedThumbnails = false;
 
   final notifications = StreamController<NewNotification>.broadcast();
+
+  /// Pushers registered: (endpoint, gateway); removed ones: endpoints.
+  final pushers = <(String, String)>[];
+  final removedPushers = <String>[];
+
+  /// What a push payload (as UTF-8) turns into.
+  NewNotification? Function(String payload) onPush = (_) => null;
+
+  @override
+  Future<void> registerPusher({
+    required String endpoint,
+    required String gateway,
+    required String appId,
+    required String deviceName,
+    required String lang,
+  }) async => pushers.add((endpoint, gateway));
+
+  @override
+  Future<void> unregisterPusher({
+    required String endpoint,
+    required String appId,
+  }) async => removedPushers.add(endpoint);
+
+  @override
+  Future<NewNotification?> notificationForPush({
+    required List<int> payload,
+  }) async => onPush(utf8.decode(payload));
 
   @override
   Stream<NewNotification> watchNotifications() => notifications.stream;

@@ -11,6 +11,7 @@ pub mod image_pack;
 pub mod media;
 pub mod notifications;
 pub mod packs;
+pub mod push;
 pub mod rich_text;
 pub mod rooms;
 pub mod secrets;

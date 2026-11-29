@@ -147,6 +147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  NewNotification dco_decode_box_autoadd_new_notification(dynamic raw);
+
+  @protected
   PackItem dco_decode_box_autoadd_pack_item(dynamic raw);
 
   @protected
@@ -256,6 +259,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  NewNotification? dco_decode_opt_box_autoadd_new_notification(dynamic raw);
 
   @protected
   ReplyQuote? dco_decode_opt_box_autoadd_reply_quote(dynamic raw);
@@ -444,6 +450,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  NewNotification sse_decode_box_autoadd_new_notification(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PackItem sse_decode_box_autoadd_pack_item(SseDeserializer deserializer);
 
   @protected
@@ -565,6 +576,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  NewNotification? sse_decode_opt_box_autoadd_new_notification(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReplyQuote? sse_decode_opt_box_autoadd_reply_quote(
@@ -786,6 +802,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_new_notification(
+    NewNotification self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_pack_item(
     PackItem self,
     SseSerializer serializer,
@@ -939,6 +961,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_new_notification(
+    NewNotification? self,
     SseSerializer serializer,
   );
 

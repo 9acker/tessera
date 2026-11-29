@@ -66,6 +66,10 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required bool animated,
   });
 
+  /// The notification for a received push, fetched and decrypted; `None` if
+  /// there's nothing to show.
+  Future<NewNotification?> notificationForPush({required List<int> payload});
+
   /// Room ID of the direct chat with `user_id` (existing, or new and encrypted).
   Future<String> openDirectChat({required String userId});
 
@@ -74,6 +78,15 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// Unlocks this session with the recovery key or passphrase. Errors are worded
   /// for the user ("That recovery key or passphrase doesn't match").
   Future<void> recover({required String key});
+
+  /// Has the homeserver push to `endpoint` through `gateway` (event IDs only).
+  Future<void> registerPusher({
+    required String endpoint,
+    required String gateway,
+    required String appId,
+    required String deviceName,
+    required String lang,
+  });
 
   /// Downloads media into `dir` as `filename` (made safe, never overwriting).
   /// Returns the saved file's path.
@@ -97,6 +110,11 @@ abstract class TesseraClient implements RustOpaqueInterface {
   Future<void> startSync();
 
   Future<void> stopSync();
+
+  Future<void> unregisterPusher({
+    required String endpoint,
+    required String appId,
+  });
 
   String userId();
 

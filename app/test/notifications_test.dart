@@ -31,6 +31,8 @@ Future<void> home(WidgetTester tester, {List<ChatListEntry>? rooms}) async {
   await settle(tester);
 }
 
+var _events = 0;
+
 NewNotification note(
   String roomId,
   String body, {
@@ -41,7 +43,7 @@ NewNotification note(
   bool mention = false,
 }) => NewNotification(
   roomId: roomId,
-  eventId: invite ? null : r'$e',
+  eventId: invite ? null : 'event-${_events++}', // each one new
   roomName: roomName,
   isDirect: direct,
   senderId: '@bob:example.org',

@@ -1,7 +1,8 @@
 //! The API the Flutter app sees. Keep this thin: logic belongs in `tessera-core`.
 
+use std::collections::HashMap;
 use std::ops::ControlFlow;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Weak};
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
@@ -49,16 +50,37 @@ pub async fn login(
     user: String,
     password: String,
 ) -> Result<TesseraClient> {
-    let inner =
-        on_runtime(async move { Tessera::login_password(data_dir, &server, &user, &password).await }).await?;
-    Ok(TesseraClient { inner: Arc::new(inner) })
+    let inner = on_runtime(async move {
+        let mut open = OPEN.lock().await;
+        let t = Arc::new(Tessera::login_password(&data_dir, &server, &user, &password).await?);
+        open.insert(data_dir, Arc::downgrade(&t));
+        Ok(t)
+    })
+    .await?;
+    Ok(TesseraClient { inner })
 }
 
 /// Restores the stored session, or returns `None` if nobody is logged in.
 pub async fn restore(data_dir: String) -> Result<Option<TesseraClient>> {
-    let inner = on_runtime(async move { Tessera::restore(data_dir).await }).await?;
-    Ok(inner.map(|t| TesseraClient { inner: Arc::new(t) }))
+    let inner = on_runtime(async move {
+        // Held while restoring, so two engines starting together don't both open it.
+        let mut open = OPEN.lock().await;
+        if let Some(t) = open.get(&data_dir).and_then(Weak::upgrade) {
+            return Ok(Some(t));
+        }
+        let Some(t) = Tessera::restore(&data_dir).await? else { return Ok(None) };
+        let t = Arc::new(t);
+        open.insert(data_dir, Arc::downgrade(&t));
+        Ok(Some(t))
+    })
+    .await?;
+    Ok(inner.map(|inner| TesseraClient { inner }))
 }
+
+/// Accounts open in this process, by data folder. On Android a push can start a
+/// second Flutter engine (in the background) next to the app's: both must share
+/// one client, never open the encrypted store twice.
+static OPEN: LazyLock<tokio::sync::Mutex<HashMap<String, Weak<Tessera>>>> = LazyLock::new(Default::default);
 
 impl TesseraClient {
     #[frb(sync)]
@@ -133,7 +155,11 @@ impl TesseraClient {
 
     pub async fn logout(&self) -> Result<()> {
         let inner = self.inner.clone();
-        on_runtime(async move { inner.logout().await }).await
+        on_runtime(async move {
+            OPEN.lock().await.retain(|_, open| !open.ptr_eq(&Arc::downgrade(&inner)));
+            inner.logout().await
+        })
+        .await
     }
 }
 

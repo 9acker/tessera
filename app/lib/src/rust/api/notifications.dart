@@ -7,6 +7,15 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
+
+/// The Matrix push gateway for a UnifiedPush endpoint: the endpoint's own server
+/// if it has one (ntfy does), else the public UnifiedPush gateway.
+Future<String> discoverPushGateway({required String endpoint}) => RustLib
+    .instance
+    .api
+    .crateApiNotificationsDiscoverPushGateway(endpoint: endpoint);
+
 class NewNotification {
   final String roomId;
 

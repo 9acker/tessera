@@ -48,6 +48,12 @@ class SessionController extends ChangeNotifier {
 
   final Future<String> Function() _dataDir;
 
+  /// The account's folder.
+  Future<String> dataDir() => _dataDir();
+
+  /// Run before logging out, while the client still works (e.g. to stop pushes).
+  final beforeLogout = <Future<void> Function(rust.TesseraClient)>[];
+
   static Future<String> _defaultDataDir() async =>
       '${(await getApplicationSupportDirectory()).path}/account';
 
@@ -83,6 +89,11 @@ class SessionController extends ChangeNotifier {
 
   Future<void> logout() async {
     final c = client;
+    if (c != null) {
+      for (final hook in beforeLogout) {
+        await hook(c);
+      }
+    }
     client = null;
     media = null;
     downloads = null;

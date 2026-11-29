@@ -8,6 +8,7 @@ mod directory;
 mod media;
 mod notifications;
 mod packs;
+mod push;
 mod recovery;
 mod session;
 mod timeline;

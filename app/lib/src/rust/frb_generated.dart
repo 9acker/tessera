@@ -74,7 +74,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1216573153;
+  int get rustContentHash => -1191906353;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -230,6 +230,11 @@ abstract class RustLibApi extends BaseApi {
     required bool animated,
   });
 
+  Future<NewNotification?> crateApiClientTesseraClientNotificationForPush({
+    required TesseraClient that,
+    required List<int> payload,
+  });
+
   Future<String> crateApiClientTesseraClientOpenDirectChat({
     required TesseraClient that,
     required String userId,
@@ -243,6 +248,15 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiClientTesseraClientRecover({
     required TesseraClient that,
     required String key,
+  });
+
+  Future<void> crateApiClientTesseraClientRegisterPusher({
+    required TesseraClient that,
+    required String endpoint,
+    required String gateway,
+    required String appId,
+    required String deviceName,
+    required String lang,
   });
 
   Future<String> crateApiClientTesseraClientSaveMedia({
@@ -273,6 +287,12 @@ abstract class RustLibApi extends BaseApi {
     required TesseraClient that,
   });
 
+  Future<void> crateApiClientTesseraClientUnregisterPusher({
+    required TesseraClient that,
+    required String endpoint,
+    required String appId,
+  });
+
   String crateApiClientTesseraClientUserId({required TesseraClient that});
 
   Future<SessionVerification>
@@ -295,6 +315,10 @@ abstract class RustLibApi extends BaseApi {
   Stream<SessionVerification>
   crateApiClientTesseraClientWatchVerificationRequests({
     required TesseraClient that,
+  });
+
+  Future<String> crateApiNotificationsDiscoverPushGateway({
+    required String endpoint,
   });
 
   Future<void> crateApiClientInitApp();
@@ -1467,6 +1491,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<NewNotification?> crateApiClientTesseraClientNotificationForPush({
+    required TesseraClient that,
+    required List<int> payload,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(payload, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 30,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_new_notification,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientNotificationForPushConstMeta,
+        argValues: [that, payload],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientNotificationForPushConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_notification_for_push",
+        argNames: ["that", "payload"],
+      );
+
+  @override
   Future<String> crateApiClientTesseraClientOpenDirectChat({
     required TesseraClient that,
     required String userId,
@@ -1483,7 +1545,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1521,7 +1583,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1560,7 +1622,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1579,6 +1641,59 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "TesseraClient_recover",
         argNames: ["that", "key"],
+      );
+
+  @override
+  Future<void> crateApiClientTesseraClientRegisterPusher({
+    required TesseraClient that,
+    required String endpoint,
+    required String gateway,
+    required String appId,
+    required String deviceName,
+    required String lang,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(endpoint, serializer);
+          sse_encode_String(gateway, serializer);
+          sse_encode_String(appId, serializer);
+          sse_encode_String(deviceName, serializer);
+          sse_encode_String(lang, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientRegisterPusherConstMeta,
+        argValues: [that, endpoint, gateway, appId, deviceName, lang],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientRegisterPusherConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_register_pusher",
+        argNames: [
+          "that",
+          "endpoint",
+          "gateway",
+          "appId",
+          "deviceName",
+          "lang",
+        ],
       );
 
   @override
@@ -1602,7 +1717,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1640,7 +1755,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1684,7 +1799,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1720,7 +1835,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 38,
             port: port_,
           );
         },
@@ -1756,7 +1871,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 39,
             port: port_,
           );
         },
@@ -1778,6 +1893,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiClientTesseraClientUnregisterPusher({
+    required TesseraClient that,
+    required String endpoint,
+    required String appId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+            that,
+            serializer,
+          );
+          sse_encode_String(endpoint, serializer);
+          sse_encode_String(appId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 40,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiClientTesseraClientUnregisterPusherConstMeta,
+        argValues: [that, endpoint, appId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientUnregisterPusherConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_unregister_pusher",
+        argNames: ["that", "endpoint", "appId"],
+      );
+
+  @override
   String crateApiClientTesseraClientUserId({required TesseraClient that}) {
     return handler.executeSync(
       SyncTask(
@@ -1787,7 +1942,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1822,7 +1977,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1863,7 +2018,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 40,
+              funcId: 43,
               port: port_,
             );
           },
@@ -1904,7 +2059,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 41,
+              funcId: 44,
               port: port_,
             );
           },
@@ -1945,7 +2100,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 42,
+              funcId: 45,
               port: port_,
             );
           },
@@ -1990,7 +2145,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 43,
+              funcId: 46,
               port: port_,
             );
           },
@@ -2016,6 +2171,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiNotificationsDiscoverPushGateway({
+    required String endpoint,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(endpoint, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 47,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNotificationsDiscoverPushGatewayConstMeta,
+        argValues: [endpoint],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNotificationsDiscoverPushGatewayConstMeta =>
+      const TaskConstMeta(
+        debugName: "discover_push_gateway",
+        argNames: ["endpoint"],
+      );
+
+  @override
   Future<void> crateApiClientInitApp() {
     return handler.executeNormal(
       NormalTask(
@@ -2024,7 +2212,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 44,
+            funcId: 48,
             port: port_,
           );
         },
@@ -2060,7 +2248,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 49,
             port: port_,
           );
         },
@@ -2091,7 +2279,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 50,
             port: port_,
           );
         },
@@ -2116,7 +2304,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_unicode_emoji,
@@ -2143,7 +2331,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(query, serializer);
           sse_encode_u_32(limit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_emoji_match,
@@ -2360,6 +2548,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_i_64(raw);
+  }
+
+  @protected
+  NewNotification dco_decode_box_autoadd_new_notification(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_new_notification(raw);
   }
 
   @protected
@@ -2668,6 +2862,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  NewNotification? dco_decode_opt_box_autoadd_new_notification(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_new_notification(raw);
   }
 
   @protected
@@ -3141,6 +3341,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  NewNotification sse_decode_box_autoadd_new_notification(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_new_notification(deserializer));
+  }
+
+  @protected
   PackItem sse_decode_box_autoadd_pack_item(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_pack_item(deserializer));
@@ -3603,6 +3811,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  NewNotification? sse_decode_opt_box_autoadd_new_notification(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_new_notification(deserializer));
     } else {
       return null;
     }
@@ -4185,6 +4406,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_new_notification(
+    NewNotification self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_new_notification(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_pack_item(
     PackItem self,
     SseSerializer serializer,
@@ -4578,6 +4808,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_new_notification(
+    NewNotification? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_new_notification(self, serializer);
     }
   }
 
@@ -5034,6 +5277,14 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
     animated: animated,
   );
 
+  /// The notification for a received push, fetched and decrypted; `None` if
+  /// there's nothing to show.
+  Future<NewNotification?> notificationForPush({required List<int> payload}) =>
+      RustLib.instance.api.crateApiClientTesseraClientNotificationForPush(
+        that: this,
+        payload: payload,
+      );
+
   /// Room ID of the direct chat with `user_id` (existing, or new and encrypted).
   Future<String> openDirectChat({required String userId}) => RustLib
       .instance
@@ -5049,6 +5300,22 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
   /// for the user ("That recovery key or passphrase doesn't match").
   Future<void> recover({required String key}) => RustLib.instance.api
       .crateApiClientTesseraClientRecover(that: this, key: key);
+
+  /// Has the homeserver push to `endpoint` through `gateway` (event IDs only).
+  Future<void> registerPusher({
+    required String endpoint,
+    required String gateway,
+    required String appId,
+    required String deviceName,
+    required String lang,
+  }) => RustLib.instance.api.crateApiClientTesseraClientRegisterPusher(
+    that: this,
+    endpoint: endpoint,
+    gateway: gateway,
+    appId: appId,
+    deviceName: deviceName,
+    lang: lang,
+  );
 
   /// Downloads media into `dir` as `filename` (made safe, never overwriting).
   /// Returns the saved file's path.
@@ -5088,6 +5355,15 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
 
   Future<void> stopSync() =>
       RustLib.instance.api.crateApiClientTesseraClientStopSync(that: this);
+
+  Future<void> unregisterPusher({
+    required String endpoint,
+    required String appId,
+  }) => RustLib.instance.api.crateApiClientTesseraClientUnregisterPusher(
+    that: this,
+    endpoint: endpoint,
+    appId: appId,
+  );
 
   String userId() =>
       RustLib.instance.api.crateApiClientTesseraClientUserId(that: this);
