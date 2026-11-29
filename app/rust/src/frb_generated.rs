@@ -738,6 +738,7 @@ fn wire__crate__api__timeline__ChatTimeline_toggle_reaction_impl(
             >>::sse_decode(&mut deserializer);
             let api_key = <String>::sse_decode(&mut deserializer);
             let api_reaction = <String>::sse_decode(&mut deserializer);
+            let api_shortcode = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -760,6 +761,7 @@ fn wire__crate__api__timeline__ChatTimeline_toggle_reaction_impl(
                             &*api_that_guard,
                             api_key,
                             api_reaction,
+                            api_shortcode,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)

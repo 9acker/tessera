@@ -147,7 +147,9 @@ class _ChatViewState extends State<ChatView> {
     final rows = _c.rows;
     final actions = MessageActions(
       onReply: _c.replyTo,
-      onReact: (m, r) => _c.react(m, r),
+      onReact: (m, r, {shortcode}) => _c.react(m, r, shortcode: shortcode),
+      packs: () => _c.packs,
+      imageNames: _c.imageNames,
       onEdit: _c.edit,
       onDelete: (m) => _confirmDelete(context, m),
     );

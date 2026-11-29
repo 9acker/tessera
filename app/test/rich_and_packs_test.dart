@@ -692,4 +692,77 @@ void main() {
       findsOneWidget,
     );
   });
+
+  group('custom reactions', () {
+    testWidgets('react with any custom emoji from the menu', (tester) async {
+      final t = await chat(tester, [msg(r'$1', 'hello')]);
+      final at = tester.getCenter(find.text('hello'));
+      await tester.tapAt(at, buttons: kSecondaryButton);
+      await settle(tester);
+      await tester.tap(find.byTooltip('More reactions'));
+      await settle(tester);
+      final picker = find.byKey(const ValueKey('reaction-picker'));
+      expect(picker, findsOneWidget);
+      expect(
+        find.descendant(of: picker, matching: find.text('Stickers')),
+        findsNothing,
+        reason: 'stickers are not reactions',
+      );
+      await tester.tap(
+        find.descendant(of: picker, matching: find.text('Custom')),
+      );
+      await settle(tester);
+      await tester.tap(find.byTooltip(':catjam:'));
+      await settle(tester);
+      expect(t.reactions.single.reaction, 'mxc://example.org/catjam');
+      expect(t.reactionShortcodes.single, 'catjam');
+      expect(picker, findsNothing);
+    });
+
+    testWidgets('standard emoji from the picker too', (tester) async {
+      final t = await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.longPress(find.text('hello'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('More reactions'));
+      await settle(tester);
+      final picker = find.byKey(const ValueKey('reaction-picker'));
+      await tester.tap(
+        find.descendant(of: picker, matching: find.text('Emoji')),
+      );
+      await settle(tester);
+      await tester.enterText(
+        find.descendant(of: picker, matching: find.byType(TextField)),
+        'thumbs',
+      );
+      await settle(tester);
+      await tester.tap(find.descendant(of: picker, matching: find.text('👍')));
+      await settle(tester);
+      expect(t.reactions.single.reaction, '👍');
+      expect(t.reactionShortcodes.single, isNull);
+    });
+
+    testWidgets('custom reactions show as images, named and counted', (
+      tester,
+    ) async {
+      final t = await chat(tester, [
+        msg(
+          r'$1',
+          'hello',
+          reactions: [
+            ReactionCount(
+              key: 'mxc://example.org/catjam',
+              count: 3,
+              own: false,
+            ),
+          ],
+        ),
+      ]);
+      expect(find.byTooltip(':catjam:'), findsOneWidget);
+      expect(find.text(' 3'), findsOneWidget);
+      expect(find.text('mxc://example.org/catjam'), findsNothing);
+      await tester.tap(find.text(' 3'));
+      await settle(tester);
+      expect(t.reactions.single.reaction, 'mxc://example.org/catjam');
+    });
+  });
 }

@@ -5,6 +5,7 @@ import '../src/rust/api/timeline.dart';
 import '../state/files.dart';
 import 'avatar.dart';
 import 'mxc_image.dart';
+import 'reaction_picker.dart';
 import 'rich_message.dart';
 import 'time_format.dart';
 
@@ -18,12 +19,23 @@ class MessageActions {
     required this.onReact,
     required this.onEdit,
     required this.onDelete,
+    this.packs,
+    this.imageNames = const {},
   });
 
   final void Function(ChatMessage) onReply;
-  final void Function(ChatMessage, String reaction) onReact;
+
+  /// [reaction] is an emoji, or a custom emoji's `mxc://` URL with its shortcode.
+  final void Function(ChatMessage, String reaction, {String? shortcode})
+  onReact;
   final void Function(ChatMessage) onEdit;
   final void Function(ChatMessage) onDelete;
+
+  /// Packs for reacting with custom emoji; without, only standard emoji.
+  final List<ImagePack> Function()? packs;
+
+  /// Image URL → shortcode, to name custom emoji reactions.
+  final Map<String, String> imageNames;
 }
 
 /// One message. [first] / [last] say where it sits in a run of messages from the
@@ -162,7 +174,11 @@ class MessageBubble extends StatelessWidget {
                   child: bubble,
                 ),
                 if (m.reactions.isNotEmpty)
-                  _Reactions(message: m, onTap: (r) => actions.onReact(m, r)),
+                  _Reactions(
+                    message: m,
+                    names: actions.imageNames,
+                    onTap: (r) => actions.onReact(m, r),
+                  ),
                 if (showReaders && m.readBy.isNotEmpty) _Readers(m.readBy),
               ],
             ),
@@ -207,8 +223,15 @@ class MessageBubble extends StatelessWidget {
             ),
         ];
     final scheme = Theme.of(context).colorScheme;
+    // Seven buttons fit a context menu (at most 280 px wide).
+    final compact = IconButton.styleFrom(
+      fixedSize: const Size.square(38),
+      minimumSize: const Size.square(38),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
     final reactBar = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -220,7 +243,28 @@ class MessageBubble extends StatelessWidget {
                 actions.onReact(m, r);
               },
               icon: Text(r, style: const TextStyle(fontSize: 22)),
+              style: compact,
             ),
+          IconButton(
+            tooltip: 'More reactions',
+            onPressed: () async {
+              Navigator.of(context).pop();
+              final choice = await pickReaction(
+                context,
+                actions.packs?.call() ?? const [],
+                touch: at == null,
+              );
+              if (choice != null) {
+                actions.onReact(
+                  m,
+                  choice.reaction,
+                  shortcode: choice.shortcode,
+                );
+              }
+            },
+            icon: const Icon(Icons.add_reaction_outlined),
+            style: compact,
+          ),
         ],
       ),
     );
@@ -841,13 +885,20 @@ class _Meta extends StatelessWidget {
 }
 
 class _Reactions extends StatelessWidget {
-  const _Reactions({required this.message, required this.onTap});
+  const _Reactions({
+    required this.message,
+    required this.names,
+    required this.onTap,
+  });
   final ChatMessage message;
+  final Map<String, String> names;
   final void Function(String) onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final style = TextStyle(fontSize: 13, color: scheme.onSurface);
+    final px = (20 * MediaQuery.devicePixelRatioOf(context)).ceil();
     return Padding(
       padding: const EdgeInsets.only(top: 3),
       child: Wrap(
@@ -873,16 +924,64 @@ class _Reactions extends StatelessWidget {
                     horizontal: 8,
                     vertical: 2,
                   ),
-                  child: Text(
-                    r.count > 1 ? '${r.key} ${r.count}' : r.key,
-                    style: TextStyle(fontSize: 13, color: scheme.onSurface),
-                  ),
+                  child: r.key.startsWith('mxc://')
+                      ? _CustomReaction(
+                          url: r.key,
+                          name: names[r.key],
+                          count: r.count,
+                          px: px,
+                          style: style,
+                        )
+                      : Text(
+                          r.count > 1 ? '${r.key} ${r.count}' : r.key,
+                          style: style,
+                        ),
                 ),
               ),
             ),
         ],
       ),
     );
+  }
+}
+
+/// A custom emoji reaction: its image (animated if it is), and the count.
+class _CustomReaction extends StatelessWidget {
+  const _CustomReaction({
+    required this.url,
+    required this.name,
+    required this.count,
+    required this.px,
+    required this.style,
+  });
+
+  final String url;
+  final String? name;
+  final int count;
+  final int px;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = name == null ? 'Custom emoji' : ':$name:';
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MxcImage(
+          transparent: true,
+          handle: url,
+          maxSize: px,
+          animated: true,
+          width: 20,
+          height: 20,
+          fit: BoxFit.contain,
+          semanticLabel: label,
+          placeholder: const SizedBox.square(dimension: 20),
+        ),
+        if (count > 1) Text(' $count', style: style),
+      ],
+    );
+    return name == null ? row : Tooltip(message: label, child: row);
   }
 }
 

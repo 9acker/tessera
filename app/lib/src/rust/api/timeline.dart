@@ -53,7 +53,12 @@ abstract class ChatTimeline implements RustOpaqueInterface {
   /// The user is (or stopped) typing.
   Future<void> setTyping({required bool typing});
 
-  Future<void> toggleReaction({required String key, required String reaction});
+  /// `reaction` is an emoji, or a custom emoji's `mxc://` URL with its `shortcode`.
+  Future<void> toggleReaction({
+    required String key,
+    required String reaction,
+    String? shortcode,
+  });
 
   /// First emits a `reset` with the current items, then every change. Stops when
   /// the Dart stream is cancelled.

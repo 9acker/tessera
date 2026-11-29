@@ -153,6 +153,7 @@ abstract class RustLibApi extends BaseApi {
     required ChatTimeline that,
     required String key,
     required String reaction,
+    String? shortcode,
   });
 
   Stream<List<TimelineChange>> crateApiTimelineChatTimelineWatch({
@@ -810,6 +811,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required ChatTimeline that,
     required String key,
     required String reaction,
+    String? shortcode,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -821,6 +823,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(key, serializer);
           sse_encode_String(reaction, serializer);
+          sse_encode_opt_String(shortcode, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -833,7 +836,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiTimelineChatTimelineToggleReactionConstMeta,
-        argValues: [that, key, reaction],
+        argValues: [that, key, reaction, shortcode],
         apiImpl: this,
       ),
     );
@@ -842,7 +845,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiTimelineChatTimelineToggleReactionConstMeta =>
       const TaskConstMeta(
         debugName: "ChatTimeline_toggle_reaction",
-        argNames: ["that", "key", "reaction"],
+        argNames: ["that", "key", "reaction", "shortcode"],
       );
 
   @override
@@ -4738,13 +4741,16 @@ class ChatTimelineImpl extends RustOpaque implements ChatTimeline {
   Future<void> setTyping({required bool typing}) => RustLib.instance.api
       .crateApiTimelineChatTimelineSetTyping(that: this, typing: typing);
 
+  /// `reaction` is an emoji, or a custom emoji's `mxc://` URL with its `shortcode`.
   Future<void> toggleReaction({
     required String key,
     required String reaction,
+    String? shortcode,
   }) => RustLib.instance.api.crateApiTimelineChatTimelineToggleReaction(
     that: this,
     key: key,
     reaction: reaction,
+    shortcode: shortcode,
   );
 
   /// First emits a `reset` with the current items, then every change. Stops when

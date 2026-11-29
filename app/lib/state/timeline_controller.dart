@@ -65,6 +65,9 @@ class TimelineController extends ChangeNotifier {
   /// Shortcode → custom emoji; the first pack with a shortcode wins, as when sending.
   Map<String, PackItem> emotes = const {};
 
+  /// Image URL → shortcode of every pack image here, to name custom reactions.
+  Map<String, String> imageNames = const {};
+
   bool _disposed = false;
 
   Future<void> _open() async {
@@ -153,6 +156,10 @@ class TimelineController extends ChangeNotifier {
         }
       }
       emotes = table;
+      imageNames = {
+        for (final p in packs.reversed)
+          for (final i in p.items) i.url: i.shortcode,
+      };
       _notify();
     } catch (e) {
       debugPrint('loading packs failed: $e');
@@ -308,8 +315,16 @@ class TimelineController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> react(ChatMessage m, String reaction) async =>
-      _timeline?.toggleReaction(key: m.key, reaction: reaction);
+  /// [reaction] is an emoji, or a custom emoji's URL with its [shortcode].
+  Future<void> react(
+    ChatMessage m,
+    String reaction, {
+    String? shortcode,
+  }) async => _timeline?.toggleReaction(
+    key: m.key,
+    reaction: reaction,
+    shortcode: shortcode,
+  );
 
   Future<void> delete(ChatMessage m) async => _timeline?.delete(key: m.key);
 

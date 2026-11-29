@@ -360,7 +360,13 @@ class FakeTimeline implements ChatTimeline {
   Future<void> toggleReaction({
     required String key,
     required String reaction,
-  }) async => reactions.add((key: key, reaction: reaction));
+    String? shortcode,
+  }) async {
+    reactions.add((key: key, reaction: reaction));
+    reactionShortcodes.add(shortcode);
+  }
+
+  final reactionShortcodes = <String?>[];
 
   @override
   Future<void> delete({required String key}) async => deleted.add(key);

@@ -298,7 +298,7 @@ async fn reactions_toggle() {
     let mut watched = Watched::start(timeline.clone());
     watched.until("message", |e| !e.is_empty()).await;
 
-    timeline.toggle_reaction("$m", "❤️").await.unwrap();
+    timeline.toggle_reaction("$m", "❤️", None).await.unwrap();
     watched
         .until("reaction added", |e| {
             e[0].reactions == [Reaction { key: "❤️".into(), count: 1, own: true }]
@@ -319,7 +319,7 @@ async fn reactions_toggle() {
         )
         .await;
 
-    timeline.toggle_reaction("$m", "❤️").await.unwrap();
+    timeline.toggle_reaction("$m", "❤️", None).await.unwrap();
     watched.until("reaction removed", |e| e[0].reactions.is_empty()).await;
     // Leave time for the redaction to reach the server (`expect(1)` checks on drop).
     for _ in 0..100 {
@@ -670,4 +670,36 @@ async fn files_are_sent_with_name_type_and_size() {
     assert_eq!((body.as_str(), *kind, *size), ("notes.pdf", FileKind::File, Some(9)));
     assert_eq!(mimetype.as_deref(), Some("application/pdf"));
     assert_eq!(media.as_deref(), Some("mxc://localhost/doc"));
+}
+
+#[tokio::test]
+async fn custom_emoji_reactions_carry_their_shortcode() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_timeline_event(f.text_msg("nice").sender(alice()).event_id(ev("$m"))),
+        )
+        .await;
+    server
+        .mock_room_send()
+        .for_type("m.reaction".into())
+        .body_matches_partial_json(json!({
+            "m.relates_to": { "rel_type": "m.annotation", "key": "mxc://localhost/blob", "event_id": "$m" },
+            "shortcode": ":blobcat:",
+            "com.beeper.reaction.shortcode": ":blobcat:",
+        }))
+        .ok(ev("$reaction"))
+        .expect(1)
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    watched.until("message", |e| !e.is_empty()).await;
+    timeline.toggle_reaction("$m", "mxc://localhost/blob", Some("blobcat")).await.unwrap();
+    watched.until("reaction shown", |e| e[0].reactions.iter().any(|r| r.key == "mxc://localhost/blob")).await;
+    sent_transaction_id(&server, "/send/m.reaction/").await;
 }

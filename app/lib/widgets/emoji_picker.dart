@@ -68,7 +68,7 @@ class EmojiPicker extends StatefulWidget {
     required this.packs,
     required this.onEmoji,
     required this.onCustomEmoji,
-    required this.onSticker,
+    this.onSticker,
     this.isEverywhere,
     this.onSetEverywhere,
   });
@@ -82,7 +82,9 @@ class EmojiPicker extends StatefulWidget {
   final void Function(ImagePack, bool enabled)? onSetEverywhere;
   final void Function(String emoji) onEmoji;
   final void Function(PackItem) onCustomEmoji;
-  final void Function(PackItem) onSticker;
+
+  /// `null` hides the stickers tab (picking a reaction).
+  final void Function(PackItem)? onSticker;
 
   @override
   State<EmojiPicker> createState() => EmojiPickerState();
@@ -95,10 +97,19 @@ class EmojiPickerState extends State<EmojiPicker> {
   /// The pack last shown per tab, also remembered while the app runs.
   static final lastPack = <PickerTab, String>{};
 
-  PickerTab _tab = lastTab;
+  late PickerTab _tab = _allowed(lastTab);
+
+  bool get _withStickers => widget.onSticker != null;
+
+  PickerTab _allowed(PickerTab t) =>
+      t == PickerTab.stickers && !_withStickers ? PickerTab.emoji : t;
   String _query = '';
 
-  void _select(PickerTab tab) => setState(() => _tab = lastTab = tab);
+  void _select(PickerTab tab) => setState(() {
+    _tab = tab;
+    // The composer's picker remembers; a reaction picker only follows.
+    if (_withStickers) lastTab = tab;
+  });
 
   static String packId(ImagePack p) => packKey(p);
 
@@ -193,13 +204,20 @@ class EmojiPickerState extends State<EmojiPicker> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
               child: SegmentedButton<PickerTab>(
-                segments: const [
-                  ButtonSegment(value: PickerTab.emoji, label: Text('Emoji')),
-                  ButtonSegment(value: PickerTab.custom, label: Text('Custom')),
-                  ButtonSegment(
-                    value: PickerTab.stickers,
-                    label: Text('Stickers'),
+                segments: [
+                  const ButtonSegment(
+                    value: PickerTab.emoji,
+                    label: Text('Emoji'),
                   ),
+                  const ButtonSegment(
+                    value: PickerTab.custom,
+                    label: Text('Custom'),
+                  ),
+                  if (_withStickers)
+                    const ButtonSegment(
+                      value: PickerTab.stickers,
+                      label: Text('Stickers'),
+                    ),
                 ],
                 selected: {_tab},
                 showSelectedIcon: false,
@@ -387,7 +405,7 @@ class EmojiPickerState extends State<EmojiPicker> {
                   onTap: () {
                     _usage?.used(pack);
                     stickers
-                        ? widget.onSticker(item)
+                        ? widget.onSticker?.call(item)
                         : widget.onCustomEmoji(item);
                   },
                   child: Padding(

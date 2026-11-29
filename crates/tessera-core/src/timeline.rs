@@ -403,8 +403,18 @@ impl RoomTimeline {
     }
 
     /// Adds the reaction, or removes it if the user already reacted with it.
-    pub async fn toggle_reaction(&self, key: &str, reaction: &str) -> Result<()> {
-        self.timeline.toggle_reaction(&item_id(key), reaction).await?;
+    ///
+    /// A custom emoji reacts with its `mxc://` URL as the reaction, and its
+    /// `:shortcode:` alongside for clients that show names (MSC4027).
+    pub async fn toggle_reaction(&self, key: &str, reaction: &str, shortcode: Option<&str>) -> Result<()> {
+        let extra = shortcode.filter(|_| reaction.starts_with("mxc://")).map(|code| {
+            let code = format!(":{}:", code.trim_matches(':'));
+            let mut extra = serde_json::Map::new();
+            extra.insert("shortcode".into(), code.clone().into());
+            extra.insert("com.beeper.reaction.shortcode".into(), code.into());
+            extra
+        });
+        self.timeline.toggle_reaction_with_extra_content(&item_id(key), reaction, extra).await?;
         Ok(())
     }
 

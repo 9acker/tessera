@@ -94,9 +94,10 @@ impl ChatTimeline {
         on_runtime(async move { inner.edit_text(&key, &body).await }).await
     }
 
-    pub async fn toggle_reaction(&self, key: String, reaction: String) -> Result<()> {
+    /// `reaction` is an emoji, or a custom emoji's `mxc://` URL with its `shortcode`.
+    pub async fn toggle_reaction(&self, key: String, reaction: String, shortcode: Option<String>) -> Result<()> {
         let inner = self.inner.clone();
-        on_runtime(async move { inner.toggle_reaction(&key, &reaction).await }).await
+        on_runtime(async move { inner.toggle_reaction(&key, &reaction, shortcode.as_deref()).await }).await
     }
 
     pub async fn delete(&self, key: String) -> Result<()> {
