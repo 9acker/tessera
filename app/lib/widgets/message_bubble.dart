@@ -420,6 +420,7 @@ class _Media extends StatelessWidget {
     final image = handle == null
         ? SizedBox(width: w, height: h, child: placeholder)
         : MxcImage(
+            transparent: animated,
             handle: handle,
             maxSize: px,
             animated: animated,

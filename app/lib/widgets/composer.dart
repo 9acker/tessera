@@ -344,6 +344,7 @@ class _Suggestions extends StatelessWidget {
                         children: [
                           if (item.item case final custom?)
                             MxcImage(
+                              transparent: true,
                               handle: custom.url,
                               maxSize: 64,
                               animated: true,

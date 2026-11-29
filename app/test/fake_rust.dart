@@ -141,6 +141,9 @@ class FakeClient implements TesseraClient {
   final mediaRequests = <({String handle, int? maxSize, bool animated})>[];
   final brokenMedia = <String>{};
 
+  /// Like servers that make JPEG thumbnails (no transparency).
+  bool jpegThumbnails = false;
+
   @override
   Future<Uint8List> media({
     required String handle,
@@ -151,6 +154,7 @@ class FakeClient implements TesseraClient {
     if (brokenMedia.contains(handle)) {
       throw rustError('could not load media', '404');
     }
+    if (jpegThumbnails && maxSize != null && !animated) return fakeJpeg;
     return tinyPng;
   }
 
@@ -506,3 +510,6 @@ PackItem packItem(
   emoticon: emoticon,
   sticker: sticker,
 );
+
+/// Starts like a JPEG; only its first bytes are ever looked at.
+final fakeJpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]);

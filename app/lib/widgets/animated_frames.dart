@@ -87,18 +87,21 @@ class FrameCache {
     Uint8List bytes, {
     required Size box,
     bool cover = false,
+    bool firstFrameOnly = false,
   }) {
-    final cacheKey = '$key|${box.width.round()}x${box.height.round()}|$cover';
+    final cacheKey =
+        '$key|${box.width.round()}x${box.height.round()}|$cover|$firstFrameOnly';
     var entry = _entries.remove(cacheKey);
     if (entry == null) {
       final e = entry = _Entry();
-      e.future = _decode(bytes, box, cover).then((frames) {
-        e.frames = frames;
-        if (!e.evicted) _bytes += frames.bytes;
-        if (e.evicted && e.users == 0) _disposeLater(frames);
-        _evict();
-        return frames;
-      });
+      e.future = _decode(bytes, box, cover, firstFrameOnly ? 1 : maxFrames)
+          .then((frames) {
+            e.frames = frames;
+            if (!e.evicted) _bytes += frames.bytes;
+            if (e.evicted && e.users == 0) _disposeLater(frames);
+            _evict();
+            return frames;
+          });
       e.future.catchError((Object _) {
         _entries.remove(cacheKey);
         return Frames._(const [], const [Duration.zero], 0);
@@ -140,7 +143,12 @@ class FrameCache {
     SchedulerBinding.instance.scheduleFrame();
   }
 
-  static Future<Frames> _decode(Uint8List bytes, Size box, bool cover) async {
+  static Future<Frames> _decode(
+    Uint8List bytes,
+    Size box,
+    bool cover,
+    int maxFrames,
+  ) async {
     // Flutter's own API for "decode to a size based on the intrinsic size"; it
     // manages the buffer and descriptor lifetimes (doing that by hand crashed).
     final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);

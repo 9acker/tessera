@@ -196,6 +196,7 @@ class _RichMessageState extends State<RichMessage> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 1),
                 child: MxcImage(
+                  transparent: true,
                   handle: s.emoteUrl!,
                   maxSize: px,
                   animated: true,

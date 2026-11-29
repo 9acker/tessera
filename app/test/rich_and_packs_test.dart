@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/state/session.dart';
+import 'package:tessera/widgets/animated_frames.dart';
+import 'package:tessera/widgets/mxc_image.dart';
 import 'package:tessera/widgets/rich_message.dart';
 
 import 'fake_rust.dart';
@@ -571,4 +573,37 @@ void main() {
       expect(find.byTooltip(':parrot:'), findsOneWidget);
     });
   });
+
+  testWidgets(
+    'JPEG thumbnails are not used for stickers (they lose transparency)',
+    (tester) async {
+      rust.client.jpegThumbnails = true;
+      final noAvatar = ImagePack(
+        name: 'Birds',
+        legacy: false,
+        everywhere: false,
+        items: [packItem('owl', emoticon: false, sticker: true)],
+      );
+      await chat(tester, [msg(r'$1', 'hello')], packs: [catPack, noAvatar]);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Stickers'));
+      await settle(tester);
+      // The bar's preview for a pack without avatar: the original's first frame.
+      expect(
+        rust.client.mediaRequests.where(
+          (r) => r.handle == 'mxc://example.org/owl' && r.maxSize == null,
+        ),
+        isNotEmpty,
+        reason: 'falls back to the original file',
+      );
+      final owl = find.byWidgetPredicate(
+        (w) => w is MxcImage && w.semanticLabel == 'Birds',
+      );
+      expect(
+        find.descendant(of: owl, matching: find.byType(AnimatedFrames)),
+        findsOneWidget,
+      );
+    },
+  );
 }

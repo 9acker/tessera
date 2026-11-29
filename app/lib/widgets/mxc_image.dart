@@ -108,9 +108,14 @@ class MxcImage extends StatefulWidget {
     this.height,
     this.placeholder,
     this.semanticLabel,
+    this.transparent = false,
   });
 
   final String handle;
+
+  /// The image may have transparent areas (stickers, emoji). Servers often make
+  /// JPEG thumbnails, which turn those black; such thumbnails are skipped.
+  final bool transparent;
   final int? maxSize;
   final bool animated;
   final BoxFit fit;
@@ -156,16 +161,18 @@ class _MxcImageState extends State<MxcImage> {
     return Size(w * dpr, h * dpr);
   }
 
-  void _decodeFrames(Uint8List bytes, int gen) {
+  void _decodeFrames(Uint8List bytes, int gen, {bool firstFrameOnly = false}) {
     final cache = _cache, box = _framesBox();
     if (cache == null || box == null) return;
     _dropFrames();
-    final key = '${widget.handle}|${widget.maxSize}';
+    final key =
+        '${widget.handle}|${firstFrameOnly ? 'original' : widget.maxSize}';
     final ticket = _ticket = cache.frames.acquire(
       key,
       bytes,
       box: box,
       cover: widget.fit == BoxFit.cover,
+      firstFrameOnly: firstFrameOnly,
     );
     ticket.frames.then((f) {
       final current =
@@ -207,6 +214,13 @@ class _MxcImageState extends State<MxcImage> {
       f.then(
         (bytes) {
           if (!mounted || gen != _generation || bytes.isEmpty) return;
+          if (!animated && widget.transparent && _isJpeg(bytes)) {
+            // A JPEG thumbnail would show black where the image is transparent.
+            // Animations replace it soon anyway; a still image uses the
+            // original's first frame instead.
+            if (!widget.animated) _loadFirstFrameOfOriginal(cache, handle, gen);
+            return;
+          }
           setState(() => animated ? _animated = bytes : _still = bytes);
           if (animated) _decodeFrames(bytes, gen);
         },
@@ -227,6 +241,20 @@ class _MxcImageState extends State<MxcImage> {
     } else {
       take(cache.get(handle, maxSize: size), animated: false);
     }
+  }
+
+  static bool _isJpeg(Uint8List b) =>
+      b.length > 2 && b[0] == 0xFF && b[1] == 0xD8;
+
+  void _loadFirstFrameOfOriginal(MediaCache cache, String handle, int gen) {
+    cache.get(handle).then((bytes) {
+      if (!mounted || gen != _generation || bytes.isEmpty) return;
+      if (_framesBox() != null) {
+        _decodeFrames(bytes, gen, firstFrameOnly: true);
+      } else {
+        setState(() => _still = bytes);
+      }
+    }, onError: (Object _) {});
   }
 
   @override

@@ -262,6 +262,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
                       padding: const EdgeInsets.all(4),
                       // A still preview: the bar shouldn't cost animation work.
                       child: MxcImage(
+                        transparent: true,
                         handle: pack.avatarUrl ?? items.first.url,
                         maxSize: (32 * dpr).ceil(),
                         width: 32,
@@ -316,6 +317,7 @@ class _EmojiPickerState extends State<EmojiPicker> {
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: MxcImage(
+                      transparent: true,
                       handle: item.url,
                       maxSize: (cell * dpr).ceil(),
                       // Animated, but a still preview shows first (see MxcImage).
