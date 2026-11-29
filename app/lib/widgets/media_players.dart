@@ -8,29 +8,80 @@ import 'mxc_image.dart';
 
 /// A video in the chat: its preview frame (or a dark box), a play button and
 /// its length. Tapping opens [VideoScreen].
-class VideoTile extends StatelessWidget {
+class VideoTile extends StatefulWidget {
   const VideoTile({super.key, required this.message, this.maxBox = 280});
   final ChatMessage message;
   final double maxBox;
 
   @override
+  State<VideoTile> createState() => _VideoTileState();
+}
+
+class _VideoTileState extends State<VideoTile> {
+  /// Made here when the message has no preview (see [LocalPreviews]).
+  LocalPreview? _local;
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(VideoTile old) {
+    super.didUpdateWidget(old);
+    if (old.message.media != widget.message.media) {
+      _local = null;
+      _schedule();
+    }
+  }
+
+  /// Small videos get a preview right away, others once played. After the
+  /// frame: the download notifies listeners, which mustn't happen in a build.
+  void _schedule() {
+    final size = widget.message.size?.toInt();
+    if (size == null || size > LocalPreviews.maxBytes) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _makePreview();
+    });
+  }
+
+  void _makePreview() {
+    final m = widget.message;
+    final handle = m.media;
+    final downloads = DownloadsScope.maybeOf(context);
+    if (m.thumbnail != null || handle == null || downloads == null) return;
+    LocalPreviews.of(downloads, handle, m.text).then((p) {
+      if (mounted && p != null) setState(() => _local = p);
+    });
+  }
+
+  Future<void> _play() async {
+    await openVideo(context, widget.message);
+    // Downloaded now: a preview costs nothing more.
+    if (mounted && _local == null) _makePreview();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final m = message;
-    var w = (m.width ?? 16).toDouble();
-    var h = (m.height ?? 9).toDouble();
+    final m = widget.message;
+    final local = _local;
+    final maxBox = widget.maxBox;
+    var w = (m.width ?? local?.width ?? 16).toDouble();
+    var h = (m.height ?? local?.height ?? 9).toDouble();
     final scale = maxBox / (w > h ? w : h);
     w = (w * scale).clamp(120, maxBox);
     h = (h * scale).clamp(90, maxBox);
     final dark = Container(color: const Color(0xFF202124));
     final thumb = m.thumbnail;
     final px = (maxBox * MediaQuery.devicePixelRatioOf(context)).ceil();
-    final duration = m.durationMs;
+    final duration = m.durationMs ?? local?.durationMs;
     return Semantics(
       button: true,
       label: 'Play video ${m.text}',
       excludeSemantics: true,
       child: GestureDetector(
-        onTap: () => openVideo(context, m),
+        onTap: _play,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: SizedBox(
@@ -39,16 +90,24 @@ class VideoTile extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (thumb == null)
-                  dark
-                else
+                if (thumb != null)
                   MxcImage(
                     handle: thumb,
                     maxSize: px,
                     width: w,
                     height: h,
                     placeholder: dark,
-                  ),
+                  )
+                else if (local != null)
+                  Image.file(
+                    local.image,
+                    key: const ValueKey('local-preview'),
+                    fit: BoxFit.cover,
+                    cacheWidth: px,
+                    errorBuilder: (_, _, _) => dark,
+                  )
+                else
+                  dark,
                 Center(
                   child: _DownloadAware(
                     handle: m.media,

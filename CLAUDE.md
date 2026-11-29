@@ -106,7 +106,12 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   Media is downloaded once into `<account>/media/` and played from there; one
   player at a time (`NowPlaying`). Rust can't decode video, so for sending the app
   probes size, length and a frame (Linux: mpv screenshot; Android:
-  `video_thumbnail`) and Rust scales and attaches it. Don't add plugins that link
+  `video_thumbnail`) and Rust scales and attaches it. Received videos without a
+  preview (WhatsApp bridge) get one made locally (`LocalPreviews`: ≤ 20 MB right
+  away, bigger once played; saved as `.tessera-preview.*` next to the cached file).
+  `third_party/media_kit_video` is patched so Linux video renders on the GPU
+  (Flutter's EGL context isn't current on the platform thread); see its
+  "Tessera patch" comments, drop when upstream fixes it. Don't add plugins that link
   FFmpeg directly: the box's FFmpeg soname differs from the host's.
 - Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
   sync is stopped before exit.

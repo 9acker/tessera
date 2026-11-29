@@ -109,7 +109,11 @@ class Downloads extends ChangeNotifier {
           : await cacheDir!();
       final dir = Directory('$base/${_folderFor(handle)}');
       if (dir.existsSync()) {
-        final files = dir.listSync().whereType<File>().toList();
+        final files = dir
+            .listSync()
+            .whereType<File>()
+            .where((f) => !f.uri.pathSegments.last.startsWith('.tessera-'))
+            .toList();
         if (files.isNotEmpty) return files.first.path;
       }
       dir.createSync(recursive: true);

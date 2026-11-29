@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart' as vt;
 
 import '../src/rust/api/timeline.dart' show MediaPreview;
+import 'files.dart';
 
 /// Where a player stands.
 @immutable
@@ -224,6 +226,103 @@ class NowPlaying {
   static void stop() {
     final p = _player;
     if (p != null) release(p);
+  }
+}
+
+/// A preview made here, for videos sent without one (e.g. through a WhatsApp
+/// bridge): a frame, plus the size and length the message may lack.
+@immutable
+class LocalPreview {
+  const LocalPreview({
+    required this.image,
+    this.width,
+    this.height,
+    this.durationMs,
+  });
+  final File image;
+  final int? width;
+  final int? height;
+  final int? durationMs;
+}
+
+/// Makes [LocalPreview]s: downloads the video (into the media cache, where
+/// playing it later finds it), takes a frame, and keeps both next to it. One
+/// video at a time, each once per run (and once ever, thanks to the files).
+class LocalPreviews {
+  LocalPreviews._();
+
+  /// Larger videos only get a preview once played (no big downloads unasked).
+  static const maxBytes = 20 * 1000 * 1000;
+
+  static final _made = <String, Future<LocalPreview?>>{};
+
+  /// Set while a probe runs; the next one waits for it.
+  static Future<void>? _running;
+
+  static Future<LocalPreview?> of(
+    Downloads downloads,
+    String handle,
+    String filename,
+  ) => _made[handle] ??= _make(downloads, handle, filename);
+
+  static Future<LocalPreview?> _make(
+    Downloads downloads,
+    String handle,
+    String filename,
+  ) async {
+    try {
+      final video = await downloads.playable(handle, filename);
+      final dir = File(video).parent.path;
+      final image = File('$dir/.tessera-preview.jpg');
+      final info = File('$dir/.tessera-preview.json');
+      if (image.existsSync() && info.existsSync()) {
+        return _read(image, info);
+      }
+      // One at a time: each probe runs a decoder.
+      while (_running != null) {
+        await _running;
+      }
+      final done = Completer<void>();
+      _running = done.future;
+      try {
+        final p = await PlayerPlatform.probe(video, video: true);
+        final frame = p?.thumbnail;
+        if (p == null || frame == null || frame.isEmpty) return null;
+        image.writeAsBytesSync(frame);
+        info.writeAsStringSync(
+          jsonEncode({'w': p.width, 'h': p.height, 'ms': p.durationMs}),
+        );
+        return LocalPreview(
+          image: image,
+          width: p.width,
+          height: p.height,
+          durationMs: p.durationMs,
+        );
+      } finally {
+        _running = null;
+        done.complete();
+      }
+    } catch (e) {
+      debugPrint('local preview of $filename: $e');
+      return null;
+    }
+  }
+
+  static LocalPreview _read(File image, File info) {
+    final j = jsonDecode(info.readAsStringSync()) as Map<String, dynamic>;
+    return LocalPreview(
+      image: image,
+      width: j['w'] as int?,
+      height: j['h'] as int?,
+      durationMs: j['ms'] as int?,
+    );
+  }
+
+  /// Forgets what was made this run (tests).
+  @visibleForTesting
+  static void reset() {
+    _made.clear();
+    _running = null;
   }
 }
 

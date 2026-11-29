@@ -106,6 +106,7 @@ void main() {
   });
   tearDown(() {
     NowPlaying.stop();
+    LocalPreviews.reset();
     final cache = Directory('${Directory.systemTemp.path}/tessera-media');
     if (cache.existsSync()) cache.deleteSync(recursive: true);
   });
@@ -156,6 +157,50 @@ void main() {
     await settle(tester);
     expect(rust.client.saved, hasLength(1));
     expect(players, hasLength(2));
+  });
+
+  testWidgets('videos without a preview get one made here, if small', (
+    tester,
+  ) async {
+    final probed = <String>[];
+    PlayerPlatform.probe = (path, {required video}) async {
+      probed.add(path);
+      return MediaPreview(
+        thumbnail: fakeJpeg,
+        width: 720,
+        height: 1280,
+        durationMs: 9000,
+      );
+    };
+    await openChat(tester, [
+      // Like from a WhatsApp bridge: no thumbnail, size or length.
+      msg(
+        r'$small',
+        'wa.mp4',
+        kind: MessageKind.video,
+        media: 'mxc://example.org/small',
+        size: 3000000,
+      ),
+      msg(
+        r'$big',
+        'long.mp4',
+        kind: MessageKind.video,
+        media: 'mxc://example.org/big',
+        size: 90000000,
+      ),
+    ]);
+    await settle(tester);
+    expect(rust.client.saved.map((s) => s.$1), ['mxc://example.org/small']);
+    expect(probed.single, endsWith('/wa.mp4'));
+    expect(find.byKey(const ValueKey('local-preview')), findsOneWidget);
+    expect(find.text('0:09'), findsOneWidget, reason: 'length from the probe');
+    final tile = tester.getSize(
+      find.ancestor(
+        of: find.byKey(const ValueKey('local-preview')),
+        matching: find.byType(VideoTile),
+      ),
+    );
+    expect(tile.height, greaterThan(tile.width), reason: 'portrait, as probed');
   });
 
   testWidgets('audio plays in the chat, one at a time', (tester) async {
