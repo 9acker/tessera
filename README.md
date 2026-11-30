@@ -1,6 +1,6 @@
 # Tessera
 
-A Matrix chat client that aims to feel as simple as Signal, WhatsApp or Discord, while
+A Matrix chat client that aims to feel as simple as an everyday messenger, while
 supporting the parts of modern Matrix other clients lack: **custom emoji & sticker packs**
 (spec v1.19 image packs) and, next, **MatrixRTC group calls**.
 
@@ -22,7 +22,7 @@ crates/tessera-core  all Matrix logic, plain Rust, testable on its own
  ├─ image_pack.rs    image pack model: parsing, usage rules, ordering, emote HTML
  ├─ packs.rs         loading packs for a room (global → room → canonical spaces)
  ├─ notifications.rs notifications from the push rules, while the app runs
- └─ push.rs          UnifiedPush (ntfy) for phones
+ └─ push.rs          UnifiedPush for phones
 ```
 
 Built on [matrix-rust-sdk](https://github.com/matrix-org/matrix-rust-sdk) (`matrix-sdk` +
@@ -34,14 +34,11 @@ types and hops onto the tokio runtime; Dart only renders.
 
 ## Development setup
 
-The toolchain lives in a distrobox called `tessera-dev` (Fedora 43), so the host stays clean:
-
-```sh
-scripts/setup-devbox.sh          # once, on the host: Rust, Flutter, Android SDK/NDK, frb codegen
-```
-
-Then run any command through `scripts/dev` (works from the host, from the VS Code Flatpak
-terminal, and inside the box):
+You need Rust (stable), Flutter 3.50, `flutter_rust_bridge_codegen` 2.13 and, for
+Android, the Android SDK with NDK 28; on Linux also clang, cmake, ninja, the GTK 3,
+libmpv and libepoxy headers. `.github/workflows/` shows the exact setup. The scripts
+can keep all of that in a dev container instead (`scripts/setup-devbox.sh` once,
+then `scripts/dev <command>` runs a command in it):
 
 ```sh
 scripts/dev cargo test                       # core tests (~20 s after a change)
@@ -50,7 +47,7 @@ scripts/dev cargo test --workspace --test core timeline   # one area: seconds
 scripts/dev cargo clippy --workspace
 scripts/build-desktop                        # desktop profile build, quick to rebuild
 scripts/build-flatpak                        # once: the Flatpak runtime with libmpv (minutes)
-scripts/run-desktop --profile                # runs the build on the host, inside the Flatpak
+scripts/run-desktop --profile                # runs the build inside the Flatpak's runtime
 scripts/build-flatpak --dist                 # shareable target/flatpak/tessera.flatpak
 scripts/build-desktop --dist                 # release build as shipped (full LTO, slow)
 scripts/build-android --install              # Android release APK (arm64, no LTO) onto the phone (adb)
@@ -83,7 +80,7 @@ too. How it works and the one-time setup: [RELEASING.md](RELEASING.md).
 - [x] Avatars & media via authenticated media; photos and files (send, save, open)
 - [x] Adaptive layout: phone list→chat, desktop two panes
 - [x] New chats, groups, joining by address/link, invitations
-- [x] Notifications (desktop while running; Android via UnifiedPush, e.g. ntfy)
+- [x] Notifications (desktop while running; Android via UnifiedPush)
 - [x] Chat info (name, topic, members, invite, leave, per-chat notifications) and profiles (message, ignore, remove, ban)
 - [x] Verifying other people (emoji, in the direct chat); warning when their identity changes
 - [x] Settings: own profile, sessions (verify, rename, sign out), notifications per device, push distributor

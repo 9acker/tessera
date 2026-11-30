@@ -1,11 +1,12 @@
 # Tessera — notes for working on this repo
 
-A Matrix client, written from scratch, that should feel as easy as Signal/WhatsApp
-while doing what other clients lack: **image packs** (custom emoji + stickers, spec
+A Matrix client, written from scratch, that should feel as easy as any everyday
+messenger while doing what other clients lack: **image packs** (custom emoji + stickers, spec
 v1.19) and, next, **MatrixRTC calls**. Desktop and mobile from one codebase. The
 owner likes Rust; polish and smoothness matter more than feature count.
 
 README.md has setup and the roadmap; this file has the decisions and how to work.
+Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
 
 ## Architecture (decided, keep it)
 
@@ -21,7 +22,7 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 
 ## How to work (the user asked for this)
 
-- **Keep builds and tests light** — they run on the user's laptop.
+- **Keep builds and tests light** — they run on a developer machine.
   - While iterating: only the affected tests.
     `scripts/dev cargo test --workspace --test core <area>` (always `--workspace`;
     `-p tessera-core` resolves features differently and rebuilds matrix-sdk) and
@@ -30,10 +31,9 @@ README.md has setup and the roadmap; this file has the decisions and how to work
     Don't run clippy and tests in parallel. Never set `CARGO_INCREMENTAL=0`.
   - App builds: `scripts/build-desktop` (no LTO, ~10 s after a change).
     `scripts/build-desktop --dist` only for shipping (full LTO, minutes).
-- **Run the app on the host**: `scripts/run-desktop --profile`. The `tessera-dev`
-  distrobox has no GPU driver (software rendering = sluggish). The script runs a
-  private copy inside the Tessera Flatpak (its GNOME runtime + libmpv; the host has
-  no libmpv and gets nothing installed), refuses a second instance; log in
+- **Run the app**: `scripts/run-desktop --profile`. It runs a private copy inside
+  the Tessera Flatpak (its GNOME runtime + libmpv, so nothing needs installing
+  outside the dev container), refuses a second instance; log in
   `target/run/tessera.log` (`perf:` / `tessera::perf` lines). Claude may close and
   restart the app itself (kill only the PID of `target/run/bundle/tessera`).
 - **Flatpak** (`flatpak/chat.tessera.tessera.yml`, `scripts/build-flatpak`): needed
@@ -42,14 +42,15 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   libplacebo are built against `org.freedesktop.Sdk//25.08` (GNOME 49's base) to
   skip the GNOME SDK download; cached in `target/flatpak/state`. The Flatpak's data
   lives in `~/.var/app/chat.tessera.tessera` (its own session).
-- **Android** (test phone: Pixel 10, Android 17, USB; the box sees it via `adb`):
+- **Android** (a phone over USB, seen via `adb`):
   `scripts/build-android --install` = release APK for arm64 without LTO, installed
   over adb (`--dist` for full LTO). First build ~15 min, then minutes. Quick check:
   `scripts/dev adb logcat --pid=$(scripts/dev adb shell pidof chat.tessera.tessera)`;
   Rust panics don't reach logcat (stderr is dropped), they show in the UI as
   `AnyhowException`; `scripts/dev bash -lc 'adb exec-out screencap -p > target/run/phone.png'`
-  for a screenshot (the box can't write the host's `/tmp`). No emulator (user's choice).
-- Everything else runs inside the box via `scripts/dev …`.
+  for a screenshot.
+- Everything else runs through `scripts/dev …`, in the dev container that
+  `scripts/setup-devbox.sh` sets up.
 - Commit when a feature is done and green; the user wants to try each step in the app.
 - Talk to the user in German; code, comments, commits and docs in English.
 
@@ -111,7 +112,7 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 - **Notifications** follow the server's push rules (`register_notification_handler`
   in sync); one notification per chat (last 4 lines), none for the chat on screen
   while focused, none for events from before app start; deduplicated by event ID.
-- **Push (Android)**: UnifiedPush, the user self-hosts **ntfy**. The endpoint comes
+- **Push (Android)**: UnifiedPush with a distributor app of the user's choice. The endpoint comes
   from the distributor app; gateway = the endpoint's own `/_matrix/push/v1/notify` if
   it answers `{"unifiedpush":{"gateway":"matrix"}}`, else the public UnifiedPush
   gateway. Pusher format `event_id_only` (no message text leaves the server); the
@@ -120,18 +121,18 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   `app/rust/src/api/client.rs`), because two engines must never open the store twice.
   Desktop needs no push: the running app syncs.
 - **Video/audio**: one API (`video_player`) everywhere; Android uses ExoPlayer, Linux
-  libmpv via `video_player_media_kit` (libmpv comes with the Flatpak; the box has
-  `mpv-devel` to build against). mimalloc from media_kit is off.
+  libmpv via `video_player_media_kit` (libmpv comes with the Flatpak; the dev
+  container has its headers to build against). mimalloc from media_kit is off.
   Media is downloaded once into `<account>/media/` and played from there; one
   player at a time (`NowPlaying`). Rust can't decode video, so for sending the app
   probes size, length and a frame (Linux: mpv screenshot; Android:
   `video_thumbnail`) and Rust scales and attaches it. Received videos without a
-  preview (WhatsApp bridge) get one made locally (`LocalPreviews`: ≤ 20 MB right
+  preview (some bridges send none) get one made locally (`LocalPreviews`: ≤ 20 MB right
   away, bigger once played; saved as `.tessera-preview.*` next to the cached file).
   `third_party/media_kit_video` is patched so Linux video renders on the GPU
   (Flutter's EGL context isn't current on the platform thread); see its
   "Tessera patch" comments, drop when upstream fixes it. Don't add plugins that link
-  FFmpeg directly: the box's FFmpeg soname differs from the host's.
+  FFmpeg directly: the FFmpeg they'd build against isn't the one the app runs with.
 - **Android native init**: `TesseraApplication` (not `MainActivity`, so a headless
   push start gets it too) hands the context to Rust before Dart starts it:
   `Keyring.initializeNdkContext` (android-native-keyring-store) and
@@ -187,7 +188,7 @@ the closing animation).
 
 Chat list: mark read/unread, pin, low priority (2026-11-30).
 
-Android: runs on the Pixel 10 (login, sync, chat list; 2026-11-30). Not yet
+Android: runs on a real phone (login, sync, chat list; 2026-11-30). Not yet
 verified there: the rest of the app, UnifiedPush end to end.
 
 Open / next ideas: bring window to front on notification click, then **milestone 2:

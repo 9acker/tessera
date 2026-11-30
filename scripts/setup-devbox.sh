@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time creation of the `tessera-dev` distrobox with the full toolchain.
+# One-time creation of the dev container with the full toolchain.
 # Run on the host (not inside a Flatpak). Idempotent.
 set -euo pipefail
 BOX=tessera-dev

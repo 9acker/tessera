@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Linux app for trying it out locally, in the tessera-dev box.
+# Builds the Linux app for trying it out locally, in the dev container.
 #
 #   scripts/build-desktop              # profile build (optimised, Dart profiler on)
 #   scripts/build-desktop --release    # release build

@@ -249,8 +249,8 @@ class NetworkPlatform {
   }
 }
 
-/// A preview made here, for videos sent without one (e.g. through a WhatsApp
-/// bridge): a frame, plus the size and length the message may lack.
+/// A preview made here, for videos sent without one (some bridges do that): a
+/// frame, plus the size and length the message may lack.
 @immutable
 class LocalPreview {
   const LocalPreview({

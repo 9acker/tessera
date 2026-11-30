@@ -8,3 +8,6 @@
 *.jks
 *.keystore
 key.properties
+
+# Notes about the local machine (see CLAUDE.md)
+CLAUDE.local.md
