@@ -2,8 +2,8 @@
 # Writes app/assets/licenses/rust.json (and a copy of LICENSE next to it): the license texts of the Rust crates built
 # into the app, grouped by text, for the app's licenses page (Flutter collects
 # the Dart packages' licenses itself). Run after changing Rust dependencies;
-# CI fails while it's out of date. Needs cargo-about (in the box:
-# `cargo install cargo-about --locked --features cli`).
+# CI fails while it's out of date. Needs cargo-about
+# (`cargo install cargo-about --locked --features cli`).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out="$root/app/assets/licenses/rust.json"

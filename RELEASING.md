@@ -55,7 +55,7 @@ main, so it always grows.
 
 Tessera is GPL-3.0-or-later with an OpenSSL exception (README.md). After changing
 Rust dependencies run `scripts/licenses` (needs `cargo install cargo-about --locked
---features cli` in the box) and commit `app/assets/licenses/`; CI fails while it's
+--features cli`) and commit `app/assets/licenses/`; CI fails while it's
 stale, and on a crate whose license `about.toml` doesn't accept. Check a new
 license is GPL-3.0-compatible before adding it there. Dart packages' licenses are
 collected by Flutter itself (check new ones by hand: no GPL-incompatible ones).

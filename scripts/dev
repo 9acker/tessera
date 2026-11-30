@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Runs a command inside the `tessera-dev` distrobox, from anywhere
-# (host shell, VS Code Flatpak terminal, or already inside the box).
+# Runs a command inside the dev container (scripts/setup-devbox.sh), from
+# anywhere: a host shell, a sandboxed terminal, or already inside it.
 #
 #   scripts/dev cargo test
 #   scripts/dev flutter run -d linux        # cwd is mapped, so run from app/ for flutter
-#   scripts/dev                              # interactive shell in the box
+#   scripts/dev                              # interactive shell in it
 set -euo pipefail
 BOX=tessera-dev
 cmd=("$@")

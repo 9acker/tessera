@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Android app (arm64, the phones we use) in the tessera-dev box.
+# Builds the Android app (arm64, nearly every current phone) in the dev container.
 #
 #   scripts/build-android              # release APK, quick: Rust without LTO
 #   scripts/build-android --install    # … and install it on the phone plugged in (adb)

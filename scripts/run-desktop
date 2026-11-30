@@ -6,17 +6,17 @@
 #   scripts/run-desktop --profile    # profile build: optimised, with the Dart profiler
 #   scripts/run-desktop --release    # release build (flutter build linux --release)
 #
-# The app always runs on the host, not in the tessera-dev box: the box has no GPU
-# driver, so Flutter fell back to Mesa's software renderer (llvmpipe) and drew every
-# frame on the CPU, which made everything sluggish. On the host it runs inside the
-# Tessera Flatpak, which brings libmpv (the host has none).
+# The app runs on the host, not in the dev container: a container usually has no
+# GPU driver, so Flutter falls back to Mesa's software renderer (llvmpipe) and
+# draws every frame on the CPU, which makes everything sluggish. On the host it
+# runs inside the Tessera Flatpak, which brings libmpv.
 #
 # Refuses to start a second instance: two processes on one account would share the
 # encrypted store.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 
-# Hop to the host first (from the VS Code Flatpak or from inside the box).
+# Hop to the host first (from a sandboxed terminal or from the dev container).
 if [ -f /.flatpak-info ]; then
   exec flatpak-spawn --host "$0" "$@"
 elif [ -f /run/.containerenv ]; then

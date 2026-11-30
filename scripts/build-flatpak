@@ -21,7 +21,7 @@ if [ "${1:-}" = --dist ]; then
   args=(--dist)
 fi
 
-# The app is built in the tessera-dev box (the script hops there itself).
+# The app is built in the dev container (the script hops there itself).
 "$root/scripts/build-desktop" "${args[@]}"
 
 host() {

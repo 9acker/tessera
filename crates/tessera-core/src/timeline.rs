@@ -259,8 +259,7 @@ impl RoomTimeline {
     }
 
     /// Sliding sync loads room members lazily, so a sender's member event can be
-    /// missing (common in bridged rooms with many ghost users, e.g. WhatsApp's
-    /// `whatsapp_lid-…`); the timeline then has no profile and we'd show the raw
+    /// missing (common in bridged rooms with many ghost users); the timeline then has no profile and we'd show the raw
     /// user ID. Loads the full member list once, in the background; the SDK then
     /// fills in the missing profiles and sends the changed items.
     fn fetch_members_if_needed<'a>(
