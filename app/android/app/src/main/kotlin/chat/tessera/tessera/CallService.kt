@@ -1,0 +1,80 @@
+package chat.tessera.tessera
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+
+/**
+ * Keeps a call alive while the app is in the background: Android cuts the
+ * microphone and camera of apps without a foreground service of that type.
+ * Started by the app (through MainActivity's "tessera/call_service" channel)
+ * when a call connects, stopped when it ends.
+ */
+class CallService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Call"
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Ongoing calls", NotificationManager.IMPORTANCE_LOW)
+        )
+        val open = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle(title)
+            .setContentText("Call in progress")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_CALL)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Only the types whose permission was granted, or Android refuses.
+            var types = 0
+            if (granted(android.Manifest.permission.RECORD_AUDIO)) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            }
+            if (granted(android.Manifest.permission.CAMERA)) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            }
+            if (types == 0) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            startForeground(NOTIFICATION_ID, notification, types)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun granted(permission: String) =
+        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    companion object {
+        private const val CHANNEL = "calls"
+        private const val NOTIFICATION_ID = 7001
+        private const val EXTRA_TITLE = "title"
+
+        fun start(context: Context, title: String) {
+            val intent = Intent(context, CallService::class.java).putExtra(EXTRA_TITLE, title)
+            context.startForegroundService(intent)
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, CallService::class.java))
+        }
+    }
+}

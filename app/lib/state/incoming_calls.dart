@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/calls.dart';
 import '../src/rust/api/client.dart';
 import 'call.dart';
+import 'ringtone.dart';
 
 /// The call ringing right now, if any. Rings stop when they expire, when the
 /// user answers or declines (here or on another device), or when the caller
@@ -35,6 +36,7 @@ class IncomingCalls extends ChangeNotifier {
     _stop(notify: false);
     _ringing = r;
     _expiry = Timer(Duration(milliseconds: left), _stop);
+    unawaited(Ringtone.start());
     var seenCaller = false;
     final me = client.userId();
     _participants = client.watchCall(roomId: r.roomId).listen((users) {
@@ -52,6 +54,7 @@ class IncomingCalls extends ChangeNotifier {
     _participants = null;
     if (_ringing == null) return;
     _ringing = null;
+    unawaited(Ringtone.stop());
     if (notify) notifyListeners();
   }
 

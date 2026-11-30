@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/calls.dart';
@@ -57,6 +58,22 @@ class CallPlatform {
     Stream<CallMediaKey>? keys,
   })
   connect = LiveKitMedia.connect;
+
+  /// Keeps the call alive in the background (Android: a foreground service),
+  /// or lets go of that ([on] false). [title] names the call in the system's
+  /// notification.
+  static Future<void> Function(bool on, String title) keepAlive = _keepAlive;
+
+  static const _service = MethodChannel('tessera/call_service');
+
+  static Future<void> _keepAlive(bool on, String title) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _service.invokeMethod(on ? 'start' : 'stop', {'title': title});
+    } catch (e) {
+      debugPrint('call: keep-alive ${on ? 'start' : 'stop'} failed: $e');
+    }
+  }
 }
 
 enum CallStatus { connecting, connected, ended, failed }
@@ -118,6 +135,7 @@ class CallController extends ChangeNotifier {
       }
       _media = media..addListener(notifyListeners);
       status = CallStatus.connected;
+      unawaited(CallPlatform.keepAlive(true, roomName));
       notifyListeners();
       unawaited(media.lost.then((_) => _end(CallStatus.ended)));
     } catch (e) {
@@ -136,6 +154,7 @@ class CallController extends ChangeNotifier {
     final media = _media;
     _media = null;
     media?.removeListener(notifyListeners);
+    if (media != null) unawaited(CallPlatform.keepAlive(false, roomName));
     try {
       await media?.disconnect();
     } catch (e) {

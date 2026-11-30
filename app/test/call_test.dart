@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/calls.dart';
 import 'package:tessera/state/call.dart';
+import 'package:tessera/state/ringtone.dart';
 import 'package:tessera/state/session.dart';
 
 import 'fake_rust.dart';
@@ -73,9 +75,17 @@ Future<void> home(WidgetTester tester, {int inCall = 0}) async {
 void main() {
   late List<FakeMedia> media;
 
+  late List<bool> keptAlive;
+  late int ringing;
+
   setUp(() {
     rust = installFakeRust();
     media = [];
+    keptAlive = [];
+    CallPlatform.keepAlive = (on, title) async => keptAlive.add(on);
+    ringing = 0;
+    Ringtone.start = () async => ringing++;
+    Ringtone.stop = () async => ringing--;
     CallPlatform.connect =
         ({required url, required token, required video, keys}) async {
           final m = FakeMedia(video, keys);
@@ -117,6 +127,7 @@ void main() {
     await settle(tester);
     expect(media.single.disconnects, 1);
     expect(rust.client.calls.single.leaves, 1);
+    expect(keptAlive, [true, false], reason: 'background service on, off');
     expect(CallController.current.value, isNull);
     expect(find.text('You'), findsNothing, reason: 'the call screen closed');
   });
@@ -212,9 +223,11 @@ void main() {
       await settle(tester);
       expect(card, findsOneWidget);
       expect(find.text('Bob'), findsOneWidget);
+      expect(ringing, 1, reason: 'it rings');
       await tester.tap(find.byKey(const ValueKey('accept-call')));
       await settle(tester);
       expect(card, findsNothing);
+      expect(ringing, 0, reason: 'answering silences it');
       expect(rust.client.calls.single.video, isTrue);
       expect(find.text('You'), findsOneWidget, reason: 'the call screen');
     });
@@ -271,7 +284,18 @@ void main() {
       expect(card, findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       expect(card, findsNothing, reason: 'rang out');
+      expect(ringing, 0);
     });
+  });
+
+  test('the chime is a valid, loopable WAV', () {
+    final wav = chimeWav();
+    expect(String.fromCharCodes(wav.sublist(0, 4)), 'RIFF');
+    expect(String.fromCharCodes(wav.sublist(8, 12)), 'WAVE');
+    final data = ByteData.sublistView(wav);
+    expect(data.getUint32(40, Endian.little), wav.length - 44);
+    // Silent at the loop point: no click when it starts over.
+    expect(data.getInt16(wav.length - 2, Endian.little).abs(), lessThan(50));
   });
 
   test('LiveKit identities map to Matrix users', () {

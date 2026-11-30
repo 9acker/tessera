@@ -96,7 +96,8 @@ too. How it works and the one-time setup: [RELEASING.md](RELEASING.md).
 - [x] Join/start/leave calls, call screen with mic and camera, call shown in the chat list
 - [x] End-to-end encrypted media (per-participant keys, Element Call's key exchange)
 - [x] Incoming calls ring (answer, decline; stops when handled elsewhere)
-- [ ] Ringtone, Android foreground service and lock-screen ringing
+- [x] Ringtone; calls keep running in the background on Android
+- [ ] Ringing on the Android lock screen when the app is closed
 - [ ] Screen sharing
 
 ## License

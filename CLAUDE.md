@@ -157,7 +157,11 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   within its lifetime, rings (`IncomingCalls`, a card above the navigator, so no
   tooltips there); it stops on our own `m.rtc.decline`, when our user shows up
   in the call (answered elsewhere), when the caller's membership goes, or at
-  expiry. System notifications say "📞 Incoming call".
+  expiry. System notifications say "📞 Incoming call". Ringtone (`Ringtone`):
+  Android plays the user's ringtone (`MainActivity`, channel
+  `tessera/call_service`), Linux/macOS a chime synthesized in Dart (no sound file
+  to license), Windows none. Android keeps calls alive in the background with
+  `CallService` (foreground service, types microphone|camera as granted).
 - **Android native init**: `TesseraApplication` (not `MainActivity`, so a headless
   push start gets it too) hands the context to Rust before Dart starts it:
   `Keyring.initializeNdkContext` (android-native-keyring-store) and
@@ -218,8 +222,9 @@ verified there: the rest of the app, UnifiedPush end to end.
 
 Calls (branch `calls`, 2026-11-30): join/start/leave, call screen (grid, mic,
 camera, hang up), call indicator in list and header, E2EE media keys, incoming
-calls ring (answer/decline). Not yet: ringtone, Android foreground service and
-lock-screen ringing, screen share. Not yet tried against
+calls ring (answer/decline) with a ringtone, Android foreground service. Not
+yet: ringing on the Android lock screen / from a push while the app is closed,
+screen share. Android parts are built but not tried on the phone yet. Not yet tried against
 Element X/Element Call on a real server.
 
 Open / next ideas: bring window to front on notification click. Postponed by the user: own pack creation/editing, drag & drop / paste of
