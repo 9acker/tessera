@@ -53,8 +53,10 @@ scripts/build-flatpak                        # once: the Flatpak runtime with li
 scripts/run-desktop --profile                # runs the build on the host, inside the Flatpak
 scripts/build-flatpak --dist                 # shareable target/flatpak/tessera.flatpak
 scripts/build-desktop --dist                 # release build as shipped (full LTO, slow)
+scripts/build-android --install              # Android release APK (arm64, no LTO) onto the phone (adb)
+scripts/build-android --dist                 # Android APK as shipped (full LTO, slow)
 cd app
-../scripts/dev flutter run -d <android-id>   # phone (adb devices)
+../scripts/dev flutter run -d <android-id>   # phone with hot reload (debug, adb devices)
 ../scripts/dev flutter_rust_bridge_codegen generate   # after changing app/rust/src/api
 ../scripts/dev flutter test integration_test -d linux
 ```

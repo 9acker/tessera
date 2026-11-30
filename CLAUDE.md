@@ -42,6 +42,13 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   libplacebo are built against `org.freedesktop.Sdk//25.08` (GNOME 49's base) to
   skip the GNOME SDK download; cached in `target/flatpak/state`. The Flatpak's data
   lives in `~/.var/app/chat.tessera.tessera` (its own session).
+- **Android** (test phone: Pixel 10, Android 17, USB; the box sees it via `adb`):
+  `scripts/build-android --install` = release APK for arm64 without LTO, installed
+  over adb (`--dist` for full LTO). First build ~15 min, then minutes. Quick check:
+  `scripts/dev adb logcat --pid=$(scripts/dev adb shell pidof chat.tessera.tessera)`;
+  Rust panics don't reach logcat (stderr is dropped), they show in the UI as
+  `AnyhowException`; `scripts/dev bash -lc 'adb exec-out screencap -p > target/run/phone.png'`
+  for a screenshot (the box can't write the host's `/tmp`). No emulator (user's choice).
 - Everything else runs inside the box via `scripts/dev …`.
 - Commit when a feature is done and green; the user wants to try each step in the app.
 - Talk to the user in German; code, comments, commits and docs in English.
@@ -113,6 +120,19 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   (Flutter's EGL context isn't current on the platform thread); see its
   "Tessera patch" comments, drop when upstream fixes it. Don't add plugins that link
   FFmpeg directly: the box's FFmpeg soname differs from the host's.
+- **Android native init**: `TesseraApplication` (not `MainActivity`, so a headless
+  push start gets it too) hands the context to Rust before Dart starts it:
+  `Keyring.initializeNdkContext` (android-native-keyring-store) and
+  `NativeInit.initTls` → `app/rust/src/android.rs` → `rustls_platform_verifier::android::init_with_env`.
+  Without the latter every HTTPS request panics ("Expect rustls-platform-verifier to
+  be initialized"). The verifier's Kotlin half is the `org.rustls:rustls-platform-verifier`
+  AAR from its GitHub Maven repo, version read from `Cargo.lock`
+  (`rustls-platform-verifier-android`) in `app/android/app/build.gradle.kts`.
+- **Android build quirks** (each has a comment where it lives): `window_manager`
+  overridden to ^0.7.1 in `pubspec.yaml` (`unifiedpush_linux` pins 0.6, whose
+  nativeapi 0.5 uses an Isolate API Dart 3.14 removed; Flutter compiles every
+  platform's plugin Dart code, so Android broke); `compileSdk` ≥ 37 (androidx.core
+  1.19); `rust_builder/cargokit/gradle/plugin.gradle` parses `android-37.0`.
 - Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
   sync is stopped before exit.
 
@@ -132,7 +152,8 @@ chat pictures, video previews (received and sent) and an in-app player for video
 (it owns the controllers; disposing them right after `showDialog` crashes during
 the closing animation).
 
-Not yet verified on a real phone: the Android build and UnifiedPush end to end.
+Android: builds and starts on the Pixel 10 (2026-11-29). Not yet verified there:
+login after the TLS fix, the rest of the app, UnifiedPush end to end.
 
 Open / next ideas: bring window to front on notification click, then **milestone 2:
 calls**. Postponed by the user: own pack creation/editing, drag & drop / paste of

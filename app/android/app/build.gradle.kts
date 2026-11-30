@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "chat.tessera.tessera"
-    compileSdk = flutter.compileSdkVersion
+    // androidx.core 1.19 (via flutter_local_notifications) needs 37; flutter default is 36.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -50,6 +51,35 @@ flutter {
     source = "../.."
 }
 
+// Kotlin half of rustls-platform-verifier (TLS certificate checks through Android).
+// Its version must equal the `rustls-platform-verifier-android` crate in Cargo.lock.
+repositories {
+    maven {
+        url = uri("https://github.com/rustls/rustls-platform-verifier/raw/maven-archive/android-release-support/maven/")
+    }
+}
+
+abstract class RustlsVersion : ValueSource<String, RustlsVersion.Params> {
+    interface Params : ValueSourceParameters {
+        val lockFile: RegularFileProperty
+    }
+
+    override fun obtain(): String {
+        val crate = "rustls-platform-verifier-android"
+        val lines = parameters.lockFile.get().asFile.readLines()
+        val idx = lines.indexOfFirst { it.trim() == "name = \"$crate\"" }
+        return lines.drop(idx + 1).takeIf { idx >= 0 }
+            ?.firstOrNull { it.trimStart().startsWith("version = ") }
+            ?.substringAfter('"')?.substringBefore('"')
+            ?: error("$crate not found in Cargo.lock")
+    }
+}
+
+val rustlsPlatformVerifierVersion = providers.of(RustlsVersion::class.java) {
+    parameters.lockFile.set(rootProject.layout.projectDirectory.file("../../Cargo.lock"))
+}
+
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation("org.rustls:rustls-platform-verifier:${rustlsPlatformVerifierVersion.get()}")
 }

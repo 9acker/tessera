@@ -20,5 +20,10 @@ tracing.workspace = true
 serde_json.workspace = true
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
 
+[target.'cfg(target_os = "android")'.dependencies]
+# Same versions as matrix-sdk's reqwest pulls in; only to call the verifier's init.
+jni = "0.22.4"
+rustls-platform-verifier = "0.7.1"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
