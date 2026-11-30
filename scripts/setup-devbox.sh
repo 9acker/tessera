@@ -12,7 +12,7 @@ distrobox enter "$BOX" -- bash -lc "$(cat <<SETUP
 set -euo pipefail
 sudo dnf install -y -q clang lld cmake ninja-build pkgconf-pkg-config gtk3-devel xz-devel \
   libstdc++-static openssl-devel sqlite-devel libsecret-devel mpv-devel libepoxy-devel \
-  java-21-openjdk-devel unzip which file git
+  java-21-openjdk-devel unzip which file git gh
 
 sudo tee /etc/profile.d/tessera-dev.sh >/dev/null <<'EOP'
 export PATH="\$HOME/.cargo/bin:\$HOME/dev/sdk/flutter/bin:\$HOME/.pub-cache/bin:\$HOME/Android/Sdk/cmdline-tools/latest/bin:\$HOME/Android/Sdk/platform-tools:\$PATH"
