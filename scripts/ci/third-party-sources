@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Packs the exact sources of the libraries the Flatpak builds and ships (libass,
+# libplacebo, mpv) into one tarball for the release: libmpv is GPL and
+# libplacebo LGPL, so their source goes along with the binaries. How they're
+# built is the Flatpak manifest itself, which is in Tessera's source.
+#
+#   scripts/ci/third-party-sources <out.tar.gz>
+#
+# Reads flatpak/chat.tessera.tessera.yml; archives are checked against their
+# sha256, git sources are checked out at their commit with submodules.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+out=$(realpath -m "$1")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/sources"
+
+# module<TAB>type<TAB>url<TAB>sha256-or-commit, for each archive/git source
+python3 - "$root/flatpak/chat.tessera.tessera.yml" > "$work/list" <<'EOF'
+import re, sys
+module, src = None, None
+def flush():
+    if src and src.get("type") in ("archive", "git"):
+        print("\t".join([module, src["type"], src["url"], src.get("sha256") or src.get("commit", "")]))
+for line in open(sys.argv[1]):
+    if m := re.match(r"^  - name: (\S+)", line):
+        flush(); module, src = m[1], None
+    elif m := re.match(r"^      - type: (\S+)", line):
+        flush(); src = {"type": m[1]}
+    elif src is not None and (m := re.match(r"^        (url|sha256|commit): (\S+)", line)):
+        src[m[1]] = m[2]
+flush()
+EOF
+
+while IFS=$'\t' read -r module type url ref; do
+  echo "$module: $url"
+  case "$type" in
+    archive)
+      name=$(basename "$url")
+      [[ $name == "$module"* ]] || name="$module-$name"
+      file="$work/sources/$name"
+      curl -fsSL --retry 3 -o "$file" "$url"
+      echo "$ref  $file" | sha256sum -c --quiet
+      ;;
+    git)
+      dir="$work/$module"
+      git clone --quiet --filter=blob:none --no-checkout "$url" "$dir"
+      git -C "$dir" checkout --quiet "$ref"
+      git -C "$dir" submodule update --quiet --init --recursive --depth 1
+      tar -C "$work" --exclude-vcs -czf "$work/sources/$module-$ref.tar.gz" "$module"
+      ;;
+  esac
+done < "$work/list"
+
+cp "$root/flatpak/chat.tessera.tessera.yml" "$work/sources/"
+cat > "$work/sources/README.txt" <<EOF
+Sources of the third-party libraries built into the Tessera Flatpak, exactly as
+built: libass (ISC), libplacebo (LGPL-2.1-or-later) and mpv/libmpv
+(GPL-2.0-or-later). How they are built: chat.tessera.tessera.yml (the Flatpak
+manifest, also in Tessera's own source). Their license texts are installed in
+the Flatpak under /app/share/licenses/chat.tessera.tessera/.
+EOF
+tar -C "$work" -czf "$out" sources
+echo "$out ($(du -h "$out" | cut -f1))"

@@ -8,6 +8,7 @@ import 'perf.dart';
 import 'src/rust/frb_generated.dart';
 import 'state/push.dart';
 import 'state/session.dart';
+import 'widgets/about.dart';
 
 Future<void> main(List<String> args) async {
   Perf.appStart; // start the clock
@@ -23,8 +24,10 @@ Future<void> main(List<String> args) async {
   }
   if (background) return;
 
-  // Desktop plays video and audio through libmpv; Android keeps ExoPlayer.
-  VideoPlayerMediaKit.ensureInitialized(linux: true, windows: true);
+  // Linux plays video and audio through libmpv; Android keeps ExoPlayer;
+  // Windows opens them in the system player (PlayerPlatform.inApp).
+  VideoPlayerMediaKit.ensureInitialized(linux: true);
+  registerLicenses();
   Perf.watchFrames();
   runApp(TesseraApp(session: session));
   await session.restore();

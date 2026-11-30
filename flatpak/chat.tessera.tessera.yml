@@ -85,3 +85,7 @@ modules:
         path: chat.tessera.tessera.metainfo.xml
       - type: file
         path: chat.tessera.tessera.svg
+      # flatpak-builder installs it to /app/share/licenses/<id>/tessera, like the
+      # libraries' own license files.
+      - type: file
+        path: ../LICENSE

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Writes app/assets/licenses/rust.json (and a copy of LICENSE next to it): the license texts of the Rust crates built
+# into the app, grouped by text, for the app's licenses page (Flutter collects
+# the Dart packages' licenses itself). Run after changing Rust dependencies;
+# CI fails while it's out of date. Needs cargo-about (in the box:
+# `cargo install cargo-about --locked --features cli`).
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+out="$root/app/assets/licenses/rust.json"
+mkdir -p "$(dirname "$out")"
+
+run() { if [ -n "${CI:-}" ]; then "$@"; else "$root/scripts/dev" "$@"; fi; }
+
+run cargo about generate --manifest-path "$root/Cargo.toml" --workspace \
+  --config "$root/about.toml" --format json --fail \
+  | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+entries = {}
+for lic in data["licenses"]:
+    text = lic["text"].strip()
+    crates = entries.setdefault(text, set())
+    for used in lic["used_by"]:
+        c = used["crate"]
+        if c["name"] not in ("tessera-core", "tessera_bridge"):  # ours: LICENSE
+            crates.add(c["name"])
+result = sorted(
+    ({"crates": sorted(crates), "text": text} for text, crates in entries.items() if crates),
+    key=lambda e: e["crates"][0],
+)
+json.dump(result, sys.stdout, indent=1, ensure_ascii=False, sort_keys=True)
+sys.stdout.write("\n")
+' > "$out"
+# The GPL's text goes along with the app (assets can't point outside app/).
+cp "$root/LICENSE" "$root/app/assets/licenses/GPL-3.0.txt"
+echo "$out: $(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$out") license texts"

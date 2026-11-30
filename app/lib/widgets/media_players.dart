@@ -203,6 +203,7 @@ Future<void> openVideo(BuildContext context, ChatMessage m) async {
   final navigator = Navigator.of(context);
   try {
     final path = await downloads.playable(handle, m.text);
+    if (!PlayerPlatform.inApp) return await FilePlatform.open(path);
     final player = await PlayerPlatform.open(path);
     NowPlaying.start(m.key, player);
     await navigator.push(
@@ -446,6 +447,7 @@ class _AudioTileState extends State<AudioTile> {
     setState(() => _loading = true);
     try {
       final path = await downloads.playable(handle, m.text);
+      if (!PlayerPlatform.inApp) return await FilePlatform.open(path);
       final player = await PlayerPlatform.open(path);
       NowPlaying.start(m.key, player);
       await player.play();

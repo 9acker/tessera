@@ -92,3 +92,32 @@ too. How it works and the one-time setup: [RELEASING.md](RELEASING.md).
 - [ ] OIDC login (next-gen auth / MAS)
 
 **Milestone 2: calls** (MatrixRTC, MSC4143/4195/4196 via matrix-rust-rtc + LiveKit)
+
+## License
+
+Copyright © 2026 The Tessera contributors
+
+Tessera is free software: you can redistribute it and/or modify it under the terms
+of the GNU General Public License as published by the Free Software Foundation,
+either version 3 of the License, or (at your option) any later version. It is
+distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without
+even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+See [LICENSE](LICENSE) for the full text.
+
+**Additional permission under GNU GPL version 3 section 7:** If you modify this
+Program, or any covered work, by linking or combining it with OpenSSL or BoringSSL
+(or a modified version of those libraries), containing parts covered by the terms
+of the OpenSSL License or the SSLeay License, the licensors of this Program grant
+you additional permission to convey the resulting work. Corresponding Source for a
+non-source form of such a combination shall include the source code for the parts
+of OpenSSL or BoringSSL used as well as that of the covered work.
+
+(Why: UnifiedPush pulls in `webcrypto`, which builds an older BoringSSL under the
+OpenSSL/SSLeay licenses; those are not GPL-compatible on their own.)
+
+Contributions are accepted under the same terms, including the additional
+permission above.
+
+Third-party licenses: the app's *Settings → About Tessera → View licenses* lists
+every Dart package and Rust crate built in. Releases also carry the sources of
+libmpv, libplacebo and libass that the Flatpak ships.

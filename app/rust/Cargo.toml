@@ -3,6 +3,7 @@ name = "tessera_bridge"
 description = "flutter_rust_bridge FFI layer between the Flutter app and tessera-core."
 version.workspace = true
 edition = "2021"
+license.workspace = true
 publish = false
 
 [lib]

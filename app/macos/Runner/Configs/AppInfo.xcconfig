@@ -11,4 +11,4 @@ PRODUCT_NAME = tessera
 PRODUCT_BUNDLE_IDENTIFIER = chat.tessera.tessera
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 chat.tessera. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 The Tessera contributors. GPL-3.0-or-later.

@@ -57,11 +57,15 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: package-*
           path: out
           merge-multiple: true
+      # The Flatpak ships libmpv (GPL) and libplacebo (LGPL): their sources go along.
+      - name: Third-party sources
+        run: scripts/ci/third-party-sources "out/tessera-$VERSION-third-party-sources.tar.gz"
       - name: Checksums
         working-directory: out
         run: sha256sum * > SHA256SUMS && cat SHA256SUMS

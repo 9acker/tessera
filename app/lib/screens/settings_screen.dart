@@ -4,6 +4,7 @@ import '../src/rust/api/account.dart';
 import '../src/rust/api/members.dart';
 import '../state/files.dart';
 import '../state/session.dart';
+import '../widgets/about.dart';
 import '../widgets/avatar.dart';
 import '../widgets/text_dialog.dart';
 import '../widgets/time_format.dart';
@@ -244,6 +245,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: Text('Sign out', style: TextStyle(color: scheme.error)),
             onTap: _signOut,
           ),
+          const AboutTile(),
         ],
       ),
     );

@@ -11,7 +11,9 @@ All in `.github/workflows/`:
 
 A release only happens when checks and all three builds pass. Its files:
 `tessera-X.Y.Z-x86_64.flatpak`, `tessera-X.Y.Z-android-arm64.apk`,
-`tessera-X.Y.Z-windows-x64.zip`, `SHA256SUMS`. The notes are generated from the merged PRs.
+`tessera-X.Y.Z-windows-x64.zip`, `tessera-X.Y.Z-third-party-sources.tar.gz`
+(the exact sources of libmpv, libplacebo and libass the Flatpak ships, as the
+GPL/LGPL require; `scripts/ci/third-party-sources`), `SHA256SUMS`. The notes are generated from the merged PRs.
 
 ## Versions
 
@@ -49,6 +51,15 @@ main, so it always grows.
    permissions" isn't needed; `release.yml` asks for `contents: write` itself. For a
    public repo, keep "Require approval for first-time contributors".
 
+## Licenses
+
+Tessera is GPL-3.0-or-later with an OpenSSL exception (README.md). After changing
+Rust dependencies run `scripts/licenses` (needs `cargo install cargo-about --locked
+--features cli` in the box) and commit `app/assets/licenses/`; CI fails while it's
+stale, and on a crate whose license `about.toml` doesn't accept. Check a new
+license is GPL-3.0-compatible before adding it there. Dart packages' licenses are
+collected by Flutter itself (check new ones by hand: no GPL-incompatible ones).
+
 ## Local builds
 
 Unchanged: `scripts/build-android`, `scripts/build-flatpak`, `scripts/build-desktop`.
@@ -60,5 +71,8 @@ switching between debug and release key means uninstalling first (and logging in
 ## Not covered yet
 
 - Windows: a zip to unpack, no installer, not code-signed (SmartScreen warns once).
+  No in-app player: videos and audio open in the system's player. media_kit's
+  prebuilt Windows libmpv is from 2023 (old FFmpeg) and its GPL sources aren't at
+  hand; building our own (LGPL, current FFmpeg) in CI would fix both.
 - iOS and macOS are not built.
 - The Flatpak bundle is single-file; no Flathub or own Flatpak repo yet.

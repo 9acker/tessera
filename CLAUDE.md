@@ -151,8 +151,16 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   builds the Flutter bundle on Ubuntu (libmpv-dev only to compile against) and packs it
   with the same manifest as `scripts/build-flatpak`. Android release signing comes from
   `TESSERA_KEYSTORE*` env vars (CI secrets); without them it falls back to the debug
-  key, which `release.yml` refuses. Windows gets libmpv from
-  `media_kit_libs_windows_video` and the MSVC runtime copied into the zip.
+  key, which `release.yml` refuses. The Windows zip carries the MSVC runtime.
+- **License: GPL-3.0-or-later + OpenSSL exception** (README.md), because
+  `webcrypto` (UnifiedPush) ships an old BoringSSL under OpenSSL/SSLeay terms.
+  The app's licenses page = Flutter's Dart notices + `app/assets/licenses/`
+  (`scripts/licenses`, cargo-about; CI checks it's current). Releases carry the
+  Flatpak's GPL/LGPL library sources (`scripts/ci/third-party-sources`). New
+  dependencies must be GPL-3.0-compatible.
+- **Windows has no in-app player** (`PlayerPlatform.inApp`): media_kit's prebuilt
+  Windows libmpv is from 2023 with no sources at hand; media opens in the system
+  player until we build our own libmpv.
 - Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
   sync is stopped before exit.
 

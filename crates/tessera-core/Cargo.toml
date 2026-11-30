@@ -4,6 +4,7 @@ description = "Matrix logic for Tessera: session, sync, timeline, image packs."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [lib]
 # No doc examples; rustdoc would still build a test binary for them.

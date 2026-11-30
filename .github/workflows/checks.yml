@@ -23,6 +23,14 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      # Also fails on a crate whose license isn't accepted in about.toml.
+      - name: Licenses page is up to date
+        run: |
+          scripts/licenses
+          git diff --exit-code -- app/assets/licenses
 
   flutter:
     runs-on: ubuntu-24.04

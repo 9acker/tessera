@@ -48,6 +48,11 @@ abstract class MediaPlayer extends ChangeNotifier {
 
 /// Platform parts, swappable in tests.
 class PlayerPlatform {
+  /// Whether videos and audio play in the app. Windows has no player yet: the
+  /// prebuilt libmpv for it is old (2023 FFmpeg) and its GPL sources aren't at
+  /// hand, so there they open in the system's player.
+  static bool inApp = !Platform.isWindows;
+
   /// Opens the local file at [path] for playing.
   static Future<MediaPlayer> Function(String path) open = _open;
 
