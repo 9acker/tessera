@@ -67,6 +67,15 @@ jobs:
       # app into the same bundle while the previous one may still be starting
       # (-j is ignored for integration tests). Expanded: the GitHub reporter
       # (default in CI) hides why a run fails.
+      # TEMPORARY diagnosis: what the app prints when it starts under Xvfb.
+      - name: Start the app (diagnosis)
+        continue-on-error: true
+        env:
+          RUST_BACKTRACE: "1"
+        run: |
+          set +e
+          xvfb-run -a timeout 20 build/linux/x64/debug/bundle/tessera; echo "exit=$?"
+          xvfb-run -a flutter test integration_test/simple_test.dart -d linux --verbose 2>&1 | tail -150
       - name: Integration tests
         run: |
           for test in integration_test/*_test.dart; do
