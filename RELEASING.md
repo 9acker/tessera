@@ -1,0 +1,64 @@
+# CI and releases
+
+All in `.github/workflows/`:
+
+| Workflow      | When                    | What                                                         |
+|---------------|-------------------------|--------------------------------------------------------------|
+| `pr.yml`      | every pull request      | checks + quick builds of all packages (no LTO), downloadable from the run page for 14 days |
+| `release.yml` | every push/merge to main (not docs-only) | checks + shipping builds, then tag `vX.Y.Z` and a GitHub release |
+| `checks.yml`  | called by both          | `cargo fmt`, clippy, Rust tests, frb bindings up to date, `flutter analyze`, Flutter tests, integration test on Linux |
+| `build.yml`   | called by both          | Flatpak (x86_64), Android APK (arm64), Windows zip (x64)     |
+
+A release only happens when checks and all three builds pass. Its files:
+`tessera-X.Y.Z-x86_64.flatpak`, `tessera-X.Y.Z-android-arm64.apk`,
+`tessera-X.Y.Z-windows-x64.zip`, `SHA256SUMS`. The notes are generated from the merged PRs.
+
+## Versions
+
+`scripts/ci/version` decides: MAJOR.MINOR come from `version:` in `app/pubspec.yaml`,
+the patch number counts the releases of that MINOR so far. So every merge to main
+makes the next patch release (0.1.0, 0.1.1, …); to start 0.2, change pubspec to
+`0.2.0+1` in a PR. The build number (Android `versionCode`) is the commit count of
+main, so it always grows.
+
+## One-time setup on GitHub
+
+1. **Android release key.** Make it once and keep it safe (password manager plus a
+   backup): if it's lost, no update can ever be installed over the app again.
+
+   ```sh
+   scripts/dev keytool -genkeypair -keystore tessera-release.jks -alias tessera \
+     -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Tessera"
+   base64 -w0 tessera-release.jks   # → ANDROID_KEYSTORE_BASE64
+   ```
+
+   Never commit it (`*.jks` is in `.gitignore`).
+
+2. **Repository secrets** (Settings → Secrets and variables → Actions):
+   `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
+   (`tessera`), `ANDROID_KEY_PASSWORD` (same as the store password unless you gave
+   the key its own). Without them, main fails at the Android build instead of
+   shipping a debug-signed APK. PR builds without them are debug-signed.
+
+3. **Protect main** (Settings → Rules → Rulesets → new branch ruleset for `main`):
+   require a pull request, require status checks `checks / rust`, `checks / flutter`
+   and the three `build / …` jobs, block force pushes. "Squash merge only" keeps the
+   generated release notes one line per PR.
+
+4. **Actions permissions** (Settings → Actions → General): "Read and write
+   permissions" isn't needed; `release.yml` asks for `contents: write` itself. For a
+   public repo, keep "Require approval for first-time contributors".
+
+## Local builds
+
+Unchanged: `scripts/build-android`, `scripts/build-flatpak`, `scripts/build-desktop`.
+To sign a local APK with the release key, set `TESSERA_KEYSTORE` (path),
+`TESSERA_KEYSTORE_PASSWORD`, `TESSERA_KEY_ALIAS` and `TESSERA_KEY_PASSWORD`.
+Note: an APK signed with another key can't be installed over the one on the phone;
+switching between debug and release key means uninstalling first (and logging in again).
+
+## Not covered yet
+
+- Windows: a zip to unpack, no installer, not code-signed (SmartScreen warns once).
+- iOS and macOS are not built.
+- The Flatpak bundle is single-file; no Flathub or own Flatpak repo yet.

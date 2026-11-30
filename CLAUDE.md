@@ -145,6 +145,14 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   nativeapi 0.5 uses an Isolate API Dart 3.14 removed; Flutter compiles every
   platform's plugin Dart code, so Android broke); `compileSdk` ≥ 37 (androidx.core
   1.19); `rust_builder/cargokit/gradle/plugin.gradle` parses `android-37.0`.
+- **CI/releases** (RELEASING.md): `pr.yml` and `release.yml` both call `checks.yml`
+  and `build.yml`. Every merge to main releases `vMAJOR.MINOR.<n>` (`scripts/ci/version`;
+  MAJOR.MINOR from `app/pubspec.yaml`, versionCode = commit count). The Flatpak job
+  builds the Flutter bundle on Ubuntu (libmpv-dev only to compile against) and packs it
+  with the same manifest as `scripts/build-flatpak`. Android release signing comes from
+  `TESSERA_KEYSTORE*` env vars (CI secrets); without them it falls back to the debug
+  key, which `release.yml` refuses. Windows gets libmpv from
+  `media_kit_libs_windows_video` and the MSVC runtime copied into the zip.
 - Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
   sync is stopped before exit.
 

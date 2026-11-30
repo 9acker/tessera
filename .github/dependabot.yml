@@ -1,0 +1,11 @@
+# Keeps the actions in .github/workflows current. Rust and Dart dependencies are
+# updated by hand (matrix-sdk upgrades need care).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

@@ -3,3 +3,8 @@
 .DS_Store
 .idea/
 !app/.idea/runConfigurations/
+
+# Android signing keys (see RELEASING.md)
+*.jks
+*.keystore
+key.properties

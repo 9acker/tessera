@@ -1,0 +1,195 @@
+# Builds the packages: Flatpak (Linux), APK (Android, arm64) and a zip (Windows).
+# Called by pr.yml (quick builds to try a PR) and release.yml (shipping builds).
+# Each package is uploaded as a workflow artifact named `package-<platform>`.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version name, e.g. 0.1.7 (scripts/ci/version)"
+        required: true
+        type: string
+      build_number:
+        description: "Build number (Android versionCode)"
+        required: true
+        type: string
+      dist:
+        description: "Shipping build: Rust with LTO, Android must be signed with the release key"
+        required: true
+        type: boolean
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+
+env:
+  CARGO_TERM_COLOR: always
+  FLUTTER_VERSION: "3.50.1"
+  # Like scripts/build-desktop: without --dist, no LTO and parallel codegen, so a
+  # PR build takes minutes less. Shipping builds use Cargo's release profile.
+  CARGO_PROFILE_RELEASE_LTO: ${{ inputs.dist && 'thin' || 'false' }}
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.dist && '1' || '16' }}
+  BUILD_ARGS: --release --build-name=${{ inputs.version }} --build-number=${{ inputs.build_number }}
+
+jobs:
+  linux-bundle:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> app/build/linux/x64/release/plugins/tessera_bridge/cargokit_build"
+          key: ${{ inputs.dist && 'dist' || 'quick' }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      # libmpv-dev only to compile against: at run time the Flatpak's libmpv is used.
+      - name: Linux build deps
+        run: >-
+          sudo apt-get update && sudo apt-get install -y lld clang cmake ninja-build
+          pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libepoxy-dev
+      - run: flutter build linux $BUILD_ARGS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-bundle
+          path: app/build/linux/x64/release/bundle
+          retention-days: 1
+
+  flatpak:
+    needs: linux-bundle
+    runs-on: ubuntu-24.04
+    # The manifest builds libmpv against the Freedesktop SDK 25.08 (GNOME 49's
+    # base); the GNOME 49 runtime itself is fetched from Flathub.
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-bundle
+          # Where the manifest expects it (scripts/build-flatpak copies it there).
+          path: target/flatpak/bundle
+      - name: Executable bits (lost in the artifact)
+        run: chmod +x target/flatpak/bundle/tessera
+      - name: Release in the metainfo
+        run: |
+          sed -i "s|</component>|  <releases>\n    <release version=\"${{ inputs.version }}\" date=\"$(date -u +%F)\"/>\n  </releases>\n</component>|" \
+            flatpak/chat.tessera.tessera.metainfo.xml
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          manifest-path: flatpak/chat.tessera.tessera.yml
+          bundle: tessera.flatpak
+          upload-artifact: false
+          # libass, libplacebo and mpv come from this cache unless the manifest changes.
+          cache-key: flatpak-${{ hashFiles('flatpak/chat.tessera.tessera.yml') }}
+      - run: mkdir -p out && mv tessera.flatpak "out/tessera-${{ inputs.version }}-x86_64.flatpak"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-flatpak
+          path: out/*
+          retention-days: ${{ inputs.dist && 7 || 14 }}
+
+  android:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> app/build/tessera_bridge/build"
+          key: ${{ inputs.dist && 'dist' || 'quick' }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Release key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "TESSERA_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          elif [ "${{ inputs.dist }}" = true ]; then
+            # A debug-signed release couldn't be updated by the real one later.
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not set; see RELEASING.md"
+            exit 1
+          else
+            echo "::notice::No release key: the APK is signed with a debug key"
+          fi
+      - name: Build APK
+        env:
+          TESSERA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TESSERA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TESSERA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build apk $BUILD_ARGS --target-platform android-arm64
+      - run: |
+          mkdir -p ../out
+          mv build/app/outputs/flutter-apk/app-release.apk \
+            "../out/tessera-${{ inputs.version }}-android-arm64.apk"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-android
+          path: out/*
+          retention-days: ${{ inputs.dist && 7 || 14 }}
+
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - run: git config --global core.longpaths true
+        working-directory: .
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> app/build/windows/x64/plugins/tessera_bridge/cargokit_build"
+          key: ${{ inputs.dist && 'dist' || 'quick' }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter build windows $BUILD_ARGS
+      # Flutter apps need the MSVC runtime; not every Windows has it installed.
+      - name: Bundle the MSVC runtime and zip
+        shell: pwsh
+        run: |
+          $app = "build\windows\x64\runner\Release"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" | Sort-Object FullName | Select-Object -Last 1
+          Copy-Item "$crt\msvcp140.dll", "$crt\vcruntime140.dll", "$crt\vcruntime140_1.dll" $app
+          New-Item -ItemType Directory -Force ..\out | Out-Null
+          Compress-Archive -Path "$app\*" -DestinationPath "..\out\tessera-${{ inputs.version }}-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-windows
+          path: out/*
+          retention-days: ${{ inputs.dist && 7 || 14 }}

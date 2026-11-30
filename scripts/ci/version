@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Prints the version of the next release, as `key=value` lines (CI appends them to
+# $GITHUB_OUTPUT):
+#
+#   version=0.1.7        MAJOR.MINOR from app/pubspec.yaml; patch = the number of
+#                        v<MAJOR>.<MINOR>.* tags already there (bump MINOR in
+#                        pubspec.yaml and patch starts at 0 again)
+#   build_number=412     commits on HEAD: always grows, so it serves as Android's
+#                        versionCode and Windows' build number
+#   tag=v0.1.7
+#
+# Needs the full history and the tags (actions/checkout with fetch-depth: 0).
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+
+base=$(sed -n 's/^version: *\([0-9]*\.[0-9]*\)\..*/\1/p' "$root/app/pubspec.yaml")
+[ -n "$base" ] || { echo "no version in app/pubspec.yaml" >&2; exit 1; }
+
+# The commit already has a release (workflow re-run): reuse its version.
+existing=$(git -C "$root" tag --points-at HEAD --list "v$base.*" | sort -V | tail -1)
+if [ -n "$existing" ]; then
+  patch=${existing##*.}
+else
+  patch=$(git -C "$root" tag --list "v$base.*" | grep -cE "^v$base\.[0-9]+$" || true)
+fi
+
+echo "version=$base.$patch"
+echo "build_number=$(git -C "$root" rev-list --count HEAD)"
+echo "tag=v$base.$patch"

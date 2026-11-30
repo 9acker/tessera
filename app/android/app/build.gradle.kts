@@ -18,10 +18,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "chat.tessera.tessera"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
@@ -32,11 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // The release key comes from the environment (CI: repository secrets, see
+    // RELEASING.md). Without it, release builds are signed with the debug key so
+    // local `scripts/build-android` keeps working; CI refuses to ship those.
+    val releaseKeystore = System.getenv("TESSERA_KEYSTORE")?.takeIf { it.isNotEmpty() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("TESSERA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TESSERA_KEY_ALIAS")
+                keyPassword = System.getenv("TESSERA_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 }

@@ -23,8 +23,8 @@ Future<void> main(List<String> args) async {
   }
   if (background) return;
 
-  // Linux plays video and audio through libmpv; Android keeps ExoPlayer.
-  VideoPlayerMediaKit.ensureInitialized(linux: true);
+  // Desktop plays video and audio through libmpv; Android keeps ExoPlayer.
+  VideoPlayerMediaKit.ensureInitialized(linux: true, windows: true);
   Perf.watchFrames();
   runApp(TesseraApp(session: session));
   await session.restore();

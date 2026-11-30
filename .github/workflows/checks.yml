@@ -1,9 +1,9 @@
-name: CI
+# Formatting, lints and all tests. Called by pr.yml (pull requests) and
+# release.yml (main): nothing is released unless these pass.
+name: Checks
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
 
 env:
   CARGO_TERM_COLOR: always
@@ -33,16 +33,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Where cargokit builds the bridge during `flutter build linux --debug`.
+          workspaces: ". -> app/build/linux/x64/debug/plugins/tessera_bridge/cargokit_build"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - name: Linux build deps
-        run: sudo apt-get update && sudo apt-get install -y lld clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev xvfb
-      - name: Check generated bindings are up to date
+        run: >-
+          sudo apt-get update && sudo apt-get install -y lld clang cmake ninja-build
+          pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libepoxy-dev xvfb
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: flutter_rust_bridge_codegen@${{ env.FRB_VERSION }}
+      - name: Generated bindings are up to date
         run: |
-          cargo install flutter_rust_bridge_codegen --version $FRB_VERSION --locked
           flutter_rust_bridge_codegen generate
           git diff --exit-code -- lib/src/rust rust/src/frb_generated.rs
       - run: flutter analyze

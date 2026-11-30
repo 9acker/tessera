@@ -63,6 +63,12 @@ cd app
 
 Your server must support sliding sync (Synapse ≥ 1.114, Conduit/continuwuity, Zendrite).
 
+## Downloads and CI
+
+Every merge to `main` that passes the checks becomes a release (Flatpak, Android
+APK, Windows zip) on the GitHub releases page. Pull requests are tested and built
+too. How it works and the one-time setup: [RELEASING.md](RELEASING.md).
+
 ## Roadmap
 
 **Milestone 1: chat + image packs**
