@@ -15,6 +15,8 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --device=dri
+  # Calls: the camera (V4L2 under /dev/video*; libwebrtc has no portal support).
+  - --device=all
   - --socket=pulseaudio
   # Notifications, and the keyring (secrets stay in the Secret Service).
   - --talk-name=org.freedesktop.Notifications

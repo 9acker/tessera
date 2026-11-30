@@ -72,7 +72,7 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 
 ## Decisions and why
 
-- **From scratch, no fork**; Rust core so calls (matrix-rust-rtc + LiveKit) fit later.
+- **From scratch, no fork**; Rust core keeps the Matrix side of calls (MatrixRTC signalling) next to the rest.
 - **Sync never stays dead**: `SyncService` with offline mode, a task restarting it
   after other errors (backoff up to 60 s), and `startSync` on app resume. Before,
   a phone's background network cut left it in `Error` for good: sending still
@@ -132,6 +132,20 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   (Flutter's EGL context isn't current on the platform thread); see its
   "Tessera patch" comments, drop when upstream fixes it. Don't add plugins that link
   FFmpeg directly: the box's FFmpeg soname differs from the host's.
+- **Calls (MatrixRTC)**: Matrix side in `tessera-core/src/calls.rs`, media in Dart
+  with `livekit_client` (flutter_webrtc ships a prebuilt libwebrtc; FrameCryptor
+  for E2EE on every platform). Wire format = Element Call's, so calls are shared
+  with Element X/Web: `org.matrix.msc3401.call.member` state per device
+  (`_@user:server_DEVICE_m.call`), focus = the oldest member's
+  `livekit_service_url`, else our homeserver's (`/rtc/transports`, well-known
+  fallback); JWT from lk-jwt-service `/sfu/get` (LiveKit identity
+  `@user:server:DEVICE`). Leaving on a crash: a delayed empty membership
+  (MSC4140) restarted every 5 s. matrix-sdk 0.20's `into_delayed` and
+  `update_delayed_event` use a newer MSC4140 revision than Synapse, so we send the
+  query-parameter variant ourselves and update via the v1 endpoint first.
+  Starting a call sends `m.rtc.notification` (ring in DMs). One call at a time
+  (`CallController.current`); closing the call screen keeps it (`OngoingCallBar`).
+  Camera in the Flatpak needs `--device=all` (V4L2, no portal in libwebrtc).
 - **Android native init**: `TesseraApplication` (not `MainActivity`, so a headless
   push start gets it too) hands the context to Rust before Dart starts it:
   `Keyring.initializeNdkContext` (android-native-keyring-store) and
@@ -190,6 +204,10 @@ Chat list: mark read/unread, pin, low priority (2026-11-30).
 Android: runs on the Pixel 10 (login, sync, chat list; 2026-11-30). Not yet
 verified there: the rest of the app, UnifiedPush end to end.
 
-Open / next ideas: bring window to front on notification click, then **milestone 2:
-calls**. Postponed by the user: own pack creation/editing, drag & drop / paste of
+Calls (branch `calls`, 2026-11-30): join/start/leave, call screen (grid, mic,
+camera, hang up), call indicator in list and header. Not yet: E2EE media keys
+(`io.element.call.encryption_keys`; needed for Element Call in encrypted rooms),
+incoming ring UI, Android foreground service, screen share.
+
+Open / next ideas: bring window to front on notification click. Postponed by the user: own pack creation/editing, drag & drop / paste of
 files, OIDC login.

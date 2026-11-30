@@ -38,6 +38,8 @@ pub struct RoomSummary {
     /// Milliseconds since the Unix epoch.
     pub last_activity: Option<u64>,
     pub last_message: Option<MessagePreview>,
+    /// People in the chat's call right now (0 = no call).
+    pub call_participants: u32,
 }
 
 const PAGE_SIZE: usize = 200;
@@ -207,5 +209,10 @@ async fn summarize(room: &RoomListItem) -> RoomSummary {
         is_low_priority: room.is_low_priority(),
         last_activity: room.latest_event_timestamp().map(|ts| u64::from(ts.0)),
         last_message: preview(room).await,
+        call_participants: room
+            .active_room_call_participants()
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len() as u32,
     }
 }

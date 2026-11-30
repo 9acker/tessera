@@ -1,0 +1,340 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../state/call.dart';
+import '../widgets/avatar.dart';
+
+/// The call in full: everyone's picture and the controls. Closing the screen
+/// keeps the call going ([OngoingCallBar] brings it back); hanging up ends it.
+class CallScreen extends StatefulWidget {
+  const CallScreen({super.key, required this.call});
+
+  final CallController call;
+
+  /// How many call screens are open (the ongoing-call bar hides meanwhile).
+  static final shown = ValueNotifier<int>(0);
+
+  /// Opens the call screen for [call] on top of the current route.
+  static Future<void> open(BuildContext context, CallController call) =>
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => CallScreen(call: call)));
+
+  @override
+  State<CallScreen> createState() => _CallScreenState();
+}
+
+class _CallScreenState extends State<CallScreen> {
+  CallController get call => widget.call;
+  bool _closing = false;
+
+  // Not right away: the bar listening to it may be building right now.
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => CallScreen.shown.value++,
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => CallScreen.shown.value--,
+    );
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: call,
+      builder: (context, _) {
+        if ((call.status == CallStatus.ended ||
+                call.status == CallStatus.failed) &&
+            !_closing) {
+          _closing = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            final error = call.error;
+            if (error != null) {
+              ScaffoldMessenger.maybeOf(
+                context,
+              )?.showSnackBar(SnackBar(content: Text('Call failed: $error')));
+            }
+            Navigator.of(context).maybePop();
+          });
+        }
+        final media = call.media;
+        return Scaffold(
+          backgroundColor: const Color(0xFF101214),
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            foregroundColor: Colors.white,
+            title: Text(call.roomName),
+          ),
+          body: SafeArea(
+            child: Column(
+              children: [
+                Expanded(
+                  child: media == null
+                      ? const Center(
+                          child: Text(
+                            'Connecting…',
+                            style: TextStyle(color: Colors.white70),
+                          ),
+                        )
+                      : _Grid(tiles: media.tiles),
+                ),
+                _Controls(call: call),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Grid extends StatelessWidget {
+  const _Grid({required this.tiles});
+  final List<CallTile> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final n = tiles.length;
+        final wide = box.maxWidth > box.maxHeight;
+        // Columns so tiles stay roughly square-ish whatever the window shape.
+        final columns = n <= 1
+            ? 1
+            : n <= 2
+            ? (wide ? 2 : 1)
+            : n <= 4
+            ? 2
+            : 3;
+        final rows = (n / columns).ceil().clamp(1, 99);
+        final ratio = (box.maxWidth / columns) / (box.maxHeight / rows);
+        return GridView.count(
+          padding: const EdgeInsets.all(8),
+          crossAxisCount: columns,
+          childAspectRatio: ratio.isFinite && ratio > 0 ? ratio : 1,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [for (final t in tiles) _Tile(tile: t)],
+        );
+      },
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.tile});
+  final CallTile tile;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = tile.local ? 'You' : _localpart(tile.userId);
+    return AnimatedContainer(
+      key: ValueKey('call-tile-${tile.id}'),
+      duration: const Duration(milliseconds: 150),
+      decoration: BoxDecoration(
+        color: const Color(0xFF22262A),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: tile.speaking ? const Color(0xFF4CAF50) : Colors.transparent,
+          width: 3,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (tile.video case final video?)
+            video(context)
+          else
+            Center(
+              child: InitialsAvatar(name: name, seed: tile.userId, size: 88),
+            ),
+          Positioned(
+            left: 8,
+            bottom: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black54,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (tile.muted) ...[
+                    const Icon(Icons.mic_off, size: 16, color: Colors.white),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(name, style: const TextStyle(color: Colors.white)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Controls extends StatelessWidget {
+  const _Controls({required this.call});
+  final CallController call;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = call.media;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          _RoundButton(
+            key: const ValueKey('call-mic'),
+            icon: (media?.micOn ?? true) ? Icons.mic : Icons.mic_off,
+            tooltip: (media?.micOn ?? true) ? 'Mute' : 'Unmute',
+            active: media?.micOn ?? true,
+            onPressed: media == null ? null : () => media.setMic(!media.micOn),
+          ),
+          const SizedBox(width: 20),
+          _RoundButton(
+            key: const ValueKey('call-camera'),
+            icon: (media?.cameraOn ?? false)
+                ? Icons.videocam
+                : Icons.videocam_off,
+            tooltip: (media?.cameraOn ?? false)
+                ? 'Turn camera off'
+                : 'Turn camera on',
+            active: media?.cameraOn ?? false,
+            onPressed: media == null
+                ? null
+                : () => media.setCamera(!media.cameraOn),
+          ),
+          const SizedBox(width: 20),
+          _RoundButton(
+            key: const ValueKey('call-hang-up'),
+            icon: Icons.call_end,
+            tooltip: 'Hang up',
+            color: const Color(0xFFE53935),
+            active: true,
+            onPressed: call.hangUp,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.active,
+    required this.onPressed,
+    this.color,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool active;
+  final VoidCallback? onPressed;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton.filled(
+      tooltip: tooltip,
+      iconSize: 28,
+      padding: const EdgeInsets.all(16),
+      style: IconButton.styleFrom(
+        backgroundColor:
+            color ?? (active ? const Color(0xFF3A3F44) : Colors.white),
+        foregroundColor: color != null || active ? Colors.white : Colors.black,
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+    );
+  }
+}
+
+/// A slim bar while a call runs and its screen is closed: tap to go back.
+class OngoingCallBar extends StatelessWidget {
+  const OngoingCallBar({super.key, required this.navigator});
+
+  final GlobalKey<NavigatorState> navigator;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([CallController.current, CallScreen.shown]),
+      builder: (context, _) {
+        final call = CallController.current.value;
+        if (call == null || CallScreen.shown.value > 0) {
+          return const SizedBox.shrink();
+        }
+        return Material(
+          color: const Color(0xFF2E7D32),
+          child: SafeArea(
+            bottom: false,
+            child: InkWell(
+              key: const ValueKey('ongoing-call'),
+              onTap: () {
+                final nav = navigator.currentState;
+                if (nav != null) {
+                  nav.push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CallScreen(call: call),
+                    ),
+                  );
+                }
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.call, color: Colors.white, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Call in ${call.roomName} · tap to return',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: call.hangUp,
+                      style: TextButton.styleFrom(
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Hang up'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+String _localpart(String userId) {
+  final colon = userId.indexOf(':');
+  final start = userId.startsWith('@') ? 1 : 0;
+  return colon > start ? userId.substring(start, colon) : userId;
+}

@@ -5,6 +5,8 @@
 list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
   file_selector_windows
+  flutter_webrtc
+  livekit_client
   url_launcher_windows
   media_kit_video
   webcrypto

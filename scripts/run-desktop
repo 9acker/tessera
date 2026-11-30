@@ -47,5 +47,6 @@ if ! flatpak info --user chat.tessera.tessera >/dev/null 2>&1; then
   echo "The Tessera Flatpak isn't installed yet; run scripts/build-flatpak once." >&2
   exit 1
 fi
-exec flatpak run --user --filesystem="$run" --command="$run/bundle/tessera" \
+# --device=all: the camera for calls, until an installed Flatpak has it too.
+exec flatpak run --user --filesystem="$run" --device=all --command="$run/bundle/tessera" \
   chat.tessera.tessera >"$run/tessera.log" 2>&1

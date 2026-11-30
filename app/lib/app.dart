@@ -2,6 +2,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/call_screen.dart';
 import 'screens/chat_list_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/security_screens.dart';
@@ -76,6 +77,12 @@ class _TesseraAppState extends State<TesseraApp> {
               child: content,
             );
           }
+          content = Column(
+            children: [
+              OngoingCallBar(navigator: _navigator),
+              Expanded(child: content),
+            ],
+          );
           final downloads = session.downloads;
           if (downloads != null) {
             content = DownloadsScope(downloads: downloads, child: content);

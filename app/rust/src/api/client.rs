@@ -215,6 +215,8 @@ pub struct ChatListEntry {
     pub last_message: Option<String>,
     /// Who sent it: a display name, or empty when it was the user.
     pub last_message_sender: Option<String>,
+    /// People in the chat's call right now (0 = no call).
+    pub call_participants: u32,
 }
 
 impl From<RoomSummary> for ChatListEntry {
@@ -239,6 +241,7 @@ impl From<RoomSummary> for ChatListEntry {
                 }
             }),
             last_message: r.last_message.map(|m| m.text),
+            call_participants: r.call_participants,
         }
     }
 }

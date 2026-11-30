@@ -26,8 +26,9 @@ crates/tessera-core  all Matrix logic, plain Rust, testable on its own
 ```
 
 Built on [matrix-rust-sdk](https://github.com/matrix-org/matrix-rust-sdk) (`matrix-sdk` +
-`matrix-sdk-ui`): E2EE, sliding sync and the timeline come from there. Calls will use
-[matrix-rust-rtc](https://github.com/element-hq/matrix-rust-rtc) with LiveKit.
+`matrix-sdk-ui`): E2EE, sliding sync and the timeline come from there. Calls speak
+MatrixRTC like Element Call (signalling in `tessera-core`) and carry media over LiveKit
+with [livekit_client](https://pub.dev/packages/livekit_client).
 
 Rule of thumb: if it touches Matrix, it goes in `tessera-core`. The bridge only converts
 types and hops onto the tokio runtime; Dart only renders.
@@ -91,7 +92,11 @@ too. How it works and the one-time setup: [RELEASING.md](RELEASING.md).
 - [ ] Pack management: create/edit packs (postponed)
 - [ ] OIDC login (next-gen auth / MAS)
 
-**Milestone 2: calls** (MatrixRTC, MSC4143/4195/4196 via matrix-rust-rtc + LiveKit)
+**Milestone 2: calls** (MatrixRTC, compatible with Element Call; LiveKit media)
+- [x] Join/start/leave calls, call screen with mic and camera, call shown in the chat list
+- [ ] End-to-end encrypted media (per-participant keys)
+- [ ] Incoming calls ring; Android foreground service
+- [ ] Screen sharing
 
 ## License
 

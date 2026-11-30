@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
+import 'package:tessera/src/rust/api/calls.dart';
 import 'package:tessera/src/rust/api/account.dart';
 import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/src/rust/api/directory.dart';
@@ -507,6 +508,43 @@ class FakeClient implements TesseraClient {
   Future<ChatTimeline> openTimeline({required String roomId}) async =>
       timelines.putIfAbsent(roomId, () => FakeTimeline()..packList = packs);
 
+  /// Calls joined so far, newest last.
+  final calls = <FakeActiveCall>[];
+
+  /// Set to make joining a call fail.
+  Object? callError;
+
+  @override
+  Future<ActiveCall> joinCall({
+    required String roomId,
+    required bool video,
+  }) async {
+    if (callError case final e?) throw e;
+    final call = FakeActiveCall(roomId, video);
+    calls.add(call);
+    return call;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A joined call; records leaving.
+class FakeActiveCall implements ActiveCall {
+  FakeActiveCall(this.room, this.video);
+  final String room;
+  final bool video;
+  int leaves = 0;
+
+  @override
+  String roomId() => room;
+  @override
+  String livekitUrl() => 'wss://sfu.example.org';
+  @override
+  String livekitToken() => 'jwt';
+  @override
+  Future<void> leave() async => leaves++;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -708,6 +746,7 @@ ChatListEntry room(
   bool markedUnread = false,
   bool favourite = false,
   bool lowPriority = false,
+  int inCall = 0,
 }) => ChatListEntry(
   id: id ?? '!$name:example.org',
   name: name,
@@ -722,6 +761,7 @@ ChatListEntry room(
   lastMessage: lastMessage,
   lastMessageSender: lastSender,
   avatarUrl: avatar,
+  callParticipants: inCall,
 );
 
 FakeRust? _installed;

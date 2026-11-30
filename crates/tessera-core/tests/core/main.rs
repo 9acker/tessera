@@ -5,6 +5,7 @@
 mod common;
 
 mod account;
+mod calls;
 mod directory;
 mod media;
 mod members;

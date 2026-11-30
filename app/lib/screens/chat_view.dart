@@ -2,12 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
 import '../src/rust/api/timeline.dart';
+import '../state/call.dart';
 import '../state/media_player.dart';
 import '../state/timeline_controller.dart';
 import '../widgets/avatar.dart';
 import '../widgets/composer.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/time_format.dart';
+import 'call_screen.dart';
 import 'profile_screen.dart';
 import 'room_info_screen.dart';
 
@@ -125,6 +127,17 @@ class _ChatViewState extends State<ChatView> {
     ),
   );
 
+  /// Starts or joins this chat's call and shows it.
+  void _call({required bool video}) {
+    final call = CallController.start(
+      client: widget.client,
+      roomId: widget.room.id,
+      roomName: widget.room.name,
+      video: video,
+    );
+    CallScreen.open(context, call);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -157,6 +170,38 @@ class _ChatViewState extends State<ChatView> {
             ],
           ),
         ),
+        actions: [
+          if (room.callParticipants > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: FilledButton.icon(
+                key: const ValueKey('join-call'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF2E7D32),
+                  // The theme's buttons are full width.
+                  minimumSize: const Size(0, 40),
+                ),
+                onPressed: () => _call(video: true),
+                icon: const Icon(Icons.call),
+                label: Text('Join · ${room.callParticipants}'),
+              ),
+            )
+          else if (!room.isInvite) ...[
+            IconButton(
+              key: const ValueKey('voice-call'),
+              tooltip: 'Voice call',
+              onPressed: () => _call(video: false),
+              icon: const Icon(Icons.call_outlined),
+            ),
+            IconButton(
+              key: const ValueKey('video-call'),
+              tooltip: 'Video call',
+              onPressed: () => _call(video: true),
+              icon: const Icon(Icons.videocam_outlined),
+            ),
+            const SizedBox(width: 4),
+          ],
+        ],
         shape: Border(
           bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
         ),
