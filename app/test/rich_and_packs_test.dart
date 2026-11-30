@@ -7,6 +7,7 @@ import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/state/session.dart';
 import 'package:tessera/widgets/animated_frames.dart';
 import 'package:tessera/widgets/mxc_image.dart';
+import 'package:tessera/widgets/emoji_picker.dart';
 import 'package:tessera/widgets/rich_message.dart';
 
 import 'fake_rust.dart';
@@ -221,7 +222,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Custom'));
       await settle(tester);
-      await tester.enterText(find.widgetWithText(TextField, 'Search'), 'cat');
+      await searchPicker(tester, 'cat');
       await settle(tester);
       expect(find.byTooltip(':wavy_cat:'), findsOneWidget);
       expect(find.byTooltip(':catjam:'), findsOneWidget);
@@ -312,7 +313,15 @@ void main() {
         await tester.tap(find.text('Emoji'));
         await settle(tester);
         expect(find.text('Smileys & emotion'), findsOneWidget);
-        expect(find.text('Animals & nature'), findsOneWidget);
+        expect(
+          find.text('Animals & nature'),
+          findsNothing,
+          reason: 'one category at a time, like sticker packs',
+        );
+        await tester.tap(find.byTooltip('People & body'));
+        await settle(tester);
+        expect(find.text('People & body'), findsOneWidget);
+        expect(find.text('Smileys & emotion'), findsNothing);
         await tester.tap(find.text('👍'));
         await tester.pump();
         expect(field(tester).text, 'nice👍');
@@ -325,10 +334,7 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Emoji'));
       await settle(tester);
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Search'),
-        'thumbs',
-      );
+      await searchPicker(tester, 'thumbs');
       await settle(tester);
       expect(find.text('👍'), findsOneWidget);
       expect(find.text('😄'), findsNothing);
@@ -543,7 +549,7 @@ void main() {
     testWidgets('search looks through all packs', (tester) async {
       await chat(tester, [msg(r'$1', 'hello')], packs: [catPack, dogs]);
       await openStickers(tester);
-      await tester.enterText(find.widgetWithText(TextField, 'Search'), 'p');
+      await searchPicker(tester, 'p');
       await settle(tester);
       expect(find.byTooltip(':parrot:'), findsOneWidget);
       expect(find.byTooltip(':pug:'), findsOneWidget);
@@ -730,6 +736,10 @@ void main() {
         find.descendant(of: picker, matching: find.text('Emoji')),
       );
       await settle(tester);
+      await tester.tap(
+        find.descendant(of: picker, matching: find.byTooltip('Search')),
+      );
+      await settle(tester);
       await tester.enterText(
         find.descendant(of: picker, matching: find.byType(TextField)),
         'thumbs',
@@ -765,4 +775,17 @@ void main() {
       expect(t.reactions.single.reaction, 'mxc://example.org/catjam');
     });
   });
+}
+
+/// Opens the picker's search and types [query].
+Future<void> searchPicker(WidgetTester tester, String query) async {
+  final picker = find.byType(EmojiPicker);
+  await tester.tap(
+    find.descendant(of: picker, matching: find.byTooltip('Search')),
+  );
+  await tester.pump();
+  await tester.enterText(
+    find.descendant(of: picker, matching: find.byType(TextField)),
+    query,
+  );
 }
