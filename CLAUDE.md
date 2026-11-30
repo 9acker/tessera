@@ -50,9 +50,6 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   `AnyhowException`; `scripts/dev bash -lc 'adb exec-out screencap -p > target/run/phone.png'`
   for a screenshot (the box can't write the host's `/tmp`). No emulator (user's choice).
 - Everything else runs inside the box via `scripts/dev …`.
-  From the VS Code Flatpak terminal `scripts/dev` does **not** forward stdin
-  (`echo x | scripts/dev cmd` gets nothing): pipe inside the box instead,
-  `scripts/dev bash -c '... | cmd'`.
 - Commit when a feature is done and green; the user wants to try each step in the app.
 - Talk to the user in German; code, comments, commits and docs in English.
 
