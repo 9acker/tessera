@@ -63,5 +63,7 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - run: flutter build linux --debug
+      # One file at a time: each builds the app into the same bundle, and a
+      # parallel build replaced it under the instance that was starting.
       # Expanded: the GitHub reporter (default in CI) hides why a run fails.
-      - run: xvfb-run flutter test integration_test -d linux --reporter expanded
+      - run: xvfb-run flutter test integration_test -d linux --concurrency=1 --reporter expanded
