@@ -158,6 +158,11 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   (`scripts/licenses`, cargo-about; CI checks it's current). Releases carry the
   Flatpak's GPL/LGPL library sources (`scripts/ci/third-party-sources`). New
   dependencies must be GPL-3.0-compatible.
+- **App icon** (a speech bubble laid as a mosaic; on a dark rounded square for
+  Android/iOS/macOS, free-standing on Linux/Windows) is defined as geometry in
+  `scripts/make-icons`, which writes the Flatpak SVG, Android's adaptive vector icon
+  (+ monochrome, PNGs for API 24/25), the Windows .ico, iOS and macOS sets. No
+  image tools needed; change the design there and rerun.
 - **Windows has no in-app player** (`PlayerPlatform.inApp`): media_kit's prebuilt
   Windows libmpv is from 2023 with no sources at hand; media opens in the system
   player until we build our own libmpv.
