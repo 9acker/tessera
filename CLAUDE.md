@@ -167,6 +167,11 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
 - **Windows has no in-app player** (`PlayerPlatform.inApp`): media_kit's prebuilt
   Windows libmpv is from 2023 with no sources at hand; media opens in the system
   player until we build our own libmpv.
+- **Linux runner links libgcc_s first** (`app/linux/runner/CMakeLists.txt`): the
+  Flutter engine exports part of its own unwinder, and before that change it won the
+  symbol lookup, so every Rust panic and every error capturing a backtrace (anyhow,
+  with frb's `RUST_BACKTRACE=1`) crashed the app with SIGSEGV. Showed up in CI, where
+  no keyring exists and `use_platform_store` returns an error at start.
 - Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
   sync is stopped before exit.
 

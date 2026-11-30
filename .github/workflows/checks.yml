@@ -32,6 +32,8 @@ jobs:
           scripts/licenses
           git diff --exit-code -- app/assets/licenses
 
+  # Analysis, unit tests (they use a fake Rust API: no Rust build) and the
+  # bindings check. The Linux build and integration tests run in parallel below.
   flutter:
     runs-on: ubuntu-24.04
     defaults:
@@ -42,8 +44,52 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          # Where cargokit builds the bridge during `flutter build linux --debug`.
+          # `cargo expand`, run by the codegen, builds into the workspace's target.
+          workspaces: ". -> target"
+          cache-on-failure: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      # Also for `flutter test`: cnativeapi (via window_manager) builds native code
+      # in a build hook and needs the GTK 3 / X11 headers.
+      - name: Linux build deps
+        run: >-
+          sudo apt-get update && sudo apt-get install -y lld clang cmake ninja-build
+          pkg-config libgtk-3-dev libx11-dev libxi-dev
+      # Flutter's build hooks compile native code (cnativeapi, via window_manager):
+      # about 3 minutes, every run, unless their outputs are kept.
+      - uses: actions/cache@v4
+        with:
+          path: app/.dart_tool/hooks_runner
+          key: hooks-test-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: hooks-test-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+      # Prebuilt: without it, the codegen compiles cargo-expand on every run.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: flutter_rust_bridge_codegen@${{ env.FRB_VERSION }},cargo-expand
+      - name: Generated bindings are up to date
+        run: |
+          flutter_rust_bridge_codegen generate
+          git diff --exit-code -- lib/src/rust rust/src/frb_generated.rs
+      - run: flutter analyze
+      - run: flutter test
+
+  integration:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Where cargokit builds the bridge for the debug Linux app.
           workspaces: ". -> app/build/linux/x64/debug/plugins/tessera_bridge/cargokit_build"
+          # Else a red run leaves the next one to build matrix-sdk from scratch.
+          cache-on-failure: true
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -53,14 +99,20 @@ jobs:
         run: >-
           sudo apt-get update && sudo apt-get install -y lld clang cmake ninja-build
           pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libepoxy-dev xvfb
-      - uses: taiki-e/install-action@v2
+      # Flutter's build hooks compile native code (cnativeapi, via window_manager):
+      # about 3 minutes, every run, unless their outputs are kept.
+      - uses: actions/cache@v4
         with:
-          tool: flutter_rust_bridge_codegen@${{ env.FRB_VERSION }}
-      - name: Generated bindings are up to date
+          path: app/.dart_tool/hooks_runner
+          key: hooks-integration-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: hooks-integration-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+      # One `flutter test` per file (each builds the app first, incrementally), so
+      # the log shows which app run failed; with the folder, the next file's build
+      # overlaps the previous run. Expanded: the GitHub reporter (default in CI)
+      # hides why a run fails. Without a keyring here, the app takes its file
+      # fallback at start.
+      - name: Integration tests
         run: |
-          flutter_rust_bridge_codegen generate
-          git diff --exit-code -- lib/src/rust rust/src/frb_generated.rs
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build linux --debug
-      - run: xvfb-run flutter test integration_test -d linux
+          for test in integration_test/*_test.dart; do
+            xvfb-run flutter test "$test" -d linux --reporter expanded
+          done
