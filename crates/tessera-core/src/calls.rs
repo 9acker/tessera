@@ -488,3 +488,99 @@ mod tests {
         assert_eq!(parse_membership(&left.to_string()), None);
     }
 }
+
+/// Someone calls us, or a ring we were told about is over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RingEvent {
+    /// Ring until `expires_at` (ms since the epoch) unless something ends it.
+    Ringing(IncomingCall),
+    /// Declined on one of our devices.
+    Declined { event_id: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IncomingCall {
+    pub room_id: String,
+    pub room_name: String,
+    /// The `m.rtc.notification` event (what a decline refers to).
+    pub event_id: String,
+    pub sender_id: String,
+    pub sender_name: String,
+    pub sender_avatar: Option<String>,
+    pub video: bool,
+    pub expires_at: u64,
+}
+
+/// Starts turning `m.rtc.notification` rings (and our own declines) into
+/// [`RingEvent`]s on `sender`.
+pub(crate) fn register_rings(client: &matrix_sdk::Client, sender: tokio::sync::broadcast::Sender<RingEvent>) {
+    use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, SyncMessageLikeEvent};
+    client.add_event_handler(move |raw: Raw<AnySyncMessageLikeEvent>, room: Room| {
+        let sender = sender.clone();
+        async move {
+            let Ok(event) = raw.deserialize() else { return };
+            let Some(own) = room.client().user_id().map(ToOwned::to_owned) else { return };
+            match event {
+                AnySyncMessageLikeEvent::RtcNotification(SyncMessageLikeEvent::Original(n)) => {
+                    if n.sender == own || n.content.notification_type != NotificationType::Ring {
+                        return;
+                    }
+                    let expires_at = n.content.expiration_ts(n.origin_server_ts, None);
+                    if expires_at <= MilliSecondsSinceUnixEpoch::now() {
+                        return;
+                    }
+                    let room_name = match room.cached_display_name() {
+                        Some(name) => name.to_string(),
+                        None => room.display_name().await.map(|n| n.to_string()).unwrap_or_default(),
+                    };
+                    let member = room.get_member_no_sync(&n.sender).await.ok().flatten();
+                    let _ = sender.send(RingEvent::Ringing(IncomingCall {
+                        room_id: room.room_id().to_string(),
+                        room_name,
+                        event_id: n.event_id.to_string(),
+                        sender_id: n.sender.to_string(),
+                        sender_name: member
+                            .as_ref()
+                            .and_then(|m| m.display_name().map(ToOwned::to_owned))
+                            .unwrap_or_else(|| n.sender.localpart().to_owned()),
+                        sender_avatar: member.and_then(|m| m.avatar_url().map(|u| u.to_string())),
+                        video: n.content.call_intent != Some(CallIntent::Audio),
+                        expires_at: u64::from(expires_at.get()),
+                    }));
+                }
+                AnySyncMessageLikeEvent::RtcDecline(SyncMessageLikeEvent::Original(d)) if d.sender == own => {
+                    let _ = sender
+                        .send(RingEvent::Declined { event_id: d.content.relates_to.event_id.to_string() });
+                }
+                _ => {}
+            }
+        }
+    });
+}
+
+impl Tessera {
+    /// Calls `on_ring` for each incoming call (and decline) until it breaks.
+    pub async fn watch_rings(&self, mut on_ring: impl FnMut(RingEvent) -> std::ops::ControlFlow<()>) {
+        let mut rx = self.rings.subscribe();
+        loop {
+            match rx.recv().await {
+                Ok(ring) => {
+                    if on_ring(ring).is_break() {
+                        return;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    }
+
+    /// Declines an incoming call (stops it ringing on our other devices and
+    /// tells the caller).
+    pub async fn decline_call(&self, room_id: &str, event_id: &str) -> Result<()> {
+        let room = self.client().get_room(<&RoomId>::try_from(room_id)?).context("unknown chat")?;
+        let content = room.make_decline_call_event(<&EventId>::try_from(event_id)?).await?;
+        room.send(content).await?;
+        Ok(())
+    }
+}

@@ -56,6 +56,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required bool encrypted,
   });
 
+  /// Declines an incoming call.
+  Future<void> declineCall({required String roomId, required String eventId});
+
   Future<void> declineInvite({required String roomId});
 
   /// Sets up recovery and returns the recovery key to show the user once.
@@ -215,6 +218,10 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// Emits messages the user's push rules say to notify about, as they arrive.
   /// Ones from before the app started are skipped.
   Stream<NewNotification> watchNotifications();
+
+  /// Emits incoming calls (and declines from our other devices) until the
+  /// Dart stream is cancelled.
+  Stream<CallRing> watchRings();
 
   /// Emits the full chat list whenever it changes. Stops when the Dart stream is
   /// cancelled.

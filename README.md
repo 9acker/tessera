@@ -95,7 +95,8 @@ too. How it works and the one-time setup: [RELEASING.md](RELEASING.md).
 **Milestone 2: calls** (MatrixRTC, compatible with Element Call; LiveKit media)
 - [x] Join/start/leave calls, call screen with mic and camera, call shown in the chat list
 - [x] End-to-end encrypted media (per-participant keys, Element Call's key exchange)
-- [ ] Incoming calls ring; Android foreground service
+- [x] Incoming calls ring (answer, decline; stops when handled elsewhere)
+- [ ] Ringtone, Android foreground service and lock-screen ringing
 - [ ] Screen sharing
 
 ## License

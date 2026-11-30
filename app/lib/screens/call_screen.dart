@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../state/call.dart';
+import '../state/incoming_calls.dart';
 import '../widgets/avatar.dart';
 
 /// The call in full: everyone's picture and the controls. Closing the screen
@@ -238,14 +239,18 @@ class _RoundButton extends StatelessWidget {
   const _RoundButton({
     super.key,
     required this.icon,
-    required this.tooltip,
+    this.tooltip,
+    this.label,
     required this.active,
     required this.onPressed,
     this.color,
   });
 
   final IconData icon;
-  final String tooltip;
+  final String? tooltip;
+
+  /// For screen readers where no tooltip can show (above the navigator).
+  final String? label;
   final bool active;
   final VoidCallback? onPressed;
   final Color? color;
@@ -262,7 +267,7 @@ class _RoundButton extends StatelessWidget {
         foregroundColor: color != null || active ? Colors.white : Colors.black,
       ),
       onPressed: onPressed,
-      icon: Icon(icon),
+      icon: Icon(icon, semanticLabel: label),
     );
   }
 }
@@ -337,4 +342,107 @@ String _localpart(String userId) {
   final colon = userId.indexOf(':');
   final start = userId.startsWith('@') ? 1 : 0;
   return colon > start ? userId.substring(start, colon) : userId;
+}
+
+/// The ringing call on top of everything: who calls, decline or answer.
+class IncomingCallCard extends StatelessWidget {
+  const IncomingCallCard({
+    super.key,
+    required this.calls,
+    required this.navigator,
+  });
+
+  final IncomingCalls calls;
+  final GlobalKey<NavigatorState> navigator;
+
+  void _accept({required bool video}) {
+    final call = calls.accept(video: video);
+    final nav = navigator.currentState;
+    if (call == null || nav == null) return;
+    nav.push(MaterialPageRoute<void>(builder: (_) => CallScreen(call: call)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: calls,
+      builder: (context, _) {
+        final r = calls.ringing;
+        if (r == null) return const SizedBox.shrink();
+        final what = r.video ? 'Video call' : 'Voice call';
+        final where = r.roomName.isEmpty || r.roomName == r.senderName
+            ? what
+            : '$what · ${r.roomName}';
+        return SafeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Card(
+                key: const ValueKey('incoming-call'),
+                margin: const EdgeInsets.all(12),
+                color: const Color(0xFF22262A),
+                elevation: 8,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      InitialsAvatar(
+                        name: r.senderName,
+                        seed: r.senderId,
+                        size: 48,
+                        image: r.senderAvatar,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              r.senderName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
+                            ),
+                            Text(
+                              where,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          ],
+                        ),
+                      ),
+                      _RoundButton(
+                        key: const ValueKey('decline-call'),
+                        icon: Icons.call_end,
+                        label: 'Decline',
+                        color: const Color(0xFFE53935),
+                        active: true,
+                        onPressed: calls.decline,
+                      ),
+                      const SizedBox(width: 12),
+                      _RoundButton(
+                        key: const ValueKey('accept-call'),
+                        icon: r.video ? Icons.videocam : Icons.call,
+                        label: 'Answer',
+                        color: const Color(0xFF2E7D32),
+                        active: true,
+                        onPressed: () => _accept(video: r.video),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

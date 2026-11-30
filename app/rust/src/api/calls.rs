@@ -129,3 +129,72 @@ impl From<tessera_core::call_keys::MediaKey> for CallMediaKey {
         Self { participant: k.participant, index: k.index, key: k.key, own: k.own }
     }
 }
+
+/// An incoming call ringing, or (`declined`) one declined on another device.
+pub struct CallRing {
+    /// Declined on one of our devices: stop ringing for `event_id`.
+    pub declined: bool,
+    pub event_id: String,
+    pub room_id: String,
+    pub room_name: String,
+    pub sender_id: String,
+    pub sender_name: String,
+    pub sender_avatar: Option<String>,
+    pub video: bool,
+    /// Stop ringing then (ms since the Unix epoch).
+    pub expires_at: u64,
+}
+
+impl From<tessera_core::calls::RingEvent> for CallRing {
+    fn from(r: tessera_core::calls::RingEvent) -> Self {
+        use tessera_core::calls::RingEvent;
+        match r {
+            RingEvent::Ringing(c) => Self {
+                declined: false,
+                event_id: c.event_id,
+                room_id: c.room_id,
+                room_name: c.room_name,
+                sender_id: c.sender_id,
+                sender_name: c.sender_name,
+                sender_avatar: c.sender_avatar,
+                video: c.video,
+                expires_at: c.expires_at,
+            },
+            RingEvent::Declined { event_id } => Self {
+                declined: true,
+                event_id,
+                room_id: String::new(),
+                room_name: String::new(),
+                sender_id: String::new(),
+                sender_name: String::new(),
+                sender_avatar: None,
+                video: false,
+                expires_at: 0,
+            },
+        }
+    }
+}
+
+impl TesseraClient {
+    /// Emits incoming calls (and declines from our other devices) until the
+    /// Dart stream is cancelled.
+    pub async fn watch_rings(&self, sink: StreamSink<CallRing>) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner
+                .watch_rings(move |r| match sink.add(r.into()) {
+                    Ok(()) => std::ops::ControlFlow::Continue(()),
+                    Err(_) => std::ops::ControlFlow::Break(()),
+                })
+                .await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// Declines an incoming call.
+    pub async fn decline_call(&self, room_id: String, event_id: String) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.decline_call(&room_id, &event_id).await }).await
+    }
+}

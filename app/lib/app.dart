@@ -83,6 +83,15 @@ class _TesseraAppState extends State<TesseraApp> {
               Expanded(child: content),
             ],
           );
+          final incoming = session.incomingCalls;
+          if (incoming != null) {
+            content = Stack(
+              children: [
+                content,
+                IncomingCallCard(calls: incoming, navigator: _navigator),
+              ],
+            );
+          }
           final downloads = session.downloads;
           if (downloads != null) {
             content = DownloadsScope(downloads: downloads, child: content);

@@ -5,7 +5,9 @@ import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/client.dart' as rust;
 import '../widgets/mxc_image.dart';
+import 'call.dart';
 import 'files.dart';
+import 'incoming_calls.dart';
 import 'notifications.dart';
 import 'pack_usage.dart';
 import 'push.dart';
@@ -40,6 +42,9 @@ class SessionController extends ChangeNotifier {
 
   /// System notifications for new messages; `null` while logged out.
   NotificationController? notifications;
+
+  /// Incoming calls ringing; `null` while logged out.
+  IncomingCalls? incomingCalls;
 
   /// Trust state of this session; `null` while logged out.
   SecurityController? security;
@@ -107,6 +112,9 @@ class SessionController extends ChangeNotifier {
     downloads = null;
     notifications?.dispose();
     notifications = null;
+    incomingCalls?.dispose();
+    incomingCalls = null;
+    await CallController.current.value?.hangUp();
     packUsage?.close();
     packUsage = null;
     settings?.close();
@@ -138,6 +146,7 @@ class SessionController extends ChangeNotifier {
       cacheDir: _savePackUsage ? () async => mediaDir : null,
     );
     notifications = NotificationController(c, settings: settings);
+    incomingCalls = IncomingCalls(c);
     security = SecurityController(c);
     status = SessionStatus.loggedIn;
     notifyListeners();

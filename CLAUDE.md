@@ -153,6 +153,11 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   the key provider itself (livekit_client doesn't expose it): HKDF, no ratchet,
   key ring 256, keys per identity `@user:server:DEVICE`. Keys sent as room events
   (older Element Call) are not read.
+  Incoming: `m.rtc.notification` with `notification_type: ring` from others, still
+  within its lifetime, rings (`IncomingCalls`, a card above the navigator, so no
+  tooltips there); it stops on our own `m.rtc.decline`, when our user shows up
+  in the call (answered elsewhere), when the caller's membership goes, or at
+  expiry. System notifications say "📞 Incoming call".
 - **Android native init**: `TesseraApplication` (not `MainActivity`, so a headless
   push start gets it too) hands the context to Rust before Dart starts it:
   `Keyring.initializeNdkContext` (android-native-keyring-store) and
@@ -212,8 +217,9 @@ Android: runs on the Pixel 10 (login, sync, chat list; 2026-11-30). Not yet
 verified there: the rest of the app, UnifiedPush end to end.
 
 Calls (branch `calls`, 2026-11-30): join/start/leave, call screen (grid, mic,
-camera, hang up), call indicator in list and header, E2EE media keys. Not yet:
-incoming ring UI, Android foreground service, screen share. Not yet tried against
+camera, hang up), call indicator in list and header, E2EE media keys, incoming
+calls ring (answer/decline). Not yet: ringtone, Android foreground service and
+lock-screen ringing, screen share. Not yet tried against
 Element X/Element Call on a real server.
 
 Open / next ideas: bring window to front on notification click. Postponed by the user: own pack creation/editing, drag & drop / paste of

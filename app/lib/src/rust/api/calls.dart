@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ActiveCall>>
 abstract class ActiveCall implements RustOpaqueInterface {
@@ -60,4 +60,59 @@ class CallMediaKey {
           index == other.index &&
           key == other.key &&
           own == other.own;
+}
+
+/// An incoming call ringing, or (`declined`) one declined on another device.
+class CallRing {
+  /// Declined on one of our devices: stop ringing for `event_id`.
+  final bool declined;
+  final String eventId;
+  final String roomId;
+  final String roomName;
+  final String senderId;
+  final String senderName;
+  final String? senderAvatar;
+  final bool video;
+
+  /// Stop ringing then (ms since the Unix epoch).
+  final BigInt expiresAt;
+
+  const CallRing({
+    required this.declined,
+    required this.eventId,
+    required this.roomId,
+    required this.roomName,
+    required this.senderId,
+    required this.senderName,
+    this.senderAvatar,
+    required this.video,
+    required this.expiresAt,
+  });
+
+  @override
+  int get hashCode =>
+      declined.hashCode ^
+      eventId.hashCode ^
+      roomId.hashCode ^
+      roomName.hashCode ^
+      senderId.hashCode ^
+      senderName.hashCode ^
+      senderAvatar.hashCode ^
+      video.hashCode ^
+      expiresAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CallRing &&
+          runtimeType == other.runtimeType &&
+          declined == other.declined &&
+          eventId == other.eventId &&
+          roomId == other.roomId &&
+          roomName == other.roomName &&
+          senderId == other.senderId &&
+          senderName == other.senderName &&
+          senderAvatar == other.senderAvatar &&
+          video == other.video &&
+          expiresAt == other.expiresAt;
 }

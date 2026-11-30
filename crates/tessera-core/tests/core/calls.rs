@@ -167,3 +167,68 @@ async fn joining_uses_the_oldest_members_livekit_service() {
     assert!(!requests.iter().any(|r| r.url.path().contains("/send/")), "joining a running call doesn't ring");
     drop(call);
 }
+
+fn ring(event_id: &str, sender: &str, sent: u64, kind: &str) -> serde_json::Value {
+    json!({
+        "type": "org.matrix.msc4075.rtc.notification", "event_id": event_id, "sender": sender,
+        "origin_server_ts": sent,
+        "content": {
+            "sender_ts": sent, "lifetime": 30_000, "notification_type": kind,
+            "m.mentions": { "room": true }, "m.call.intent": "audio",
+        },
+    })
+}
+
+#[tokio::test]
+async fn rings_from_others_until_declined() {
+    use tessera_core::calls::RingEvent;
+    let (server, tessera, _dir) = logged_in().await;
+    let tessera = std::sync::Arc::new(tessera);
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let watching = tessera.clone();
+    tokio::spawn(async move {
+        watching
+            .watch_rings(|r| {
+                let _ = tx.send(r);
+                std::ops::ControlFlow::Continue(())
+            })
+            .await
+    });
+    let id = <&RoomId>::try_from("!c:localhost").unwrap();
+    let now = now_ms();
+    let timeline = JoinedRoomBuilder::new(id)
+        .add_timeline_event(
+            serde_json::from_value::<Raw<_>>(ring("$old", "@bob:localhost", now - 60_000, "ring")).unwrap(),
+        )
+        .add_timeline_event(
+            serde_json::from_value::<Raw<_>>(ring("$own", "@example:localhost", now, "ring")).unwrap(),
+        )
+        .add_timeline_event(
+            serde_json::from_value::<Raw<_>>(ring("$group", "@bob:localhost", now, "notification")).unwrap(),
+        )
+        .add_timeline_event(
+            serde_json::from_value::<Raw<_>>(ring("$ring", "@bob:localhost", now, "ring")).unwrap(),
+        )
+        .add_timeline_event(
+            serde_json::from_value::<Raw<_>>(json!({
+                "type": "org.matrix.msc4310.rtc.decline", "event_id": "$decline",
+                "sender": "@example:localhost", "origin_server_ts": now,
+                "content": { "m.relates_to": { "rel_type": "m.reference", "event_id": "$ring" } },
+            }))
+            .unwrap(),
+        );
+    server.sync_room(tessera.client(), timeline).await;
+
+    let wait = std::time::Duration::from_secs(5);
+    let RingEvent::Ringing(call) = tokio::time::timeout(wait, rx.recv()).await.unwrap().unwrap() else {
+        panic!("expected a ring")
+    };
+    assert_eq!((call.event_id.as_str(), call.sender_id.as_str()), ("$ring", "@bob:localhost"));
+    assert!(!call.video, "an audio call");
+    assert!(call.expires_at > now && call.expires_at <= now + 30_000);
+    assert_eq!(
+        tokio::time::timeout(wait, rx.recv()).await.unwrap().unwrap(),
+        RingEvent::Declined { event_id: "$ring".into() }
+    );
+    assert!(rx.try_recv().is_err(), "expired, own and group rings don't ring");
+}

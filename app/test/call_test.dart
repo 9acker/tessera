@@ -189,6 +189,91 @@ void main() {
     );
   });
 
+  group('incoming', () {
+    CallRing ring({
+      String id = r'$ring',
+      bool video = false,
+      int inMs = 30000,
+    }) => CallRing(
+      declined: false,
+      eventId: id,
+      roomId: '!family:example.org',
+      roomName: 'Family',
+      senderId: '@bob:example.org',
+      senderName: 'Bob',
+      video: video,
+      expiresAt: BigInt.from(DateTime.now().millisecondsSinceEpoch + inMs),
+    );
+    final card = find.byKey(const ValueKey('incoming-call'));
+
+    testWidgets('answering joins the call', (tester) async {
+      await home(tester);
+      rust.client.rings.add(ring(video: true));
+      await settle(tester);
+      expect(card, findsOneWidget);
+      expect(find.text('Bob'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('accept-call')));
+      await settle(tester);
+      expect(card, findsNothing);
+      expect(rust.client.calls.single.video, isTrue);
+      expect(find.text('You'), findsOneWidget, reason: 'the call screen');
+    });
+
+    testWidgets('declining tells the others', (tester) async {
+      await home(tester);
+      rust.client.rings.add(ring());
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('decline-call')));
+      await settle(tester);
+      expect(card, findsNothing);
+      expect(rust.client.declinedRings, [r'$ring']);
+      expect(rust.client.calls, isEmpty);
+    });
+
+    testWidgets('stops when handled elsewhere or over', (tester) async {
+      await home(tester);
+      rust.client.rings.add(ring());
+      await settle(tester);
+      rust.client.rings.add(
+        CallRing(
+          declined: true,
+          eventId: r'$ring',
+          roomId: '',
+          roomName: '',
+          senderId: '',
+          senderName: '',
+          video: false,
+          expiresAt: BigInt.zero,
+        ),
+      );
+      await settle(tester);
+      expect(card, findsNothing, reason: 'declined on another device');
+
+      rust.client.rings.add(ring(id: r'$2'));
+      await settle(tester);
+      rust.client.callMembers.add(['@bob:example.org']);
+      await settle(tester);
+      expect(card, findsOneWidget);
+      rust.client.callMembers.add([rust.client.userId()]);
+      await settle(tester);
+      expect(card, findsNothing, reason: 'answered on another device');
+
+      rust.client.rings.add(ring(id: r'$3'));
+      await settle(tester);
+      rust.client.callMembers.add(['@bob:example.org']);
+      await settle(tester);
+      rust.client.callMembers.add([]);
+      await settle(tester);
+      expect(card, findsNothing, reason: 'the caller hung up');
+
+      rust.client.rings.add(ring(id: r'$4', inMs: 2000));
+      await settle(tester);
+      expect(card, findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(card, findsNothing, reason: 'rang out');
+    });
+  });
+
   test('LiveKit identities map to Matrix users', () {
     expect(userIdOf('@bob:example.org:DEVICE'), '@bob:example.org');
     expect(userIdOf('@bob:example.org'), '@bob:example.org');

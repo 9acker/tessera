@@ -200,6 +200,13 @@ pub(crate) fn message_text(event: &AnySyncTimelineEvent) -> Option<String> {
                 format!("Sticker: {}", s.content.body)
             })
         }
+        AnySyncMessageLikeEvent::RtcNotification(SyncMessageLikeEvent::Original(n)) => {
+            use matrix_sdk::ruma::events::rtc::notification::NotificationType;
+            Some(match n.content.notification_type {
+                NotificationType::Ring => "📞 Incoming call".to_owned(),
+                _ => "📞 Started a call".to_owned(),
+            })
+        }
         // Not decrypted (yet): still worth knowing about.
         AnySyncMessageLikeEvent::RoomEncrypted(_) => Some("New message".to_owned()),
         AnySyncMessageLikeEvent::UnstablePollStart(_) | AnySyncMessageLikeEvent::PollStart(_) => {
