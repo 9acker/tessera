@@ -52,7 +52,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: sudo apt-get update && sudo apt-get install -y lld # see .cargo/config.toml
+      # Also for `flutter test`: cnativeapi (via window_manager) builds native code
+      # in a build hook and needs the GTK 3 / X11 headers.
+      - name: Linux build deps
+        run: >-
+          sudo apt-get update && sudo apt-get install -y lld clang cmake ninja-build
+          pkg-config libgtk-3-dev libx11-dev libxi-dev
       # Prebuilt: without it, the codegen compiles cargo-expand on every run.
       - uses: taiki-e/install-action@v2
         with:
