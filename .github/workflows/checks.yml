@@ -92,6 +92,11 @@ jobs:
         run: >-
           sudo apt-get update && sudo apt-get install -y lld clang cmake ninja-build
           pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libepoxy-dev xvfb
+      # TEMPORARY: what the warm build still compiles, and how long each phase takes.
+      - name: Build (diagnosis)
+        run: |
+          flutter build linux --debug --verbose 2>&1 \
+            | grep -E 'Compiling |Finished |\+[0-9]{4,} ms' | cut -c1-220 | head -300
       # One `flutter test` per file (each builds the app first, incrementally), so
       # the log shows which app run failed; with the folder, the next file's build
       # overlaps the previous run. Expanded: the GitHub reporter (default in CI)
