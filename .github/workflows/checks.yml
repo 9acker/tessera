@@ -63,7 +63,12 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - run: flutter build linux --debug
-      # One file at a time: each builds the app into the same bundle, and a
-      # parallel build replaced it under the instance that was starting.
-      # Expanded: the GitHub reporter (default in CI) hides why a run fails.
-      - run: xvfb-run flutter test integration_test -d linux --concurrency=1 --reporter expanded
+      # One `flutter test` per file: given the folder, it builds the next file's
+      # app into the same bundle while the previous one may still be starting
+      # (-j is ignored for integration tests). Expanded: the GitHub reporter
+      # (default in CI) hides why a run fails.
+      - name: Integration tests
+        run: |
+          for test in integration_test/*_test.dart; do
+            xvfb-run flutter test "$test" -d linux --reporter expanded
+          done
