@@ -150,7 +150,11 @@ impl Tessera {
 
     async fn finish(client: Client, data_dir: PathBuf) -> Result<Self> {
         persist_token_refreshes(&client, &data_dir);
-        let sync = Arc::new(SyncService::builder(client.clone()).build().await?);
+        // Offline mode: after a network failure (a phone in the background, a lost
+        // connection) the service waits for the server and resumes by itself instead
+        // of stopping for good.
+        let sync = Arc::new(SyncService::builder(client.clone()).with_offline_mode().build().await?);
+        restart_after_errors(&sync);
         let (notifications, _) = tokio::sync::broadcast::channel(64);
         crate::notifications::register(&client, notifications.clone()).await;
         Ok(Self { client, sync, data_dir, notifications })
@@ -192,6 +196,37 @@ impl Tessera {
         tokio::fs::remove_dir_all(&self.data_dir).await.ok();
         Ok(())
     }
+}
+
+/// Errors other than a lost connection still stop the [`SyncService`]; nothing in
+/// the app would ever start it again (the chat list would freeze while sending
+/// still works), so restart it with a growing delay. Ends with the service.
+fn restart_after_errors(sync: &Arc<SyncService>) {
+    use matrix_sdk_ui::sync_service::State;
+    const FIRST: std::time::Duration = std::time::Duration::from_secs(1);
+    const MAX: std::time::Duration = std::time::Duration::from_secs(60);
+
+    let mut states = sync.state();
+    let sync = Arc::downgrade(sync);
+    tokio::spawn(async move {
+        let mut delay = FIRST;
+        while let Some(state) = states.next().await {
+            match state {
+                State::Error(err) => {
+                    tracing::warn!("sync stopped: {err}; restarting in {}s", delay.as_secs());
+                    tokio::time::sleep(delay).await;
+                    delay = (delay * 2).min(MAX);
+                    let Some(sync) = sync.upgrade() else { break };
+                    // Stopped on purpose meanwhile (logout, app exit): leave it.
+                    if matches!(sync.state().get(), State::Error(_)) {
+                        sync.start().await;
+                    }
+                }
+                State::Running => delay = FIRST,
+                _ => {}
+            }
+        }
+    });
 }
 
 enum Server<'a> {

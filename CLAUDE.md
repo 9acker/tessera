@@ -73,6 +73,18 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 ## Decisions and why
 
 - **From scratch, no fork**; Rust core so calls (matrix-rust-rtc + LiveKit) fit later.
+- **Sync never stays dead**: `SyncService` with offline mode, a task restarting it
+  after other errors (backoff up to 60 s), and `startSync` on app resume. Before,
+  a phone's background network cut left it in `Error` for good: sending still
+  worked (send queue), the chat list froze.
+- **Chat list organisation** uses the standard tags so other clients agree:
+  `m.favourite` = pinned on top, `m.lowpriority` = "Low priority" row (names of
+  chats with news, no counts; mentions still red), `m.marked_unread`. Long press
+  / right click opens the actions; `ChatListChanges` shows them before the sync
+  confirms (dropped when confirmed or after 15 s).
+- **Logging on Android**: frb lets every `log` record through at Trace (html5ever
+  logged every character); `log` is capped at Warn, tracing goes to logcat
+  through `android::Logcat`.
 - **Sliding sync required** (MSC4186). Encryption via matrix-sdk; key backup download
   only after a decryption failure (`BackupDownloadStrategy::AfterDecryptionFailure`).
 - **Secrets in the OS keyring** (keyring-core per platform); `session.json` keeps
@@ -152,8 +164,10 @@ chat pictures, video previews (received and sent) and an in-app player for video
 (it owns the controllers; disposing them right after `showDialog` crashes during
 the closing animation).
 
-Android: builds and starts on the Pixel 10 (2026-11-29). Not yet verified there:
-login after the TLS fix, the rest of the app, UnifiedPush end to end.
+Chat list: mark read/unread, pin, low priority (2026-11-30).
+
+Android: runs on the Pixel 10 (login, sync, chat list; 2026-11-30). Not yet
+verified there: the rest of the app, UnifiedPush end to end.
 
 Open / next ideas: bring window to front on notification click, then **milestone 2:
 calls**. Postponed by the user: own pack creation/editing, drag & drop / paste of

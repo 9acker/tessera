@@ -29,6 +29,9 @@ class _TesseraAppState extends State<TesseraApp> {
   /// Stops syncing before the app exits, so no request is cut off half-way
   /// (the Linux runner then leaves without exit handlers, see main.cc).
   late final _lifecycle = AppLifecycleListener(
+    // Back in front (a phone wakes the app): sync now instead of waiting for the
+    // offline check to notice the network is back. A no-op while running.
+    onResume: () => session.client?.startSync(),
     onExitRequested: () async {
       try {
         await session.client?.stopSync().timeout(const Duration(seconds: 2));

@@ -492,6 +492,9 @@ impl RoomTimeline {
     /// Moves the read receipt to the newest message.
     pub async fn mark_read(&self) -> Result<()> {
         self.timeline.mark_as_read(ReceiptType::Read).await?;
+        // Opening a chat the user marked unread clears the mark, even when there
+        // was no new message to send a receipt for (a no-op when unmarked).
+        self.timeline.room().set_unread_flag(false).await?;
         Ok(())
     }
 

@@ -4534,6 +4534,7 @@ dependencies = [
  "anyhow",
  "flutter_rust_bridge",
  "jni 0.22.4",
+ "log",
  "rustls-platform-verifier",
  "serde_json",
  "tessera-core",

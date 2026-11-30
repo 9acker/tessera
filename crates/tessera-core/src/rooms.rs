@@ -4,10 +4,13 @@ use std::ops::ControlFlow;
 
 use std::time::Instant;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use eyeball_im::{Vector, VectorDiff};
 use futures_util::StreamExt;
 use futures_util::future::join_all;
+use matrix_sdk::ruma::RoomId;
+use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
+use matrix_sdk::ruma::events::receipt::ReceiptThread;
 use matrix_sdk_ui::room_list_service::RoomListItem;
 use matrix_sdk_ui::room_list_service::filters::{
     new_filter_all, new_filter_deduplicate_versions, new_filter_non_left,
@@ -26,6 +29,12 @@ pub struct RoomSummary {
     pub is_invite: bool,
     pub unread_messages: u64,
     pub unread_mentions: u64,
+    /// Marked as unread by the user (`m.marked_unread`), whatever the counts say.
+    pub marked_unread: bool,
+    /// Pinned to the top (`m.favourite` tag).
+    pub is_favourite: bool,
+    /// Kept out of the main list (`m.lowpriority` tag).
+    pub is_low_priority: bool,
     /// Milliseconds since the Unix epoch.
     pub last_activity: Option<u64>,
     pub last_message: Option<MessagePreview>,
@@ -81,6 +90,45 @@ impl Tessera {
             }
         }
         Ok(())
+    }
+}
+
+impl Tessera {
+    fn joined_room(&self, room_id: &str) -> Result<matrix_sdk::Room> {
+        self.client().get_room(<&RoomId>::try_from(room_id)?).context("unknown chat")
+    }
+
+    /// Marks a chat as read from the chat list: a read receipt on its newest
+    /// event, and the user's unread mark removed.
+    pub async fn mark_room_read(&self, room_id: &str) -> Result<()> {
+        let room = self.joined_room(room_id)?;
+        let cache = self.client().event_cache().context("event cache is off")?;
+        let (events, _drop) = cache.room(room.room_id()).await?;
+        let newest = events.rfind_map_event_in_memory_by(|e| e.event_id().map(ToOwned::to_owned)).await?;
+        match newest {
+            // Also clears the unread mark.
+            Some(event_id) => {
+                room.send_single_receipt(ReceiptType::Read, ReceiptThread::Unthreaded, event_id).await?
+            }
+            None => room.set_unread_flag(false).await?,
+        }
+        Ok(())
+    }
+
+    /// Marks a chat as unread (`m.marked_unread`), so it stands out until opened.
+    pub async fn mark_room_unread(&self, room_id: &str) -> Result<()> {
+        Ok(self.joined_room(room_id)?.set_unread_flag(true).await?)
+    }
+
+    /// Pins a chat to the top of the list (`m.favourite`); takes it out of low
+    /// priority.
+    pub async fn set_room_favourite(&self, room_id: &str, favourite: bool) -> Result<()> {
+        Ok(self.joined_room(room_id)?.set_is_favourite(favourite, None).await?)
+    }
+
+    /// Moves a chat out of the main list (`m.lowpriority`), or back; unpins it.
+    pub async fn set_room_low_priority(&self, room_id: &str, low_priority: bool) -> Result<()> {
+        Ok(self.joined_room(room_id)?.set_is_low_priority(low_priority, None).await?)
     }
 }
 
@@ -154,6 +202,9 @@ async fn summarize(room: &RoomListItem) -> RoomSummary {
         is_invite: room.state() == matrix_sdk::RoomState::Invited,
         unread_messages: room.num_unread_messages(),
         unread_mentions: counts.highlight_count,
+        marked_unread: room.is_marked_unread(),
+        is_favourite: room.is_favourite(),
+        is_low_priority: room.is_low_priority(),
         last_activity: room.latest_event_timestamp().map(|ts| u64::from(ts.0)),
         last_message: preview(room).await,
     }

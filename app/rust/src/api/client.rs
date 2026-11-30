@@ -29,9 +29,16 @@ pub(crate) async fn on_runtime<T: Send + 'static>(
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
+    // It lets every `log` record through (on Android to logcat): html5ever alone
+    // logs each character of every message it parses.
+    log::set_max_level(log::LevelFilter::Warn);
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| "info,matrix_sdk=warn,matrix_sdk_ui=warn".into());
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
+    let fmt = tracing_subscriber::fmt().with_env_filter(filter);
+    // Android drops stdout; send the lines to logcat instead.
+    #[cfg(target_os = "android")]
+    let fmt = fmt.with_ansi(false).without_time().with_writer(crate::android::Logcat);
+    let _ = fmt.try_init();
     if let Err(err) = tessera_core::secrets::use_platform_store() {
         tracing::warn!("{err:#}; sessions will be kept in a private file instead");
     }
@@ -123,6 +130,30 @@ impl TesseraClient {
         .await
     }
 
+    /// Marks a chat as read up to its newest message.
+    pub async fn mark_room_read(&self, room_id: String) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.mark_room_read(&room_id).await }).await
+    }
+
+    /// Marks a chat as unread until it's opened again.
+    pub async fn mark_room_unread(&self, room_id: String) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.mark_room_unread(&room_id).await }).await
+    }
+
+    /// Pins a chat to the top of the list, or unpins it.
+    pub async fn set_room_favourite(&self, room_id: String, favourite: bool) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.set_room_favourite(&room_id, favourite).await }).await
+    }
+
+    /// Moves a chat to "Low priority" (out of the main list), or back.
+    pub async fn set_room_low_priority(&self, room_id: String, low_priority: bool) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.set_room_low_priority(&room_id, low_priority).await }).await
+    }
+
     /// Bytes of an image (avatar, photo, sticker) by media handle or `mxc://` URI.
     /// `max_size` asks for a server thumbnail at least that many pixels wide.
     pub async fn media(&self, handle: String, max_size: Option<u32>, animated: bool) -> Result<Vec<u8>> {
@@ -172,6 +203,12 @@ pub struct ChatListEntry {
     pub is_invite: bool,
     pub unread_messages: u32,
     pub unread_mentions: u32,
+    /// Marked as unread by the user.
+    pub marked_unread: bool,
+    /// Pinned to the top.
+    pub is_favourite: bool,
+    /// Shown under "Low priority" instead of the main list.
+    pub is_low_priority: bool,
     /// Milliseconds since the Unix epoch.
     pub last_activity: Option<i64>,
     /// One line of the newest message, e.g. "See you tomorrow!".
@@ -190,6 +227,9 @@ impl From<RoomSummary> for ChatListEntry {
             is_invite: r.is_invite,
             unread_messages: r.unread_messages.try_into().unwrap_or(u32::MAX),
             unread_mentions: r.unread_mentions.try_into().unwrap_or(u32::MAX),
+            marked_unread: r.marked_unread,
+            is_favourite: r.is_favourite,
+            is_low_priority: r.is_low_priority,
             last_activity: r.last_activity.and_then(|t| t.try_into().ok()),
             last_message_sender: r.last_message.as_ref().map(|m| {
                 if m.is_own {

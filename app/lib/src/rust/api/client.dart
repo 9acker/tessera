@@ -70,6 +70,12 @@ abstract class TesseraClient implements RustOpaqueInterface {
 
   Future<void> logout();
 
+  /// Marks a chat as read up to its newest message.
+  Future<void> markRoomRead({required String roomId});
+
+  /// Marks a chat as unread until it's opened again.
+  Future<void> markRoomUnread({required String roomId});
+
   /// Bytes of an image (avatar, photo, sticker) by media handle or `mxc://` URI.
   /// `max_size` asks for a server thumbnail at least that many pixels wide.
   Future<Uint8List> media({
@@ -151,6 +157,18 @@ abstract class TesseraClient implements RustOpaqueInterface {
 
   Future<void> setRoomAvatar({required String roomId, required String path});
 
+  /// Pins a chat to the top of the list, or unpins it.
+  Future<void> setRoomFavourite({
+    required String roomId,
+    required bool favourite,
+  });
+
+  /// Moves a chat to "Low priority" (out of the main list), or back.
+  Future<void> setRoomLowPriority({
+    required String roomId,
+    required bool lowPriority,
+  });
+
   Future<void> setRoomName({required String roomId, required String name});
 
   Future<void> setRoomTopic({required String roomId, required String topic});
@@ -212,6 +230,15 @@ class ChatListEntry {
   final int unreadMessages;
   final int unreadMentions;
 
+  /// Marked as unread by the user.
+  final bool markedUnread;
+
+  /// Pinned to the top.
+  final bool isFavourite;
+
+  /// Shown under "Low priority" instead of the main list.
+  final bool isLowPriority;
+
   /// Milliseconds since the Unix epoch.
   final PlatformInt64? lastActivity;
 
@@ -229,6 +256,9 @@ class ChatListEntry {
     required this.isInvite,
     required this.unreadMessages,
     required this.unreadMentions,
+    required this.markedUnread,
+    required this.isFavourite,
+    required this.isLowPriority,
     this.lastActivity,
     this.lastMessage,
     this.lastMessageSender,
@@ -243,6 +273,9 @@ class ChatListEntry {
       isInvite.hashCode ^
       unreadMessages.hashCode ^
       unreadMentions.hashCode ^
+      markedUnread.hashCode ^
+      isFavourite.hashCode ^
+      isLowPriority.hashCode ^
       lastActivity.hashCode ^
       lastMessage.hashCode ^
       lastMessageSender.hashCode;
@@ -259,6 +292,9 @@ class ChatListEntry {
           isInvite == other.isInvite &&
           unreadMessages == other.unreadMessages &&
           unreadMentions == other.unreadMentions &&
+          markedUnread == other.markedUnread &&
+          isFavourite == other.isFavourite &&
+          isLowPriority == other.isLowPriority &&
           lastActivity == other.lastActivity &&
           lastMessage == other.lastMessage &&
           lastMessageSender == other.lastMessageSender;

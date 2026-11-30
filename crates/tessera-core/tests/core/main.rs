@@ -12,6 +12,7 @@ mod notifications;
 mod packs;
 mod push;
 mod recovery;
+mod rooms;
 mod session;
 mod timeline;
 mod verification;

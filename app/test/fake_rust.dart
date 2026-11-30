@@ -143,6 +143,39 @@ class FakeClient implements TesseraClient {
   @override
   Future<void> startSync() async => syncStarts++;
 
+  /// Chat-list actions so far, e.g. `('read', '!a:x')`, `('favourite', '!a:x', true)`.
+  final roomActions = <(String, String, bool?)>[];
+
+  /// Makes the next chat-list action fail.
+  bool failRoomActions = false;
+
+  Future<void> _roomAction(String what, String roomId, [bool? value]) async {
+    if (failRoomActions) {
+      throw rustError('Could not change the chat', 'offline');
+    }
+    roomActions.add((what, roomId, value));
+  }
+
+  @override
+  Future<void> markRoomRead({required String roomId}) =>
+      _roomAction('read', roomId);
+
+  @override
+  Future<void> markRoomUnread({required String roomId}) =>
+      _roomAction('unread', roomId);
+
+  @override
+  Future<void> setRoomFavourite({
+    required String roomId,
+    required bool favourite,
+  }) => _roomAction('favourite', roomId, favourite);
+
+  @override
+  Future<void> setRoomLowPriority({
+    required String roomId,
+    required bool lowPriority,
+  }) => _roomAction('lowPriority', roomId, lowPriority);
+
   @override
   Future<void> stopSync() async {}
 
@@ -672,6 +705,9 @@ ChatListEntry room(
   String? lastMessage,
   String? lastSender,
   String? avatar,
+  bool markedUnread = false,
+  bool favourite = false,
+  bool lowPriority = false,
 }) => ChatListEntry(
   id: id ?? '!$name:example.org',
   name: name,
@@ -679,6 +715,9 @@ ChatListEntry room(
   isInvite: invite,
   unreadMessages: unread,
   unreadMentions: mentions,
+  markedUnread: markedUnread,
+  isFavourite: favourite,
+  isLowPriority: lowPriority,
   lastActivity: lastActivity,
   lastMessage: lastMessage,
   lastMessageSender: lastSender,
