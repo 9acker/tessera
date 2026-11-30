@@ -514,13 +514,17 @@ class FakeClient implements TesseraClient {
   /// Set to make joining a call fail.
   Object? callError;
 
+  /// Calls joined from now on are end-to-end encrypted.
+  bool encryptedCalls = false;
+
   @override
   Future<ActiveCall> joinCall({
     required String roomId,
     required bool video,
   }) async {
     if (callError case final e?) throw e;
-    final call = FakeActiveCall(roomId, video);
+    final call = FakeActiveCall(roomId, video)
+      ..keys = encryptedCalls ? StreamController<CallMediaKey>() : null;
     calls.add(call);
     return call;
   }
@@ -544,6 +548,13 @@ class FakeActiveCall implements ActiveCall {
   String livekitToken() => 'jwt';
   @override
   Future<void> leave() async => leaves++;
+
+  /// Set to make the call end-to-end encrypted; tests add keys.
+  StreamController<CallMediaKey>? keys;
+  @override
+  bool encrypted() => keys != null;
+  @override
+  Stream<CallMediaKey> watchMediaKeys() => keys!.stream;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

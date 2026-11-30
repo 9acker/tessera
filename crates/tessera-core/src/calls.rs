@@ -30,16 +30,17 @@ use matrix_sdk::ruma::events::rtc::notification::{
 };
 use matrix_sdk::ruma::events::{Mentions, StateEventType};
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, RoomId};
+use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedDeviceId, OwnedUserId, RoomId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
 use crate::Tessera;
+use crate::call_keys::{CallKeys, MediaKey};
 
 /// The membership event type (the unstable name every client uses).
-const MEMBER_EVENT: &str = "org.matrix.msc3401.call.member";
+pub(crate) const MEMBER_EVENT: &str = "org.matrix.msc3401.call.member";
 /// How long a membership is valid unless renewed.
 const MEMBERSHIP_EXPIRES: Duration = Duration::from_secs(4 * 60 * 60);
 /// Renew the membership this long before it expires.
@@ -83,6 +84,8 @@ pub struct CallSession {
     access: LiveKitAccess,
     inner: Arc<Mutex<SessionState>>,
     keepalive: JoinHandle<()>,
+    /// In encrypted chats: the media keys (no keys = unencrypted media).
+    keys: Option<CallKeys>,
 }
 
 struct SessionState {
@@ -97,6 +100,17 @@ impl CallSession {
 
     pub fn livekit(&self) -> &LiveKitAccess {
         &self.access
+    }
+
+    /// Whether the media is end-to-end encrypted (it is in encrypted chats, like
+    /// Element Call does).
+    pub fn encrypted(&self) -> bool {
+        self.keys.is_some()
+    }
+
+    /// Media keys known so far and those to come; `None` when not encrypted.
+    pub fn media_keys(&self) -> Option<(Vec<MediaKey>, tokio::sync::broadcast::Receiver<MediaKey>)> {
+        self.keys.as_ref().map(CallKeys::subscribe)
     }
 
     /// Leaves the call: our membership is emptied (through the delayed leave
@@ -175,6 +189,14 @@ impl Tessera {
         let access = livekit_access(&room, &service_url).await?;
 
         let key = member_state_key(&room)?;
+        let encrypted = match room.latest_encryption_state().await {
+            Ok(state) => state.is_encrypted(),
+            Err(e) => {
+                tracing::warn!("encryption state unknown ({e}); going by what sync said");
+                room.encryption_state().is_encrypted()
+            }
+        };
+        let keys = encrypted.then(|| CallKeys::start(room.clone()));
         // The delayed leave first, so a crash right after joining still cleans up.
         // matrix-sdk's `into_delayed` uses a newer MSC4140 path than servers
         // (Synapse) and Element Call do: the delay as a query parameter.
@@ -202,7 +224,7 @@ impl Tessera {
 
         let inner = Arc::new(Mutex::new(SessionState { delay_id, left: false }));
         let keepalive = tokio::spawn(keep_alive(room.clone(), inner.clone(), service_url, kind, joined_at));
-        Ok(CallSession { room, access, inner, keepalive })
+        Ok(CallSession { room, access, inner, keepalive, keys })
     }
 }
 
@@ -310,15 +332,18 @@ fn membership(
 /// One membership as found in room state, reduced to what focus selection needs.
 #[derive(Debug, PartialEq)]
 pub(crate) struct FoundMembership {
+    pub(crate) user: Option<OwnedUserId>,
+    pub(crate) device: Option<OwnedDeviceId>,
     /// When the member joined (ms since the epoch).
-    joined: u64,
-    expires_at: u64,
-    service_url: Option<String>,
+    pub(crate) joined: u64,
+    pub(crate) expires_at: u64,
+    pub(crate) service_url: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct RawMember {
     origin_server_ts: u64,
+    sender: Option<OwnedUserId>,
     content: RawMemberContent,
 }
 
@@ -326,6 +351,7 @@ struct RawMember {
 struct RawMemberContent {
     application: Option<String>,
     scope: Option<String>,
+    device_id: Option<OwnedDeviceId>,
     created_ts: Option<u64>,
     expires: Option<u64>,
     #[serde(default)]
@@ -345,7 +371,7 @@ pub(crate) fn parse_membership(json: &str) -> Option<FoundMembership> {
         let kind = focus.get("type")?.as_str()?;
         (kind == "livekit").then(|| focus.get("livekit_service_url")?.as_str().map(str::to_owned))?
     });
-    Some(FoundMembership { joined, expires_at, service_url })
+    Some(FoundMembership { user: event.sender, device: c.device_id, joined, expires_at, service_url })
 }
 
 /// The oldest active member's LiveKit service, which everyone in the call uses.
@@ -451,6 +477,8 @@ mod tests {
         assert_eq!(
             parse_membership(&event.to_string()),
             Some(FoundMembership {
+                user: None,
+                device: Some("DEV".into()),
                 joined: 1_000,
                 expires_at: 14_401_000,
                 service_url: Some("https://lk.example".into()),

@@ -127,6 +127,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<CallMediaKey> dco_decode_StreamSink_call_media_key_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<List<String>> dco_decode_StreamSink_list_String_Sse(
     dynamic raw,
   );
@@ -194,6 +199,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  CallMediaKey dco_decode_call_media_key(dynamic raw);
 
   @protected
   ChangeOp dco_decode_change_op(dynamic raw);
@@ -493,6 +501,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<CallMediaKey> sse_decode_StreamSink_call_media_key_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<List<String>> sse_decode_StreamSink_list_String_Sse(
     SseDeserializer deserializer,
   );
@@ -564,6 +577,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  CallMediaKey sse_decode_call_media_key(SseDeserializer deserializer);
 
   @protected
   ChangeOp sse_decode_change_op(SseDeserializer deserializer);
@@ -901,6 +917,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_call_media_key_Sse(
+    RustStreamSink<CallMediaKey> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_StreamSink_list_String_Sse(
     RustStreamSink<List<String>> self,
     SseSerializer serializer,
@@ -999,6 +1021,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_call_media_key(CallMediaKey self, SseSerializer serializer);
 
   @protected
   void sse_encode_change_op(ChangeOp self, SseSerializer serializer);

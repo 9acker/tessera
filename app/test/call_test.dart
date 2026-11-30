@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
+import 'package:tessera/src/rust/api/calls.dart';
 import 'package:tessera/state/call.dart';
 import 'package:tessera/state/session.dart';
 
@@ -17,8 +18,9 @@ Future<void> settle(WidgetTester tester) async {
 
 /// Media that "connects" at once; tests change it like the SFU would.
 class FakeMedia extends CallMedia {
-  FakeMedia(this.video) : cameraOn = video;
+  FakeMedia(this.video, [this.keys]) : cameraOn = video;
   final bool video;
+  final Stream<CallMediaKey>? keys;
   final lostCompleter = Completer<void>();
   int disconnects = 0;
   final others = <CallTile>[];
@@ -75,8 +77,8 @@ void main() {
     rust = installFakeRust();
     media = [];
     CallPlatform.connect =
-        ({required url, required token, required video}) async {
-          final m = FakeMedia(video);
+        ({required url, required token, required video, keys}) async {
+          final m = FakeMedia(video, keys);
           media.add(m);
           return m;
         };
@@ -168,6 +170,23 @@ void main() {
     await settle(tester);
     expect(find.textContaining('no LiveKit service'), findsOneWidget);
     expect(CallController.current.value, isNull);
+  });
+
+  testWidgets('encrypted chats get encrypted media with the keys', (
+    tester,
+  ) async {
+    rust.client.encryptedCalls = true;
+    await home(tester);
+    await tester.tap(find.text('Family').first);
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('voice-call')));
+    await settle(tester);
+    final keys = media.single.keys;
+    expect(
+      keys,
+      rust.client.calls.single.keys!.stream,
+      reason: 'the media gets the call keys',
+    );
   });
 
   test('LiveKit identities map to Matrix users', () {

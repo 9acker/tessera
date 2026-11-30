@@ -146,6 +146,13 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   Starting a call sends `m.rtc.notification` (ring in DMs). One call at a time
   (`CallController.current`); closing the call screen keeps it (`OngoingCallBar`).
   Camera in the Flatpak needs `--device=all` (V4L2, no portal in libwebrtc).
+  E2EE (in encrypted chats, like Element Call): `call_keys.rs` sends each device's
+  random 16-byte key as an Olm-encrypted to-device `io.element.call.encryption_keys`
+  (`member.claimed_device_id` must match the Olm sender device), sends the current
+  key to newcomers, rotates on leave and uses the new key after 5 s. Dart builds
+  the key provider itself (livekit_client doesn't expose it): HKDF, no ratchet,
+  key ring 256, keys per identity `@user:server:DEVICE`. Keys sent as room events
+  (older Element Call) are not read.
 - **Android native init**: `TesseraApplication` (not `MainActivity`, so a headless
   push start gets it too) hands the context to Rust before Dart starts it:
   `Keyring.initializeNdkContext` (android-native-keyring-store) and
@@ -205,9 +212,9 @@ Android: runs on the Pixel 10 (login, sync, chat list; 2026-11-30). Not yet
 verified there: the rest of the app, UnifiedPush end to end.
 
 Calls (branch `calls`, 2026-11-30): join/start/leave, call screen (grid, mic,
-camera, hang up), call indicator in list and header. Not yet: E2EE media keys
-(`io.element.call.encryption_keys`; needed for Element Call in encrypted rooms),
-incoming ring UI, Android foreground service, screen share.
+camera, hang up), call indicator in list and header, E2EE media keys. Not yet:
+incoming ring UI, Android foreground service, screen share. Not yet tried against
+Element X/Element Call on a real server.
 
 Open / next ideas: bring window to front on notification click. Postponed by the user: own pack creation/editing, drag & drop / paste of
 files, OIDC login.

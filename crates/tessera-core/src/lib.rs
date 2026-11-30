@@ -6,6 +6,7 @@
 
 pub mod account;
 pub mod attachments;
+pub mod call_keys;
 pub mod calls;
 pub mod compose;
 pub mod directory;

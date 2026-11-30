@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:material_ui/material_ui.dart';
 
@@ -47,10 +49,12 @@ abstract class CallMedia extends ChangeNotifier {
 
 /// Platform parts, swappable in tests.
 class CallPlatform {
+  /// [keys]: the media keys when the call is end-to-end encrypted.
   static Future<CallMedia> Function({
     required String url,
     required String token,
     required bool video,
+    Stream<CallMediaKey>? keys,
   })
   connect = LiveKitMedia.connect;
 }
@@ -106,6 +110,7 @@ class CallController extends ChangeNotifier {
         url: membership.livekitUrl(),
         token: membership.livekitToken(),
         video: video,
+        keys: membership.encrypted() ? membership.watchMediaKeys() : null,
       );
       if (status != CallStatus.connecting) {
         await media.disconnect();
@@ -158,25 +163,69 @@ class LiveKitMedia extends CallMedia {
     required String url,
     required String token,
     required bool video,
+    Stream<CallMediaKey>? keys,
   }) async {
+    final provider = keys == null ? null : await _keyProvider();
     final room = lk.Room(
-      roomOptions: const lk.RoomOptions(adaptiveStream: true, dynacast: true),
+      roomOptions: lk.RoomOptions(
+        adaptiveStream: true,
+        dynacast: true,
+        encryption: provider == null
+            ? null
+            : lk.E2EEOptions(keyProvider: provider),
+      ),
     );
+    // Keys may come before and after connecting; our own first of all.
+    StreamSubscription<CallMediaKey>? listening;
+    if (provider != null && keys != null) {
+      listening = keys.listen((k) async {
+        final participant = k.own
+            ? (room.localParticipant?.identity ?? k.participant)
+            : k.participant;
+        await provider.setRawKey(
+          k.key,
+          participantId: participant,
+          keyIndex: k.index,
+        );
+        if (k.own) await room.e2eeManager?.setKeyIndex(k.index);
+      });
+    }
     try {
       await room.connect(url, token);
-      final media = LiveKitMedia._(room);
+      final media = LiveKitMedia._(room).._keys = listening;
       await media.setMic(true);
       if (video) await media.setCamera(true);
       return media;
     } catch (_) {
+      await listening?.cancel();
       await room.disconnect();
       await room.dispose();
       rethrow;
     }
   }
 
+  /// Per-participant keys as Element Call uses them: the raw key goes through
+  /// HKDF (like livekit-client's `createKeyMaterialFromBuffer`), no ratcheting,
+  /// a key ring for every index (0-255).
+  static Future<lk.BaseKeyProvider> _keyProvider() async {
+    final options = rtc.KeyProviderOptions(
+      sharedKey: false,
+      ratchetSalt: Uint8List.fromList(lk.defaultRatchetSalt.codeUnits),
+      ratchetWindowSize: 0,
+      uncryptedMagicBytes: Uint8List.fromList(lk.defaultMagicBytes.codeUnits),
+      failureTolerance: lk.defaultFailureTolerance,
+      keyRingSize: 256,
+      keyDerivationAlgorithm: rtc.KeyDerivationAlgorithm.kHKDF,
+    );
+    final native = await rtc.frameCryptorFactory.createDefaultKeyProvider(
+      options,
+    );
+    return lk.BaseKeyProvider(native, options);
+  }
+
   final lk.Room _room;
   late final lk.EventsListener<lk.RoomEvent> _events;
+  StreamSubscription<CallMediaKey>? _keys;
   final _lost = Completer<void>();
   bool _leaving = false;
 
@@ -234,6 +283,7 @@ class LiveKitMedia extends CallMedia {
   @override
   Future<void> disconnect() async {
     _leaving = true;
+    await _keys?.cancel();
     _room.removeListener(_changed);
     await _events.dispose();
     await _room.disconnect();

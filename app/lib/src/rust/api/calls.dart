@@ -7,8 +7,13 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ActiveCall>>
 abstract class ActiveCall implements RustOpaqueInterface {
+  /// Whether the media must be end-to-end encrypted (keys from `watch_media_keys`).
+  bool encrypted();
+
   /// Leaves the call. Safe to call twice.
   Future<void> leave();
 
@@ -19,4 +24,40 @@ abstract class ActiveCall implements RustOpaqueInterface {
   String livekitUrl();
 
   String roomId();
+
+  /// Emits every media key known so far, then each new one, until the Dart
+  /// stream is cancelled or the call is left.
+  Stream<CallMediaKey> watchMediaKeys();
+}
+
+/// A key for one participant's media (see `tessera_core::call_keys`).
+class CallMediaKey {
+  /// LiveKit identity: `@user:server:DEVICE`.
+  final String participant;
+  final int index;
+  final Uint8List key;
+
+  /// Ours: encrypt with this index from now on.
+  final bool own;
+
+  const CallMediaKey({
+    required this.participant,
+    required this.index,
+    required this.key,
+    required this.own,
+  });
+
+  @override
+  int get hashCode =>
+      participant.hashCode ^ index.hashCode ^ key.hashCode ^ own.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CallMediaKey &&
+          runtimeType == other.runtimeType &&
+          participant == other.participant &&
+          index == other.index &&
+          key == other.key &&
+          own == other.own;
 }
