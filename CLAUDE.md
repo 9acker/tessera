@@ -5,7 +5,8 @@ messenger while doing what other clients lack: **image packs** (custom emoji + s
 v1.19) and, next, **MatrixRTC calls**. Desktop and mobile from one codebase. The
 owner likes Rust; polish and smoothness matter more than feature count.
 
-README.md has setup and the roadmap; this file has the decisions and how to work.
+README.md is the user-facing overview and roadmap; docs/DEVELOPMENT.md has the
+architecture and setup; this file has the decisions and how to work.
 Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
 
 ## Architecture (decided, keep it)
