@@ -93,6 +93,7 @@ NewNotification note(String body) => NewNotification(
   isMention: false,
   isNoisy: false,
   isInvite: false,
+  isCall: false,
   timestamp: BigInt.zero,
 );
 

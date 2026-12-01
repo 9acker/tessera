@@ -216,6 +216,15 @@ async fn rings_from_others_until_declined() {
                 "content": { "m.relates_to": { "rel_type": "m.reference", "event_id": "$ring" } },
             }))
             .unwrap(),
+        )
+        .add_timeline_event(
+            // Bob declines a call we started.
+            serde_json::from_value::<Raw<_>>(json!({
+                "type": "org.matrix.msc4310.rtc.decline", "event_id": "$no",
+                "sender": "@bob:localhost", "origin_server_ts": now,
+                "content": { "m.relates_to": { "rel_type": "m.reference", "event_id": "$ours" } },
+            }))
+            .unwrap(),
         );
     server.sync_room(tessera.client(), timeline).await;
 
@@ -229,6 +238,14 @@ async fn rings_from_others_until_declined() {
     assert_eq!(
         tokio::time::timeout(wait, rx.recv()).await.unwrap().unwrap(),
         RingEvent::Declined { event_id: "$ring".into() }
+    );
+    assert_eq!(
+        tokio::time::timeout(wait, rx.recv()).await.unwrap().unwrap(),
+        RingEvent::Rejected {
+            room_id: "!c:localhost".into(),
+            event_id: "$ours".into(),
+            user_id: "@bob:localhost".into()
+        }
     );
     assert!(rx.try_recv().is_err(), "expired, own and group rings don't ring");
 }

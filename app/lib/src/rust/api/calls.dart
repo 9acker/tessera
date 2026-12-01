@@ -14,6 +14,9 @@ abstract class ActiveCall implements RustOpaqueInterface {
   /// Whether the media must be end-to-end encrypted (keys from `watch_media_keys`).
   bool encrypted();
 
+  /// A direct chat: the call ends when the other one leaves or declines.
+  bool isDirect();
+
   /// Leaves the call. Safe to call twice.
   Future<void> leave();
 
@@ -22,6 +25,10 @@ abstract class ActiveCall implements RustOpaqueInterface {
 
   /// `wss://` URL of the LiveKit server.
   String livekitUrl();
+
+  /// The ring we sent starting this call (direct chats); a `rejected`
+  /// [`CallRing`] with this ID means the other one declined.
+  String? ringEventId();
 
   String roomId();
 
@@ -66,6 +73,9 @@ class CallMediaKey {
 class CallRing {
   /// Declined on one of our devices: stop ringing for `event_id`.
   final bool declined;
+
+  /// `sender_id` declined our ring `event_id` (a call we started).
+  final bool rejected;
   final String eventId;
   final String roomId;
   final String roomName;
@@ -79,6 +89,7 @@ class CallRing {
 
   const CallRing({
     required this.declined,
+    required this.rejected,
     required this.eventId,
     required this.roomId,
     required this.roomName,
@@ -92,6 +103,7 @@ class CallRing {
   @override
   int get hashCode =>
       declined.hashCode ^
+      rejected.hashCode ^
       eventId.hashCode ^
       roomId.hashCode ^
       roomName.hashCode ^
@@ -107,6 +119,7 @@ class CallRing {
       other is CallRing &&
           runtimeType == other.runtimeType &&
           declined == other.declined &&
+          rejected == other.rejected &&
           eventId == other.eventId &&
           roomId == other.roomId &&
           roomName == other.roomName &&

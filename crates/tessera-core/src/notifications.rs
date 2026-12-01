@@ -43,6 +43,8 @@ pub struct NewNotification {
     /// The push rules ask for a sound.
     pub is_noisy: bool,
     pub is_invite: bool,
+    /// Someone calls: the app shows its own ringing card instead while open.
+    pub is_call: bool,
     /// Milliseconds since the Unix epoch.
     pub timestamp: u64,
 }
@@ -96,7 +98,7 @@ async fn describe(
         return None;
     }
     let own = client.user_id()?;
-    let (sender, event_id, timestamp, body, is_invite) = match &notification.event {
+    let (sender, event_id, timestamp, body, is_invite, is_call) = match &notification.event {
         RawAnySyncOrStrippedTimelineEvent::Sync(raw) => {
             let event = raw.deserialize().ok()?;
             if event.sender() == own || event.origin_server_ts() < since {
@@ -109,6 +111,7 @@ async fn describe(
                 event.origin_server_ts(),
                 body,
                 false,
+                is_ring(&event),
             )
         }
         RawAnySyncOrStrippedTimelineEvent::Stripped(raw) => match raw.deserialize().ok()? {
@@ -116,7 +119,7 @@ async fn describe(
                 if m.content.membership == MembershipState::Invite && m.state_key == *own =>
             {
                 // Stripped events carry no timestamp: invitations always notify.
-                (m.sender, None, MilliSecondsSinceUnixEpoch::now(), "invited you".to_owned(), true)
+                (m.sender, None, MilliSecondsSinceUnixEpoch::now(), "invited you".to_owned(), true, false)
             }
             _ => return None,
         },
@@ -142,6 +145,7 @@ async fn describe(
         is_mention: notification.actions.iter().any(Action::is_highlight),
         is_noisy: tweak(|t| matches!(t, Tweak::Sound(_))),
         is_invite,
+        is_call,
         timestamp: timestamp.0.into(),
     })
 }
@@ -170,6 +174,16 @@ async fn sender_profile(room: &Room, sender: &UserId, invite: bool) -> (String, 
 
 /// The text to show for an event, or `None` if it isn't worth a notification
 /// (edits, reactions, state changes).
+/// A call that rings (not just "started a call").
+pub(crate) fn is_ring(event: &AnySyncTimelineEvent) -> bool {
+    use matrix_sdk::ruma::events::rtc::notification::NotificationType;
+    matches!(
+        event,
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RtcNotification(SyncMessageLikeEvent::Original(n)))
+            if n.content.notification_type == NotificationType::Ring
+    )
+}
+
 pub(crate) fn message_text(event: &AnySyncTimelineEvent) -> Option<String> {
     let AnySyncTimelineEvent::MessageLike(event) = event else { return None };
     match event {

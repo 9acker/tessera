@@ -30,7 +30,9 @@ use matrix_sdk::ruma::events::rtc::notification::{
 };
 use matrix_sdk::ruma::events::{Mentions, StateEventType};
 use matrix_sdk::ruma::serde::Raw;
-use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedDeviceId, OwnedUserId, RoomId};
+use matrix_sdk::ruma::{
+    EventId, MilliSecondsSinceUnixEpoch, OwnedDeviceId, OwnedEventId, OwnedUserId, RoomId,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
@@ -86,6 +88,8 @@ pub struct CallSession {
     keepalive: JoinHandle<()>,
     /// In encrypted chats: the media keys (no keys = unencrypted media).
     keys: Option<CallKeys>,
+    direct: bool,
+    ring: Option<OwnedEventId>,
 }
 
 struct SessionState {
@@ -106,6 +110,17 @@ impl CallSession {
     /// Element Call does).
     pub fn encrypted(&self) -> bool {
         self.keys.is_some()
+    }
+
+    /// A direct chat: the call is between two, and ends when one leaves.
+    pub fn is_direct(&self) -> bool {
+        self.direct
+    }
+
+    /// The ring we sent when starting the call (direct chats only): a decline
+    /// refers to it.
+    pub fn ring_event_id(&self) -> Option<&EventId> {
+        self.ring.as_deref()
     }
 
     /// Media keys known so far and those to come; `None` when not encrypted.
@@ -218,13 +233,12 @@ impl Tessera {
         let content = membership(&room, &service_url, kind, None, MEMBERSHIP_EXPIRES)?;
         let sent = room.send_state_event_raw(MEMBER_EVENT, &key, content).await?;
 
-        if starting {
-            ring(&room, &sent.event_id, kind).await;
-        }
+        let direct = room.is_direct().await.unwrap_or(false);
+        let ring = if starting { ring(&room, &sent.event_id, kind, direct).await } else { None };
 
         let inner = Arc::new(Mutex::new(SessionState { delay_id, left: false }));
         let keepalive = tokio::spawn(keep_alive(room.clone(), inner.clone(), service_url, kind, joined_at));
-        Ok(CallSession { room, access, inner, keepalive, keys })
+        Ok(CallSession { room, access, inner, keepalive, keys, direct, ring })
     }
 }
 
@@ -442,8 +456,9 @@ async fn livekit_access(room: &Room, service_url: &str) -> Result<LiveKitAccess>
 }
 
 /// Lets the others know a call started: rings in a DM, notifies in a group.
-async fn ring(room: &Room, membership_event: &EventId, kind: CallKind) {
-    let direct = room.is_direct().await.unwrap_or(false);
+/// Tells the room a call started: it rings in direct chats (the ring's event
+/// ID is returned then), else it's a plain notification.
+async fn ring(room: &Room, membership_event: &EventId, kind: CallKind, direct: bool) -> Option<OwnedEventId> {
     let ring_type = if direct { NotificationType::Ring } else { NotificationType::Notification };
     let mut content =
         RtcNotificationEventContent::new(MilliSecondsSinceUnixEpoch::now(), RING_LIFETIME, ring_type);
@@ -451,8 +466,12 @@ async fn ring(room: &Room, membership_event: &EventId, kind: CallKind) {
     content.relates_to =
         Some(matrix_sdk::ruma::events::relation::Reference::new(membership_event.to_owned()));
     content.call_intent = Some(kind.intent());
-    if let Err(e) = room.send(content).await {
-        tracing::warn!("couldn't ring: {e}");
+    match room.send(content).await {
+        Ok(sent) => direct.then_some(sent.response.event_id),
+        Err(e) => {
+            tracing::warn!("couldn't ring: {e}");
+            None
+        }
     }
 }
 
@@ -496,6 +515,8 @@ pub enum RingEvent {
     Ringing(IncomingCall),
     /// Declined on one of our devices.
     Declined { event_id: String },
+    /// Someone else declined our ring `event_id` (a call we started).
+    Rejected { room_id: String, event_id: String, user_id: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -548,9 +569,17 @@ pub(crate) fn register_rings(client: &matrix_sdk::Client, sender: tokio::sync::b
                         expires_at: u64::from(expires_at.get()),
                     }));
                 }
-                AnySyncMessageLikeEvent::RtcDecline(SyncMessageLikeEvent::Original(d)) if d.sender == own => {
-                    let _ = sender
-                        .send(RingEvent::Declined { event_id: d.content.relates_to.event_id.to_string() });
+                AnySyncMessageLikeEvent::RtcDecline(SyncMessageLikeEvent::Original(d)) => {
+                    let event_id = d.content.relates_to.event_id.to_string();
+                    let _ = sender.send(if d.sender == own {
+                        RingEvent::Declined { event_id }
+                    } else {
+                        RingEvent::Rejected {
+                            room_id: room.room_id().to_string(),
+                            event_id,
+                            user_id: d.sender.to_string(),
+                        }
+                    });
                 }
                 _ => {}
             }

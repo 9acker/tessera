@@ -186,6 +186,8 @@ class NotificationController {
   void _show(NewNotification n) {
     if (settings?.notifications == false) return;
     if (_focused && n.roomId == _visibleRoom) return;
+    // A call ringing while the app is open: its card rings, no second alert.
+    if (_focused && n.isCall) return;
     final id = n.eventId;
     if (id != null) {
       if (!_seen.add(id)) return;

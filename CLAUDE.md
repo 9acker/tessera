@@ -169,7 +169,12 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   (MSC4140) restarted every 5 s. matrix-sdk 0.20's `into_delayed` and
   `update_delayed_event` use a newer MSC4140 revision than Synapse, so we send the
   query-parameter variant ourselves and update via the v1 endpoint first.
-  Starting a call sends `m.rtc.notification` (ring in DMs). One call at a time
+  Starting a call sends `m.rtc.notification` (ring in DMs). In DMs the call
+  ends when the other one leaves (after 2 s alone, a reconnect may follow) or
+  declines our ring (`m.rtc.decline` from them, `CallRing.rejected`); group
+  calls go on. While the app is open, a ringing call gets no system
+  notification (the card rings; `NewNotification.isCall`); Android vibrates
+  like a call (ringtone vibration, not in silent mode). One call at a time
   (`CallController.current`); closing the call screen keeps it (`OngoingCallBar`).
   Camera in the Flatpak needs `--device=all` (V4L2, no portal in libwebrtc).
   E2EE (in encrypted chats, like Element Call): `call_keys.rs` sends each device's

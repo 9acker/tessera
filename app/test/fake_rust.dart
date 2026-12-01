@@ -539,6 +539,9 @@ class FakeClient implements TesseraClient {
   /// Calls joined from now on are end-to-end encrypted.
   bool encryptedCalls = false;
 
+  /// Calls joined from now on are in a direct chat and ring with this ID.
+  String? directRing;
+
   @override
   Future<ActiveCall> joinCall({
     required String roomId,
@@ -546,7 +549,9 @@ class FakeClient implements TesseraClient {
   }) async {
     if (callError case final e?) throw e;
     final call = FakeActiveCall(roomId, video)
-      ..keys = encryptedCalls ? StreamController<CallMediaKey>() : null;
+      ..keys = encryptedCalls ? StreamController<CallMediaKey>() : null
+      ..direct = directRing != null
+      ..ring = directRing;
     calls.add(call);
     return call;
   }
@@ -561,6 +566,14 @@ class FakeActiveCall implements ActiveCall {
   final String room;
   final bool video;
   int leaves = 0;
+
+  /// A direct chat; [ring] is the ring we sent starting it.
+  bool direct = false;
+  String? ring;
+  @override
+  bool isDirect() => direct;
+  @override
+  String? ringEventId() => ring;
 
   @override
   String roomId() => room;

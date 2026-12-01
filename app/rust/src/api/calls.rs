@@ -14,6 +14,8 @@ pub struct ActiveCall {
     encrypted: bool,
     livekit_url: String,
     jwt: String,
+    direct: bool,
+    ring_event_id: Option<String>,
     session: tokio::sync::Mutex<Option<CallSession>>,
 }
 
@@ -34,6 +36,8 @@ impl TesseraClient {
             encrypted: session.encrypted(),
             livekit_url: session.livekit().url.clone(),
             jwt: session.livekit().jwt.clone(),
+            direct: session.is_direct(),
+            ring_event_id: session.ring_event_id().map(ToString::to_string),
             session: tokio::sync::Mutex::new(Some(session)),
         })
     }
@@ -70,6 +74,19 @@ impl ActiveCall {
     #[frb(sync)]
     pub fn livekit_token(&self) -> String {
         self.jwt.clone()
+    }
+
+    /// A direct chat: the call ends when the other one leaves or declines.
+    #[frb(sync)]
+    pub fn is_direct(&self) -> bool {
+        self.direct
+    }
+
+    /// The ring we sent starting this call (direct chats); a `rejected`
+    /// [`CallRing`] with this ID means the other one declined.
+    #[frb(sync)]
+    pub fn ring_event_id(&self) -> Option<String> {
+        self.ring_event_id.clone()
     }
 
     /// Whether the media must be end-to-end encrypted (keys from `watch_media_keys`).
@@ -134,6 +151,8 @@ impl From<tessera_core::call_keys::MediaKey> for CallMediaKey {
 pub struct CallRing {
     /// Declined on one of our devices: stop ringing for `event_id`.
     pub declined: bool,
+    /// `sender_id` declined our ring `event_id` (a call we started).
+    pub rejected: bool,
     pub event_id: String,
     pub room_id: String,
     pub room_name: String,
@@ -151,6 +170,7 @@ impl From<tessera_core::calls::RingEvent> for CallRing {
         match r {
             RingEvent::Ringing(c) => Self {
                 declined: false,
+                rejected: false,
                 event_id: c.event_id,
                 room_id: c.room_id,
                 room_name: c.room_name,
@@ -160,8 +180,21 @@ impl From<tessera_core::calls::RingEvent> for CallRing {
                 video: c.video,
                 expires_at: c.expires_at,
             },
+            RingEvent::Rejected { room_id, event_id, user_id } => Self {
+                declined: false,
+                rejected: true,
+                event_id,
+                room_id,
+                room_name: String::new(),
+                sender_id: user_id,
+                sender_name: String::new(),
+                sender_avatar: None,
+                video: false,
+                expires_at: 0,
+            },
             RingEvent::Declined { event_id } => Self {
                 declined: true,
+                rejected: false,
                 event_id,
                 room_id: String::new(),
                 room_name: String::new(),

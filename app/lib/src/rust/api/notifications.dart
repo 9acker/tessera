@@ -34,6 +34,9 @@ class NewNotification {
   final bool isNoisy;
   final bool isInvite;
 
+  /// Someone calls: while the app is open, its ringing card is enough.
+  final bool isCall;
+
   /// Milliseconds since the Unix epoch.
   final BigInt timestamp;
 
@@ -50,6 +53,7 @@ class NewNotification {
     required this.isMention,
     required this.isNoisy,
     required this.isInvite,
+    required this.isCall,
     required this.timestamp,
   });
 
@@ -67,6 +71,7 @@ class NewNotification {
       isMention.hashCode ^
       isNoisy.hashCode ^
       isInvite.hashCode ^
+      isCall.hashCode ^
       timestamp.hashCode;
 
   @override
@@ -86,5 +91,6 @@ class NewNotification {
           isMention == other.isMention &&
           isNoisy == other.isNoisy &&
           isInvite == other.isInvite &&
+          isCall == other.isCall &&
           timestamp == other.timestamp;
 }

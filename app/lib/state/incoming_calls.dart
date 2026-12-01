@@ -25,6 +25,7 @@ class IncomingCalls extends ChangeNotifier {
   CallRing? _ringing;
 
   void _onRing(CallRing r) {
+    if (r.rejected) return; // about a call we started (CallController)
     if (r.declined) {
       if (_ringing?.eventId == r.eventId) _stop();
       return;

@@ -200,6 +200,97 @@ void main() {
     );
   });
 
+  group('direct chats', () {
+    const bob = CallTile(id: 'b', userId: '@bob:example.org');
+
+    Future<void> call(WidgetTester tester) async {
+      await home(tester);
+      await tester.tap(find.text('Family').first);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('voice-call')));
+      await settle(tester);
+    }
+
+    testWidgets('the call ends when the other one hangs up', (tester) async {
+      rust.client.directRing = r'$ours';
+      await call(tester);
+      media.single.others.add(bob);
+      media.single.notifyListeners();
+      await settle(tester);
+
+      media.single.others.clear();
+      media.single.notifyListeners();
+      await settle(tester);
+      expect(CallController.current.value, isNotNull, reason: 'a grace period');
+      await tester.pump(CallController.aloneGrace);
+      await settle(tester);
+      expect(CallController.current.value, isNull);
+      expect(rust.client.calls.single.leaves, 1);
+      expect(find.text('Family left the call'), findsOneWidget);
+    });
+
+    testWidgets('a quick reconnect keeps the call', (tester) async {
+      rust.client.directRing = r'$ours';
+      await call(tester);
+      media.single.others.add(bob);
+      media.single.notifyListeners();
+      await settle(tester);
+      media.single.others.clear();
+      media.single.notifyListeners();
+      await settle(tester);
+      media.single.others.add(bob);
+      media.single.notifyListeners();
+      await tester.pump(CallController.aloneGrace * 2);
+      expect(CallController.current.value, isNotNull);
+      await CallController.current.value!.hangUp();
+      await settle(tester);
+    });
+
+    testWidgets('declining our ring ends the call', (tester) async {
+      rust.client.directRing = r'$ours';
+      await call(tester);
+      CallRing declined(String id) => CallRing(
+        declined: false,
+        rejected: true,
+        eventId: id,
+        roomId: '!family:example.org',
+        roomName: '',
+        senderId: '@bob:example.org',
+        senderName: '',
+        video: false,
+        expiresAt: BigInt.zero,
+      );
+      rust.client.rings.add(declined(r'$other'));
+      await settle(tester);
+      expect(CallController.current.value, isNotNull, reason: 'not our ring');
+      expect(
+        find.byKey(const ValueKey('incoming-call')),
+        findsNothing,
+        reason: 'a decline never rings',
+      );
+
+      rust.client.rings.add(declined(r'$ours'));
+      await settle(tester);
+      await settle(tester);
+      expect(CallController.current.value, isNull);
+      expect(rust.client.calls.single.leaves, 1);
+      expect(find.text('Family declined the call'), findsOneWidget);
+    });
+
+    testWidgets('group calls go on when everyone else left', (tester) async {
+      await call(tester); // not direct
+      media.single.others.add(bob);
+      media.single.notifyListeners();
+      await settle(tester);
+      media.single.others.clear();
+      media.single.notifyListeners();
+      await tester.pump(CallController.aloneGrace * 2);
+      expect(CallController.current.value, isNotNull);
+      await CallController.current.value!.hangUp();
+      await settle(tester);
+    });
+  });
+
   group('incoming', () {
     CallRing ring({
       String id = r'$ring',
@@ -207,6 +298,7 @@ void main() {
       int inMs = 30000,
     }) => CallRing(
       declined: false,
+      rejected: false,
       eventId: id,
       roomId: '!family:example.org',
       roomName: 'Family',
@@ -250,6 +342,7 @@ void main() {
       rust.client.rings.add(
         CallRing(
           declined: true,
+          rejected: false,
           eventId: r'$ring',
           roomId: '',
           roomName: '',

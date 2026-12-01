@@ -59,10 +59,10 @@ class _CallScreenState extends State<CallScreen> {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!context.mounted) return;
             final error = call.error;
-            if (error != null) {
-              ScaffoldMessenger.maybeOf(
-                context,
-              )?.showSnackBar(SnackBar(content: Text('Call failed: $error')));
+            final note = error != null ? 'Call failed: $error' : call.endNote;
+            if (note != null) {
+              ScaffoldMessenger.maybeOf(context)
+                  ?.showSnackBar(SnackBar(content: Text(note)));
             }
             Navigator.of(context).maybePop();
           });

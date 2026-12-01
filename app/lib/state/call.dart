@@ -109,8 +109,21 @@ class CallController extends ChangeNotifier {
 
   CallStatus status = CallStatus.connecting;
   String? error;
+
+  /// Why the other side ended it, to tell the user ("… declined").
+  String? endNote;
   ActiveCall? _membership;
   CallMedia? _media;
+
+  /// A direct chat: the call ends when the other one leaves or declines.
+  bool _direct = false;
+  bool _hadOthers = false;
+  Timer? _alone;
+  StreamSubscription<CallRing>? _declines;
+
+  /// How long we stay alone in a direct call before it ends (the other one may
+  /// just be reconnecting).
+  static const aloneGrace = Duration(seconds: 2);
 
   CallMedia? get media => _media;
 
@@ -123,6 +136,17 @@ class CallController extends ChangeNotifier {
         await membership.leave();
         return;
       }
+      _direct = membership.isDirect();
+      final ring = membership.ringEventId();
+      if (ring != null) {
+        // The other one declines our ring: nobody to talk to.
+        _declines = client.watchRings().listen((r) {
+          if (r.rejected && r.eventId == ring && !_hadOthers) {
+            endNote = '$roomName declined the call';
+            unawaited(_end(CallStatus.ended));
+          }
+        });
+      }
       final media = await CallPlatform.connect(
         url: membership.livekitUrl(),
         token: membership.livekitToken(),
@@ -133,7 +157,7 @@ class CallController extends ChangeNotifier {
         await media.disconnect();
         return;
       }
-      _media = media..addListener(notifyListeners);
+      _media = media..addListener(_mediaChanged);
       status = CallStatus.connected;
       unawaited(CallPlatform.keepAlive(true, roomName));
       notifyListeners();
@@ -146,14 +170,31 @@ class CallController extends ChangeNotifier {
 
   Future<void> hangUp() => _end(CallStatus.ended);
 
+  void _mediaChanged() {
+    final others = _media?.tiles.where((t) => !t.local).length ?? 0;
+    if (others > 0) {
+      _hadOthers = true;
+      _alone?.cancel();
+      _alone = null;
+    } else if (_direct && _hadOthers && _alone == null) {
+      _alone = Timer(aloneGrace, () {
+        endNote = '$roomName left the call';
+        unawaited(_end(CallStatus.ended));
+      });
+    }
+    notifyListeners();
+  }
+
   Future<void> _end(CallStatus to) async {
     if (status == CallStatus.ended || status == CallStatus.failed) return;
     status = to;
     if (current.value == this) current.value = null;
+    _alone?.cancel();
+    unawaited(_declines?.cancel());
     notifyListeners();
     final media = _media;
     _media = null;
-    media?.removeListener(notifyListeners);
+    media?.removeListener(_mediaChanged);
     if (media != null) unawaited(CallPlatform.keepAlive(false, roomName));
     try {
       await media?.disconnect();

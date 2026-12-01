@@ -41,6 +41,7 @@ NewNotification note(
   bool direct = false,
   bool invite = false,
   bool mention = false,
+  bool call = false,
 }) => NewNotification(
   roomId: roomId,
   eventId: invite ? null : 'event-${_events++}', // each one new
@@ -52,6 +53,7 @@ NewNotification note(
   isMention: mention,
   isNoisy: false,
   isInvite: invite,
+  isCall: call,
   timestamp: BigInt.zero,
 );
 
@@ -128,6 +130,26 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(tester);
     expect(shownFor('!family:example.org'), isNull, reason: 'seen on return');
+  });
+
+  testWidgets('calls ringing in the open app get no notification', (
+    tester,
+  ) async {
+    await home(tester);
+    await arrives(
+      tester,
+      note('!family:example.org', '📞 Incoming call', call: true),
+    );
+    expect(shownFor('!family:example.org'), isNull, reason: 'the card rings');
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await arrives(
+      tester,
+      note('!family:example.org', '📞 Incoming call', call: true),
+    );
+    expect(shownFor('!family:example.org'), isNotNull, reason: 'in background');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
   });
 
   testWidgets('clicking a notification opens its chat', (tester) async {
