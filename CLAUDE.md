@@ -326,7 +326,11 @@ from Linux and from the Pixel (`scripts/call-media-test`, 2026-12-01). Tried by
 hand on the Pixel against the desktop and Element Call (2026-12-01): DM video
 calls both ways, mic/camera toggles, background with the service, ringing with
 ringtone and vibration, decline, no answer, hang-up ending both sides, swiping
-the app away, a group call of three. Not yet tried: Element X, a real server.
+the app away, a group call of three; then (same day) ringing in the background,
+over the lock screen and with the app closed (push), messages to a closed app,
+and screen sharing from the phone (incl. Android's "stop sharing") and from
+Linux (desktop portal). Not tried (user's choice): Element X, a real server.
+Screen sharing on Windows/macOS is untried.
 
 Open / next ideas: bring window to front on notification click. Postponed by the user: own pack creation/editing, drag & drop / paste of
 files, OIDC login.
