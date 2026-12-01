@@ -181,7 +181,20 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   `CallService.onTaskRemoved` leaves the calls right away through JNI
   (`NativeInit.leaveCalls` → `api::calls::leave_all_calls`) and stops the
   service. The other side of a direct call also ends when our Matrix membership
-  goes, not only our LiveKit connection (which may linger after the engine died). Group calls don't ring; their start notifies only through the
+  goes, not only our LiveKit connection (which may linger after the engine died).
+  **Ringing in the background / closed / locked (Android)**: a ring that
+  arrives by push (headless engine; `NotificationController(headless: true)`,
+  which never counts as "on screen") or by sync while in the background becomes
+  a call notification (`showCall`: channel `incoming_calls`, ringtone with
+  FLAG_INSISTENT, call vibration, `fullScreenIntent`, Answer/Decline, payload
+  `call|{json}` = `CallNotice`). The app, opened by it, rings in its card instead
+  (`IncomingCalls`; the notification is cancelled; in the background only the
+  notification rings). On a locked phone the card becomes an opaque full-screen
+  page *before* `overLockScreen` (setShowWhenLocked) shows the app there, so the
+  chats never show without unlocking; Answer asks to unlock
+  (requestDismissKeyguard), Decline doesn't. Android 14+ needs the user's
+  permission for full-screen intents (Settings shows a tile while it's missing).
+  Group calls don't ring; their start notifies only through the
   standard push rules (`m.mentions.room`: only if the starter may notify the
   room, moderators by default). The user chose to keep that standard
   (2026-12-01), not to notify every group call start. While the app is open, a
