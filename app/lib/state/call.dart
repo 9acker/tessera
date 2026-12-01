@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/calls.dart';
 import '../src/rust/api/client.dart';
+import '../src/rust/api/members.dart';
 
 /// One person's picture in a call.
 @immutable
@@ -249,6 +250,29 @@ class CallController extends ChangeNotifier {
 
   CallMedia? get media => _media;
 
+  /// The chat's members, for names and pictures on the tiles.
+  final _people = <String, Member>{};
+  final _askedAbout = <String>{};
+  bool _loadingMembers = false;
+
+  /// Who [userId] is in this chat, once known.
+  Member? member(String userId) => _people[userId];
+
+  Future<void> _loadMembers() async {
+    if (_loadingMembers) return;
+    _loadingMembers = true;
+    try {
+      for (final m in await client.roomMembers(roomId: roomId)) {
+        _people[m.userId] = m;
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('call: members unknown: $e');
+    } finally {
+      _loadingMembers = false;
+    }
+  }
+
   Future<void> _connect() async {
     try {
       final membership = await client.joinCall(roomId: roomId, video: video);
@@ -263,6 +287,7 @@ class CallController extends ChangeNotifier {
         heartbeatEvery,
         (_) => membership.heartbeat(),
       );
+      unawaited(_loadMembers());
       _direct = membership.isDirect();
       if (_direct) {
         final me = client.userId();
@@ -345,8 +370,14 @@ class CallController extends ChangeNotifier {
       unawaited(CallPlatform.keepAlive(true, roomName));
     }
     _sharing = sharing;
-    _mediaOthers =
-        _media?.tiles.where((t) => !t.local && !t.screen).length ?? 0;
+    final tiles = _media?.tiles ?? const <CallTile>[];
+    _mediaOthers = tiles.where((t) => !t.local && !t.screen).length;
+    // Someone new (joined the chat after we loaded it): ask once more.
+    final unknown = tiles
+        .map((t) => t.userId)
+        .where((u) => !_people.containsKey(u) && _askedAbout.add(u))
+        .toList();
+    if (unknown.isNotEmpty) unawaited(_loadMembers());
     _checkAlone();
     notifyListeners();
   }

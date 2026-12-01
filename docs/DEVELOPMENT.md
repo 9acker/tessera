@@ -68,7 +68,7 @@ Your server must support sliding sync (Synapse ≥ 1.114, Conduit/continuwuity, 
 ## Screenshots
 
 `docs/screenshots/` is rendered by `app/tool/readme_screenshots_test.dart`: widget tests
-on the fake Rust core with invented people and chats. Avatars, custom emoji, stickers and
-the photo are drawn in that file, so the images carry no real data and no third-party
+on the fake Rust core with invented people and chats. Avatars, custom emoji, stickers,
+the photo and the call's camera pictures are drawn in that file, so the images carry no real data and no third-party
 art. It loads Roboto and the Material icons from the Flutter SDK and Noto Color Emoji
 from the dev container. Rerun `scripts/readme-screenshots` after visible UI changes.

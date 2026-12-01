@@ -5,6 +5,7 @@
 //
 // Every picture (avatars, custom emoji, stickers, the photo) is drawn here, so the
 // screenshots carry no real data and no third-party art.
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -19,6 +20,7 @@ import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/src/rust/api/members.dart';
 import 'package:tessera/src/rust/api/security.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
+import 'package:tessera/state/call.dart';
 import 'package:tessera/state/session.dart';
 
 import '../test/fake_rust.dart';
@@ -556,6 +558,156 @@ Future<Uint8List> drawPhoto() => draw(960, 540, (c, s) {
 });
 
 /// Group pictures: a few tiles in two colours.
+/// A made-up camera picture: someone in a room, drawn as simple shapes.
+Future<Uint8List> drawCamera({
+  required Color wall,
+  required Color floor,
+  required Color skin,
+  required Color hair,
+  required Color shirt,
+  double lean = 0,
+  bool shelf = false,
+}) => draw(480, 640, (c, s) {
+  final w = s.width, h = s.height;
+  c.drawRect(
+    Offset.zero & s,
+    Paint()
+      ..shader = ui.Gradient.linear(Offset.zero, Offset(0, h), [
+        wall,
+        Color.lerp(wall, floor, 0.6)!,
+      ]),
+  );
+  if (shelf) {
+    // A shelf with books and a plant behind them.
+    c.drawRect(
+      Rect.fromLTWH(w * 0.05, h * 0.2, w * 0.4, h * 0.02),
+      fill(const Color(0xFF8D6E63)),
+    );
+    final books = [0xFFE57373, 0xFF64B5F6, 0xFFFFD54F, 0xFF81C784];
+    for (var i = 0; i < books.length; i++) {
+      c.drawRect(
+        Rect.fromLTWH(w * (0.08 + i * 0.06), h * 0.12, w * 0.045, h * 0.08),
+        fill(Color(books[i])),
+      );
+    }
+    c.drawCircle(
+      Offset(w * 0.4, h * 0.16),
+      w * 0.05,
+      fill(const Color(0xFF66BB6A)),
+    );
+  } else {
+    // A window with daylight.
+    final window = Rect.fromLTWH(w * 0.58, h * 0.08, w * 0.34, h * 0.3);
+    c.drawRRect(
+      RRect.fromRectAndRadius(window, const Radius.circular(8)),
+      fill(const Color(0xFFDCEFFB)),
+    );
+    c.drawRect(
+      Rect.fromLTWH(window.center.dx - 3, window.top, 6, window.height),
+      fill(const Color(0xFFF5F5F5)),
+    );
+  }
+  final cx = w * (0.5 + lean);
+  // Shoulders and body.
+  c.drawRRect(
+    RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: Offset(cx, h * 0.92),
+        width: w * 0.78,
+        height: h * 0.5,
+      ),
+      Radius.circular(w * 0.3),
+    ),
+    fill(shirt),
+  );
+  // Neck, head, hair.
+  c.drawRect(
+    Rect.fromCenter(
+      center: Offset(cx, h * 0.6),
+      width: w * 0.16,
+      height: h * 0.1,
+    ),
+    fill(Color.lerp(skin, Colors.black, 0.08)!),
+  );
+  c.drawOval(
+    Rect.fromCenter(
+      center: Offset(cx, h * 0.44),
+      width: w * 0.36,
+      height: h * 0.32,
+    ),
+    fill(skin),
+  );
+  c.drawArc(
+    Rect.fromCenter(
+      center: Offset(cx, h * 0.41),
+      width: w * 0.4,
+      height: h * 0.32,
+    ),
+    math.pi,
+    math.pi,
+    true,
+    fill(hair),
+  );
+  // Eyes and a smile.
+  for (final dx in [-0.07, 0.07]) {
+    c.drawCircle(
+      Offset(cx + w * dx, h * 0.45),
+      w * 0.014,
+      fill(const Color(0xFF3E2723)),
+    );
+  }
+  c.drawArc(
+    Rect.fromCenter(
+      center: Offset(cx, h * 0.5),
+      width: w * 0.12,
+      height: h * 0.05,
+    ),
+    0.2,
+    math.pi - 0.4,
+    false,
+    stroke(const Color(0xFF6D4C41), 4),
+  );
+});
+
+/// The camera pictures of a call (no real video in widget tests).
+class ScreenshotCall extends CallMedia {
+  ScreenshotCall(this.cameras);
+  final Map<String, Uint8List> cameras;
+
+  Widget Function(BuildContext) _camera(String who) =>
+      (_) => Image.memory(cameras[who]!, fit: BoxFit.cover);
+
+  @override
+  List<CallTile> get tiles => [
+    CallTile(id: 'me', userId: me, local: true, video: _camera('alice')),
+    CallTile(
+      id: 'mia',
+      userId: '@mia:example.org',
+      speaking: true,
+      video: _camera('mia'),
+    ),
+    CallTile(id: 'ben', userId: '@ben:example.org', video: _camera('ben')),
+    const CallTile(id: 'sam', userId: '@sam:example.org', muted: true),
+  ];
+
+  @override
+  bool get micOn => true;
+  @override
+  bool get cameraOn => true;
+  @override
+  bool get screenShareOn => false;
+  @override
+  Future<void> get lost => Completer<void>().future;
+  @override
+  Future<void> setMic(bool on) async {}
+  @override
+  Future<void> setCamera(bool on) async {}
+  @override
+  Future<void> setScreenShare(bool on, {String? sourceId}) async {}
+  @override
+  Future<void> disconnect() async {}
+}
+
 Future<Uint8List> drawGroupAvatar(Color a, Color b, int seed) =>
     draw(128, 128, (c, s) {
       c.drawRect(Offset.zero & s, fill(a));
@@ -935,6 +1087,68 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Stickers'));
     await shoot(tester, 'phone-stickers');
+  });
+
+  scene('phone: call', (tester) async {
+    // Drawing takes real time, which the test's fake clock doesn't give.
+    final cameras = await tester.runAsync(
+      () async => {
+        'alice': await drawCamera(
+          wall: const Color(0xFFE8DCC8),
+          floor: const Color(0xFFB08968),
+          skin: const Color(0xFFF1C7A5),
+          hair: const Color(0xFF6D4C41),
+          shirt: const Color(0xFF2E7D6B),
+          lean: 0.05,
+        ),
+        'mia': await drawCamera(
+          wall: const Color(0xFFCFD8DC),
+          floor: const Color(0xFF78909C),
+          skin: const Color(0xFF8D5524),
+          hair: const Color(0xFF212121),
+          shirt: const Color(0xFFD0476B),
+          shelf: true,
+        ),
+        'ben': await drawCamera(
+          wall: const Color(0xFFDCE8D5),
+          floor: const Color(0xFF8D9F87),
+          skin: const Color(0xFFE0AC69),
+          hair: const Color(0xFFC9A66B),
+          shirt: const Color(0xFF3F51B5),
+          lean: -0.06,
+        ),
+      },
+    );
+    final media = ScreenshotCall(cameras!);
+    client.members = [
+      for (final (id, name) in [
+        (me, 'Alice'),
+        ('@mia:example.org', 'Mia'),
+        ('@ben:example.org', 'Ben'),
+        ('@sam:example.org', 'Sam'),
+      ])
+        Member(
+          userId: id,
+          displayName: name,
+          role: Role.member,
+          invited: false,
+        ),
+    ];
+    CallPlatform.connect = ({
+      required url,
+      required token,
+      required video,
+      keys,
+    }) async => media;
+    CallPlatform.keepAlive = (on, title, {screen = false}) async {};
+    CallPlatform.canShareScreen = () => true;
+    await openApp(tester, const Size(390, 844), 2);
+    await openHike(tester);
+    await tester.tap(find.byKey(const ValueKey('video-call')));
+    await settle(tester, 2);
+    await shoot(tester, 'phone-call');
+    await CallController.current.value?.hangUp();
+    await settle(tester);
   });
 
   // Same screens as on a phone; Linux only for the emoji font (see setUpAll).

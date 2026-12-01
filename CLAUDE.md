@@ -2,7 +2,8 @@
 
 A Matrix client, written from scratch, that should feel as easy as any everyday
 messenger while doing what other clients lack: **image packs** (custom emoji + stickers, spec
-v1.19) and, next, **MatrixRTC calls**. Desktop and mobile from one codebase. The
+v1.19) and **MatrixRTC calls** (voice, video, screen sharing; compatible with
+Element Call). Desktop and mobile from one codebase. The
 owner likes Rust; polish and smoothness matter more than feature count.
 
 README.md is the user-facing overview and roadmap; docs/DEVELOPMENT.md has the
@@ -268,6 +269,9 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   notification (the card rings; `NewNotification.isCall`); Android vibrates
   like a call (ringtone vibration, not in silent mode). One call at a time
   (`CallController.current`); closing the call screen keeps it (`OngoingCallBar`).
+  Tiles show the chat member's display name (and picture without camera), the
+  Matrix ID small below it (names can repeat); `CallController` loads the chat's
+  members on connect and again when someone unknown joins.
   Camera in the Flatpak needs `--device=all` (V4L2, no portal in libwebrtc).
   E2EE (in encrypted chats, like Element Call): `call_keys.rs` sends each device's
   random 16-byte key as an Olm-encrypted to-device `io.element.call.encryption_keys`
