@@ -36,6 +36,7 @@ class CallService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Call"
+        val screen = intent?.getBooleanExtra(EXTRA_SCREEN, false) ?: false
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Ongoing calls", NotificationManager.IMPORTANCE_LOW)
@@ -48,7 +49,7 @@ class CallService : Service() {
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
-            .setContentText("Call in progress")
+            .setContentText(if (screen) "Sharing your screen" else "Call in progress")
             .setContentIntent(open)
             .setOngoing(true)
             .setCategory(Notification.CATEGORY_CALL)
@@ -61,6 +62,11 @@ class CallService : Service() {
             }
             if (granted(android.Manifest.permission.CAMERA)) {
                 types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            }
+            // Sharing the screen (Android 14+ wants this type before capturing;
+            // the user's consent comes first, from the app).
+            if (screen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
             }
             if (types == 0) {
                 stopSelf()
@@ -80,9 +86,13 @@ class CallService : Service() {
         private const val CHANNEL = "calls"
         private const val NOTIFICATION_ID = 7001
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_SCREEN = "screen"
 
-        fun start(context: Context, title: String) {
-            val intent = Intent(context, CallService::class.java).putExtra(EXTRA_TITLE, title)
+        /** Starts the service, or updates it (e.g. [screen] sharing on or off). */
+        fun start(context: Context, title: String, screen: Boolean = false) {
+            val intent = Intent(context, CallService::class.java)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_SCREEN, screen)
             context.startForegroundService(intent)
         }
 

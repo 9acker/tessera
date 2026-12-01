@@ -12,6 +12,7 @@ peer.json (the latest stats), screenshots.
 
 import asyncio
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -96,6 +97,8 @@ async def main(out: Path, timeout: int):
         browser = await p.chromium.launch(args=[
             "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
             "--autoplay-policy=no-user-gesture-required",
+            # A fake screen for screen sharing, picked without asking.
+            "--auto-select-desktop-capture-source=Entire screen",
         ])
         ctx = await browser.new_context(permissions=["camera", "microphone"], locale="en-US",
                                         viewport={"width": 1100, "height": 800})
@@ -113,6 +116,10 @@ async def main(out: Path, timeout: int):
         await page.get_by_test_id("lobby_joinCall").click(timeout=60_000)
         await page.get_by_test_id("incall_leave").wait_for(timeout=30_000)
         await page.wait_for_timeout(2000)
+        if os.environ.get("PEER_SHARE_SCREEN") == "1":
+            await page.get_by_test_id("incall_screenshare").click()
+            await page.wait_for_timeout(2000)
+            print("peer: sharing the screen", flush=True)
         await page.screenshot(path=str(out / "peer-joined.png"))
         (out / "room").write_text(room)
         (out / "joined").write_text("")

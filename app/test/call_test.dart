@@ -32,6 +32,18 @@ class FakeMedia extends CallMedia {
   bool micOn = true;
   @override
   bool cameraOn;
+  @override
+  bool screenShareOn = false;
+
+  /// Sources shared so far (null: Android's own choice).
+  final shared = <String?>[];
+
+  @override
+  Future<void> setScreenShare(bool on, {String? sourceId}) async {
+    screenShareOn = on;
+    if (on) shared.add(sourceId);
+    notifyListeners();
+  }
 
   @override
   List<CallTile> get tiles => [
@@ -83,6 +95,8 @@ void main() {
   late List<FakeMedia> media;
 
   late List<bool> keptAlive;
+  late List<bool> sharingService;
+  ScreenChoice? choice;
   late int ringing;
   late bool locked;
   late bool unlocks;
@@ -93,7 +107,14 @@ void main() {
     rust = installFakeRust();
     media = [];
     keptAlive = [];
-    CallPlatform.keepAlive = (on, title) async => keptAlive.add(on);
+    sharingService = [];
+    choice = const ScreenChoice('screen-1');
+    CallPlatform.keepAlive = (on, title, {screen = false}) async {
+      keptAlive.add(on);
+      if (on) sharingService.add(screen);
+    };
+    CallPlatform.canShareScreen = () => true;
+    CallPlatform.chooseScreen = (_) async => choice;
     ringing = 0;
     locked = false;
     unlocks = true;
@@ -219,6 +240,60 @@ void main() {
       reason: 'the media gets the call keys',
     );
     await hangUp(tester);
+  });
+
+  group('screen sharing', () {
+    Future<void> call(WidgetTester tester) async {
+      await home(tester);
+      await tester.tap(find.text('Family').first);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('voice-call')));
+      await settle(tester);
+    }
+
+    final share = find.byKey(const ValueKey('call-screen-share'));
+
+    testWidgets('shares the chosen screen and stops again', (tester) async {
+      await call(tester);
+      await tester.tap(share);
+      await settle(tester);
+      expect(media.single.shared, ['screen-1']);
+      expect(media.single.screenShareOn, isTrue);
+      expect(sharingService.last, isTrue, reason: 'the service says so first');
+
+      await tester.tap(share);
+      await settle(tester);
+      expect(media.single.screenShareOn, isFalse);
+      expect(sharingService.last, isFalse);
+      await hangUp(tester);
+    });
+
+    testWidgets('cancelling the choice shares nothing', (tester) async {
+      choice = null;
+      await call(tester);
+      await tester.tap(share);
+      await settle(tester);
+      expect(media.single.shared, isEmpty);
+      expect(sharingService.where((s) => s), isEmpty);
+      await hangUp(tester);
+    });
+
+    testWidgets('a shared screen fills the call, people below', (tester) async {
+      await call(tester);
+      media.single.others.addAll(const [
+        CallTile(id: 'b', userId: '@bob:example.org'),
+        CallTile(id: 'b:screen', userId: '@bob:example.org', screen: true),
+      ]);
+      media.single.notifyListeners();
+      await settle(tester);
+      final screen = tester.getSize(
+        find.byKey(const ValueKey('call-tile-b:screen')),
+      );
+      final bob = tester.getSize(find.byKey(const ValueKey('call-tile-b')));
+      expect(screen.height, greaterThan(bob.height * 2));
+      expect(find.text('bob · screen'), findsOneWidget);
+      await hangUp(tester);
+    });
   });
 
   group('direct chats', () {

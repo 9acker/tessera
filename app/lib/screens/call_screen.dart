@@ -104,6 +104,32 @@ class _Grid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screens = tiles.where((t) => t.screen).toList();
+    if (screens.isNotEmpty) {
+      // A shared screen gets the room; the people a strip below it.
+      final people = tiles.where((t) => !t.screen).toList();
+      return Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          children: [
+            Expanded(child: _Tile(tile: screens.first)),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 120,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: people.length + screens.length - 1,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (_, i) => AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: _Tile(tile: [...people, ...screens.skip(1)][i]),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, box) {
         final n = tiles.length;
@@ -138,7 +164,8 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = tile.local ? 'You' : _localpart(tile.userId);
+    final person = tile.local ? 'You' : _localpart(tile.userId);
+    final name = tile.screen ? '$person · screen' : person;
     return AnimatedContainer(
       key: ValueKey('call-tile-${tile.id}'),
       duration: const Duration(milliseconds: 150),
@@ -158,7 +185,7 @@ class _Tile extends StatelessWidget {
             video(context)
           else
             Center(
-              child: InitialsAvatar(name: name, seed: tile.userId, size: 88),
+              child: InitialsAvatar(name: person, seed: tile.userId, size: 88),
             ),
           Positioned(
             left: 8,
@@ -191,6 +218,17 @@ class _Controls extends StatelessWidget {
   const _Controls({required this.call});
   final CallController call;
 
+  Future<void> _share(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await call.toggleScreenShare(context);
+    } catch (e) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text('Couldn\'t share the screen: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = call.media;
@@ -220,6 +258,20 @@ class _Controls extends StatelessWidget {
                 ? null
                 : () => media.setCamera(!media.cameraOn),
           ),
+          if (CallPlatform.canShareScreen()) ...[
+            const SizedBox(width: 20),
+            _RoundButton(
+              key: const ValueKey('call-screen-share'),
+              icon: (media?.screenShareOn ?? false)
+                  ? Icons.stop_screen_share
+                  : Icons.screen_share,
+              tooltip: (media?.screenShareOn ?? false)
+                  ? 'Stop sharing your screen'
+                  : 'Share your screen',
+              active: !(media?.screenShareOn ?? false),
+              onPressed: media == null ? null : () => _share(context),
+            ),
+          ],
           const SizedBox(width: 20),
           _RoundButton(
             key: const ValueKey('call-hang-up'),

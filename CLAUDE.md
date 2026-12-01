@@ -169,6 +169,13 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   (MSC4140) restarted every 5 s. matrix-sdk 0.20's `into_delayed` and
   `update_delayed_event` use a newer MSC4140 revision than Synapse, so we send the
   query-parameter variant ourselves and update via the v1 endpoint first.
+  **Why still `/sfu/get`** (checked 2026-12-01): lk-jwt-service 0.10 calls it
+  legacy, but its successor `/get_token` (MSC4195) hands out a *hashed*
+  LiveKit identity and belongs to MatrixRTC's "Matrix 2.0" mode (other
+  membership events, member IDs). Element Call 0.29's default
+  ("Compatibility") still uses `/sfu/get` with `@user:server:DEVICE`, which
+  its E2EE keys are bound to. Move together with Element Call's default,
+  membership format and identity at once, not the endpoint alone.
   Starting a call sends `m.rtc.notification` (ring in DMs). In DMs the call
   ends when the other one leaves (after 2 s alone, a reconnect may follow),
   declines our ring (`m.rtc.decline` from them, `CallRing.rejected`) or doesn't
@@ -194,6 +201,13 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   chats never show without unlocking; Answer asks to unlock
   (requestDismissKeyguard), Decline doesn't. Android 14+ needs the user's
   permission for full-screen intents (Settings shows a tile while it's missing).
+  **Screen sharing**: `CallController.toggleScreenShare`; Android asks the
+  system's consent first (`Helper.requestCapturePermission`), then restarts
+  `CallService` with the mediaProjection type (Android 14+ wants it before
+  capturing), desktop picks a screen/window (`ScreenPicker`, flutter_webrtc's
+  `desktopCapturer`). Received screens are a tile of their own (`CallTile.screen`,
+  shown large and whole). `scripts/call-media-test --screen` has Element Call
+  share a fake screen that Tessera must decode.
   Group calls don't ring; their start notifies only through the
   standard push rules (`m.mentions.room`: only if the starter may notify the
   room, moderators by default). The user chose to keep that standard

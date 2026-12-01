@@ -100,8 +100,8 @@ too. How it works and the one-time setup: [RELEASING.md](RELEASING.md).
 - [x] End-to-end encrypted media (per-participant keys, Element Call's key exchange)
 - [x] Incoming calls ring (answer, decline; stops when handled elsewhere)
 - [x] Ringtone; calls keep running in the background on Android
-- [ ] Ringing on the Android lock screen when the app is closed
-- [ ] Screen sharing
+- [x] Ringing when the app is closed and over the Android lock screen
+- [x] Screen sharing
 
 ## License
 

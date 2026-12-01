@@ -34,6 +34,9 @@ const peer = String.fromEnvironment('PEER', defaultValue: '@bob:');
 /// Publish our camera too (the real webcam: off unless asked for).
 const camera = bool.fromEnvironment('CAMERA');
 
+/// The other side shares its screen: it must decode too.
+const screen = bool.fromEnvironment('SCREEN');
+
 /// How long to stay after our checks passed, so the other side can check ours.
 const stay = int.fromEnvironment('STAY_SECONDS', defaultValue: 15);
 
@@ -105,20 +108,28 @@ void main() {
       // Video only flows while shown (adaptive stream): show it.
       Future<void> show() async {
         final video = track<lk.RemoteVideoTrack>(lk.TrackSource.camera);
+        final shared = track<lk.RemoteVideoTrack>(
+          lk.TrackSource.screenShareVideo,
+        );
         await tester.pumpWidget(
           MaterialApp(
-            home: video == null
-                ? const SizedBox()
-                : SizedBox(
-                    width: 320,
-                    height: 240,
-                    child: lk.VideoTrackRenderer(video),
-                  ),
+            home: Row(
+              children: [
+                for (final t in [video, shared])
+                  if (t != null)
+                    SizedBox(
+                      width: 320,
+                      height: 240,
+                      child: lk.VideoTrackRenderer(t),
+                    ),
+              ],
+            ),
           ),
         );
       }
 
       VideoReceiverStats? videoStats;
+      VideoReceiverStats? screenStats;
       AudioReceiverStats? audioStats;
       var ok = false;
       for (var i = 0; i < 90 && !ok; i++) {
@@ -127,18 +138,24 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 500));
           videoStats = await track<lk.RemoteVideoTrack>(lk.TrackSource.camera)
               ?.getReceiverStats();
+          screenStats = await track<lk.RemoteVideoTrack>(
+            lk.TrackSource.screenShareVideo,
+          )?.getReceiverStats();
           audioStats = await track<lk.RemoteAudioTrack>(
             lk.TrackSource.microphone,
           )?.getReceiverStats();
         });
         ok =
             (videoStats?.framesDecoded ?? 0) > 30 &&
-            (audioStats?.totalAudioEnergy ?? 0) > 0.001;
+            (audioStats?.totalAudioEnergy ?? 0) > 0.001 &&
+            (!screen || (screenStats?.framesDecoded ?? 0) > 10);
       }
       final summary =
           'participants: ${room.remoteParticipants.values.map((p) => p.identity).toList()}\n'
           'video: decoded ${videoStats?.framesDecoded}, received '
           '${videoStats?.framesReceived}, ${videoStats?.frameWidth}x${videoStats?.frameHeight}\n'
+          'screen: decoded ${screenStats?.framesDecoded}, '
+          '${screenStats?.frameWidth}x${screenStats?.frameHeight}\n'
           'audio: energy ${audioStats?.totalAudioEnergy}, duration '
           '${audioStats?.totalSamplesDuration} s, concealed ${audioStats?.concealedSamples}\n'
           'e2ee: $e2ee';

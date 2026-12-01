@@ -10,6 +10,7 @@
 #   scripts/call-media-test --camera     # and the real webcam
 #   scripts/call-media-test --android    # Tessera on the phone (adb; first build ~15 min)
 #   scripts/call-media-test --device ID  # on that Flutter device (`flutter devices`)
+#   scripts/call-media-test --screen     # Element Call shares its screen too
 #
 # On a phone the stack runs on the LAN (`call-stack up --lan`; the phone must be
 # on the same network) and the test app installs as chat.tessera.tessera.e2e,
@@ -25,10 +26,12 @@ fi
 
 PLAYWRIGHT_VERSION=1.55.0
 camera=false
+screen=false
 device=linux
 while [ $# -gt 0 ]; do
   case "$1" in
     --camera) camera=true ;;
+    --screen) screen=true ;;
     --android)
       device=$(adb devices | awk 'NR > 1 && $2 == "device" { print $1; exit }')
       [ -n "$device" ] || { echo "no phone found (adb devices)" >&2; exit 1; } ;;
@@ -70,7 +73,8 @@ if $android; then
     { tail -30 "$out/build.log" >&2; exit 1; }
 fi
 
-"$e2e/venv/bin/python" "$root/scripts/e2e/element_call_peer.py" "$out" 1200 > "$out/peer.log" 2>&1 &
+PEER_SHARE_SCREEN=$($screen && echo 1 || echo 0) \
+  "$e2e/venv/bin/python" "$root/scripts/e2e/element_call_peer.py" "$out" 1200 > "$out/peer.log" 2>&1 &
 peer=$!
 helpers=()
 cleanup() {
@@ -110,8 +114,8 @@ fi
 status=0
 flutter test integration_test/call_media_test.dart -d "$device" \
   --dart-define=ROOM_ID="$room" --dart-define=HOMESERVER="$homeserver" \
-  --dart-define=CAMERA=$camera 2>&1 | tee "$out/tessera.log" |
-  grep -E "call media:|participants:|video:|audio:|e2ee:|hangs|Expected|Actual|Reason|All tests passed|Some tests failed|\+[0-9]+.*:" || true
+  --dart-define=CAMERA=$camera --dart-define=SCREEN=$screen 2>&1 | tee "$out/tessera.log" |
+  grep -E "call media:|participants:|video:|screen:|audio:|e2ee:|hangs|Expected|Actual|Reason|All tests passed|Some tests failed|\+[0-9]+.*:" || true
 grep -q "All tests passed" "$out/tessera.log" || status=1
 
 touch "$out/stop"

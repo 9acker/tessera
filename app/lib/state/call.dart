@@ -18,6 +18,7 @@ class CallTile {
     this.local = false,
     this.speaking = false,
     this.muted = false,
+    this.screen = false,
     this.video,
   });
 
@@ -30,6 +31,9 @@ class CallTile {
   /// Microphone off.
   final bool muted;
 
+  /// A shared screen (shown large and whole), not a person's camera.
+  final bool screen;
+
   /// Builds the camera picture; null while the camera is off.
   final WidgetBuilder? video;
 }
@@ -40,12 +44,25 @@ abstract class CallMedia extends ChangeNotifier {
   List<CallTile> get tiles;
   bool get micOn;
   bool get cameraOn;
+  bool get screenShareOn;
 
   /// Completes when the server ends the connection (not on [disconnect]).
   Future<void> get lost;
   Future<void> setMic(bool on);
   Future<void> setCamera(bool on);
+
+  /// Shares the screen (or the window [sourceId], from the desktop picker).
+  Future<void> setScreenShare(bool on, {String? sourceId});
   Future<void> disconnect();
+}
+
+/// What to share, chosen by the user.
+@immutable
+class ScreenChoice {
+  const ScreenChoice([this.sourceId]);
+
+  /// Desktop: the screen or window; Android: null (the system asked).
+  final String? sourceId;
 }
 
 /// Platform parts, swappable in tests.
@@ -61,8 +78,35 @@ class CallPlatform {
 
   /// Keeps the call alive in the background (Android: a foreground service),
   /// or lets go of that ([on] false). [title] names the call in the system's
-  /// notification.
-  static Future<void> Function(bool on, String title) keepAlive = _keepAlive;
+  /// notification; [screen]: the screen is shared (Android needs that in the
+  /// service's type).
+  static Future<void> Function(bool on, String title, {bool screen}) keepAlive =
+      _keepAlive;
+
+  /// Whether this platform can share its screen.
+  static bool Function() canShareScreen = () =>
+      Platform.isAndroid ||
+      Platform.isLinux ||
+      Platform.isWindows ||
+      Platform.isMacOS;
+
+  /// Asks what to share: the desktop picker, or Android's own consent dialog.
+  /// Null when the user cancels.
+  static Future<ScreenChoice?> Function(BuildContext context) chooseScreen =
+      _chooseScreen;
+
+  static Future<ScreenChoice?> _chooseScreen(BuildContext context) async {
+    if (Platform.isAndroid) {
+      return await rtc.Helper.requestCapturePermission()
+          ? const ScreenChoice()
+          : null;
+    }
+    final id = await showDialog<String>(
+      context: context,
+      builder: (_) => const ScreenPicker(),
+    );
+    return id == null ? null : ScreenChoice(id);
+  }
 
   static const _service = MethodChannel('tessera/call_service');
 
@@ -105,10 +149,17 @@ class CallPlatform {
     }
   }
 
-  static Future<void> _keepAlive(bool on, String title) async {
+  static Future<void> _keepAlive(
+    bool on,
+    String title, {
+    bool screen = false,
+  }) async {
     if (!Platform.isAndroid) return;
     try {
-      await _service.invokeMethod(on ? 'start' : 'stop', {'title': title});
+      await _service.invokeMethod(on ? 'start' : 'stop', {
+        'title': title,
+        'screen': screen,
+      });
     } catch (e) {
       debugPrint('call: keep-alive ${on ? 'start' : 'stop'} failed: $e');
     }
@@ -243,8 +294,38 @@ class CallController extends ChangeNotifier {
 
   Future<void> hangUp() => _end(CallStatus.ended);
 
+  /// Starts or stops sharing the screen. Throws when sharing fails.
+  Future<void> toggleScreenShare(BuildContext context) async {
+    final media = _media;
+    if (media == null) return;
+    if (media.screenShareOn) {
+      await media.setScreenShare(false);
+      await CallPlatform.keepAlive(true, roomName);
+      return;
+    }
+    final choice = await CallPlatform.chooseScreen(context);
+    if (choice == null || _media != media) return;
+    // Android: the service must be of the screen's type before capturing.
+    await CallPlatform.keepAlive(true, roomName, screen: true);
+    try {
+      await media.setScreenShare(true, sourceId: choice.sourceId);
+    } catch (_) {
+      await CallPlatform.keepAlive(true, roomName);
+      rethrow;
+    }
+  }
+
+  bool _sharing = false;
+
   void _mediaChanged() {
-    _mediaOthers = _media?.tiles.where((t) => !t.local).length ?? 0;
+    final sharing = _media?.screenShareOn ?? false;
+    if (_sharing && !sharing) {
+      // Stopped elsewhere too (Android's "stop sharing"): plain call again.
+      unawaited(CallPlatform.keepAlive(true, roomName));
+    }
+    _sharing = sharing;
+    _mediaOthers =
+        _media?.tiles.where((t) => !t.local && !t.screen).length ?? 0;
     _checkAlone();
     notifyListeners();
   }
@@ -386,6 +467,19 @@ class LiveKitMedia extends CallMedia {
   bool get cameraOn => _room.localParticipant?.isCameraEnabled() ?? false;
 
   @override
+  bool get screenShareOn =>
+      _room.localParticipant?.isScreenShareEnabled() ?? false;
+
+  @override
+  Future<void> setScreenShare(bool on, {String? sourceId}) async {
+    await _room.localParticipant?.setScreenShareEnabled(
+      on,
+      screenShareCaptureOptions: ScreenShareOptions.of(sourceId),
+    );
+    notifyListeners();
+  }
+
+  @override
   Future<void> setMic(bool on) async {
     await _room.localParticipant?.setMicrophoneEnabled(on);
     notifyListeners();
@@ -400,15 +494,34 @@ class LiveKitMedia extends CallMedia {
   @override
   List<CallTile> get tiles => [
     if (_room.localParticipant case final me?) _tile(me, local: true),
-    for (final p in _room.remoteParticipants.values) _tile(p),
+    for (final p in _room.remoteParticipants.values) ...[
+      _tile(p),
+      if (_screen(p) case final screen?)
+        CallTile(
+          id: '${p.sid}:screen',
+          userId: userIdOf(p.identity),
+          screen: true,
+          video: (_) => lk.VideoTrackRenderer(
+            screen,
+            key: ValueKey(screen.sid),
+            fit: lk.VideoViewFit.contain,
+          ),
+        ),
+    ],
   ];
 
+  lk.VideoTrack? _video(lk.Participant p, lk.TrackSource source) => p
+      .videoTrackPublications
+      .where((t) => t.source == source && !t.muted)
+      .map((t) => t.track)
+      .whereType<lk.VideoTrack>()
+      .firstOrNull;
+
+  lk.VideoTrack? _screen(lk.Participant p) =>
+      _video(p, lk.TrackSource.screenShareVideo);
+
   CallTile _tile(lk.Participant p, {bool local = false}) {
-    final camera = p.videoTrackPublications
-        .where((t) => t.source == lk.TrackSource.camera && !t.muted)
-        .map((t) => t.track)
-        .whereType<lk.VideoTrack>()
-        .firstOrNull;
+    final camera = _video(p, lk.TrackSource.camera);
     return CallTile(
       id: p.sid,
       userId: userIdOf(p.identity),
@@ -436,6 +549,101 @@ class LiveKitMedia extends CallMedia {
     await _events.dispose();
     await _room.disconnect();
     await _room.dispose();
+  }
+}
+
+/// Screen share capture settings: 1080p at 15 fps (text stays sharp).
+abstract final class ScreenShareOptions {
+  static lk.ScreenShareCaptureOptions of(String? sourceId) =>
+      lk.ScreenShareCaptureOptions(sourceId: sourceId, maxFrameRate: 15);
+}
+
+/// The desktop's screens and windows to share, with previews.
+class ScreenPicker extends StatefulWidget {
+  const ScreenPicker({super.key});
+
+  @override
+  State<ScreenPicker> createState() => _ScreenPickerState();
+}
+
+class _ScreenPickerState extends State<ScreenPicker> {
+  List<rtc.DesktopCapturerSource>? _sources;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final sources = await rtc.desktopCapturer.getSources(
+        types: [rtc.SourceType.Screen, rtc.SourceType.Window],
+        thumbnailSize: rtc.ThumbnailSize(320, 180),
+      );
+      if (mounted) setState(() => _sources = sources);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sources = _sources;
+    return AlertDialog(
+      title: const Text('Share your screen'),
+      content: SizedBox(
+        width: 560,
+        height: 360,
+        child: _error != null
+            ? Center(child: Text('Can\'t list screens: $_error'))
+            : sources == null
+            ? const Center(child: CircularProgressIndicator())
+            : sources.isEmpty
+            ? const Center(child: Text('Nothing to share found.'))
+            : GridView.extent(
+                maxCrossAxisExtent: 180,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                children: [
+                  for (final s in sources)
+                    InkWell(
+                      key: ValueKey('screen-${s.id}'),
+                      onTap: () => Navigator.of(context).pop(s.id),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: s.thumbnail == null
+                                ? Icon(
+                                    s.type == rtc.SourceType.Screen
+                                        ? Icons.monitor
+                                        : Icons.web_asset,
+                                    size: 48,
+                                  )
+                                : Image.memory(
+                                    s.thumbnail!,
+                                    fit: BoxFit.contain,
+                                  ),
+                          ),
+                          Text(
+                            s.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
   }
 }
 

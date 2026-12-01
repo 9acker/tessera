@@ -57,7 +57,11 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "start" -> {
-                        CallService.start(this, call.argument<String>("title") ?: "Call")
+                        CallService.start(
+                            this,
+                            call.argument<String>("title") ?: "Call",
+                            call.argument<Boolean>("screen") ?: false,
+                        )
                         result.success(null)
                     }
                     "stop" -> {
