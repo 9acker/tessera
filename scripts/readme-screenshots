@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Renders the README screenshots (docs/screenshots/*.png) from widget tests with
+# made-up chats, in the dev container. Rerun after visible UI changes.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root/app"
+exec "$root/scripts/dev" flutter test tool/readme_screenshots_test.dart "$@"

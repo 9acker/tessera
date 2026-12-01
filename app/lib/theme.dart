@@ -8,6 +8,12 @@ ThemeData buildTheme(Brightness brightness) {
     seedColor: tesseraSeed,
     brightness: brightness,
   );
+  // Button labels start from the theme's own text style, so they keep its font
+  // family (a bare TextStyle would get the platform's default font).
+  final labelLarge = ThemeData(
+    colorScheme: scheme,
+    useMaterial3: true,
+  ).textTheme.labelLarge!;
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
@@ -24,7 +30,10 @@ ThemeData buildTheme(Brightness brightness) {
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(52),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        textStyle: labelLarge.copyWith(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
   );

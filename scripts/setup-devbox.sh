@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time creation of the `tessera-dev` distrobox with the full toolchain.
+# One-time creation of the dev container with the full toolchain.
 # Run on the host (not inside a Flatpak). Idempotent.
 set -euo pipefail
 BOX=tessera-dev
@@ -12,7 +12,7 @@ distrobox enter "$BOX" -- bash -lc "$(cat <<SETUP
 set -euo pipefail
 sudo dnf install -y -q clang lld cmake ninja-build pkgconf-pkg-config gtk3-devel xz-devel \
   libstdc++-static openssl-devel sqlite-devel libsecret-devel mpv-devel libepoxy-devel \
-  java-21-openjdk-devel unzip which file git gh
+  java-21-openjdk-devel unzip which file git gh dbus-daemon
 
 sudo tee /etc/profile.d/tessera-dev.sh >/dev/null <<'EOP'
 export PATH="\$HOME/.cargo/bin:\$HOME/dev/sdk/flutter/bin:\$HOME/.pub-cache/bin:\$HOME/Android/Sdk/cmdline-tools/latest/bin:\$HOME/Android/Sdk/platform-tools:\$PATH"

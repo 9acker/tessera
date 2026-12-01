@@ -1,6 +1,7 @@
 # Every merge to main: checks, shipping builds of all packages, then a tag
 # vX.Y.Z and a GitHub release with the packages. Versions: scripts/ci/version.
-# Changes to docs only don't release.
+# Changes only to docs or to CI (.github/) don't release; run it by hand
+# (workflow_dispatch) to release them anyway.
 name: Release
 
 on:
@@ -9,7 +10,7 @@ on:
     paths-ignore:
       - "**.md"
       - "LICENSE*"
-      - ".github/dependabot.yml"
+      - ".github/**"
   workflow_dispatch:
 
 # One release at a time, in order; never cancel one halfway.
@@ -28,7 +29,7 @@ jobs:
       build_number: ${{ steps.v.outputs.build_number }}
       tag: ${{ steps.v.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: v
@@ -57,8 +58,8 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: package-*
           path: out

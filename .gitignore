@@ -9,3 +9,6 @@
 *.keystore
 key.properties
 __pycache__/
+
+# Notes about the local machine (see CLAUDE.md)
+CLAUDE.local.md

@@ -201,21 +201,21 @@ async fn renders_messages_reactions_edits_replies_and_redactions() {
 
 #[tokio::test]
 async fn senders_missing_from_the_lazy_member_list_get_their_names_from_the_server() {
-    // Bridged rooms (e.g. WhatsApp's `whatsapp_lid-…` ghosts): sliding sync can
+    // Bridged rooms (many ghost users): sliding sync can
     // deliver a message without its sender's member event.
     let (server, tessera, _dir) = logged_in().await;
-    let ghost = <&UserId>::try_from("@whatsapp_lid-123:localhost").unwrap();
+    let ghost = <&UserId>::try_from("@bridge_ghost-123:localhost").unwrap();
     let f = factory();
     server
         .sync_room(
             tessera.client(),
             JoinedRoomBuilder::new(room_id())
-                .add_timeline_event(f.text_msg("hi from WhatsApp").sender(ghost).event_id(ev("$1"))),
+                .add_timeline_event(f.text_msg("hi through the bridge").sender(ghost).event_id(ev("$1"))),
         )
         .await;
     server
         .mock_get_members()
-        .ok(vec![f.member(ghost).display_name("Maria (WA)").into_raw()])
+        .ok(vec![f.member(ghost).display_name("Maria (bridged)").into_raw()])
         .mock_once()
         .mount()
         .await;
@@ -223,9 +223,9 @@ async fn senders_missing_from_the_lazy_member_list_get_their_names_from_the_serv
     let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
     let mut watched = Watched::start(timeline);
     let events = watched
-        .until("ghost's name", |e| e.iter().any(|e| e.key == "$1" && e.sender.name == "Maria (WA)"))
+        .until("ghost's name", |e| e.iter().any(|e| e.key == "$1" && e.sender.name == "Maria (bridged)"))
         .await;
-    assert_eq!(events[0].sender.user_id, "@whatsapp_lid-123:localhost");
+    assert_eq!(events[0].sender.user_id, "@bridge_ghost-123:localhost");
 }
 
 fn msg_content(

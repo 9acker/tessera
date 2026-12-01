@@ -174,10 +174,10 @@ void main() {
       );
     };
     await openChat(tester, [
-      // Like from a WhatsApp bridge: no thumbnail, size or length.
+      // Like from some bridges: no thumbnail, size or length.
       msg(
         r'$small',
-        'wa.mp4',
+        'bridged.mp4',
         kind: MessageKind.video,
         media: 'mxc://example.org/small',
         size: 3000000,
@@ -192,7 +192,7 @@ void main() {
     ]);
     await settle(tester);
     expect(rust.client.saved.map((s) => s.$1), ['mxc://example.org/small']);
-    expect(probed.single, endsWith('/wa.mp4'));
+    expect(probed.single, endsWith('/bridged.mp4'));
     expect(find.byKey(const ValueKey('local-preview')), findsOneWidget);
     expect(find.text('0:09'), findsOneWidget, reason: 'length from the probe');
     final tile = tester.getSize(
@@ -211,7 +211,7 @@ void main() {
     await openChat(tester, [
       msg(
         r'$small',
-        'wa.mp4',
+        'bridged.mp4',
         kind: MessageKind.video,
         media: 'mxc://example.org/small',
         size: 3000000,

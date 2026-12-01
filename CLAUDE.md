@@ -1,11 +1,13 @@
 # Tessera — notes for working on this repo
 
-A Matrix client, written from scratch, that should feel as easy as Signal/WhatsApp
-while doing what other clients lack: **image packs** (custom emoji + stickers, spec
+A Matrix client, written from scratch, that should feel as easy as any everyday
+messenger while doing what other clients lack: **image packs** (custom emoji + stickers, spec
 v1.19) and, next, **MatrixRTC calls**. Desktop and mobile from one codebase. The
 owner likes Rust; polish and smoothness matter more than feature count.
 
-README.md has setup and the roadmap; this file has the decisions and how to work.
+README.md is the user-facing overview and roadmap; docs/DEVELOPMENT.md has the
+architecture and setup; this file has the decisions and how to work.
+Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
 
 ## Architecture (decided, keep it)
 
@@ -21,7 +23,7 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 
 ## How to work (the user asked for this)
 
-- **Keep builds and tests light** — they run on the user's laptop.
+- **Keep builds and tests light** — they run on a developer machine.
   - While iterating: only the affected tests.
     `scripts/dev cargo test --workspace --test core <area>` (always `--workspace`;
     `-p tessera-core` resolves features differently and rebuilds matrix-sdk) and
@@ -30,28 +32,29 @@ README.md has setup and the roadmap; this file has the decisions and how to work
     Don't run clippy and tests in parallel. Never set `CARGO_INCREMENTAL=0`.
   - App builds: `scripts/build-desktop` (no LTO, ~10 s after a change).
     `scripts/build-desktop --dist` only for shipping (full LTO, minutes).
-- **Run the app on the host**: `scripts/run-desktop --profile`. The `tessera-dev`
-  distrobox has no GPU driver (software rendering = sluggish). The script runs a
-  private copy inside the Tessera Flatpak (its GNOME runtime + libmpv; the host has
-  no libmpv and gets nothing installed), refuses a second instance on the same
-  account; log in `target/run/tessera.log` (`perf:` / `tessera::perf` lines).
-  `--account NAME` runs a test account (`TESSERA_ACCOUNT_DIR`), copy and log get
-  the name as suffix. Claude may close and restart the app itself (kill only the
-  PID of `target/run/bundle/tessera` or `target/run/bundle-NAME/tessera`).
+- **Run the app**: `scripts/run-desktop --profile`. It runs a private copy inside
+  the Tessera Flatpak (its GNOME runtime + libmpv, so nothing needs installing
+  outside the dev container), refuses a second instance; log in
+  `target/run/tessera.log` (`perf:` / `tessera::perf` lines). Claude may close and
+  restart the app itself (kill only the PID of `target/run/bundle/tessera`, or of
+  `target/run/bundle-NAME/tessera`). `--account NAME` runs a test account
+  (`TESSERA_ACCOUNT_DIR`) next to the real one; copy and log get the name as
+  suffix, and different accounts may run side by side.
 - **Flatpak** (`flatpak/chat.tessera.tessera.yml`, `scripts/build-flatpak`): needed
   once (and after changing the manifest) so `run-desktop` has its runtime;
   `--dist` makes the shareable `target/flatpak/tessera.flatpak`. libmpv/libass/
   libplacebo are built against `org.freedesktop.Sdk//25.08` (GNOME 49's base) to
   skip the GNOME SDK download; cached in `target/flatpak/state`. The Flatpak's data
   lives in `~/.var/app/chat.tessera.tessera` (its own session).
-- **Android** (test phone: Pixel 10, Android 17, USB; the box sees it via `adb`):
+- **Android** (a phone over USB, seen via `adb`):
   `scripts/build-android --install` = release APK for arm64 without LTO, installed
   over adb (`--dist` for full LTO). First build ~15 min, then minutes. Quick check:
   `scripts/dev adb logcat --pid=$(scripts/dev adb shell pidof chat.tessera.tessera)`;
   Rust panics don't reach logcat (stderr is dropped), they show in the UI as
   `AnyhowException`; `scripts/dev bash -lc 'adb exec-out screencap -p > target/run/phone.png'`
-  for a screenshot (the box can't write the host's `/tmp`). No emulator (user's choice).
-- Everything else runs inside the box via `scripts/dev …`.
+  for a screenshot.
+- Everything else runs through `scripts/dev …`, in the dev container that
+  `scripts/setup-devbox.sh` sets up.
 - Commit when a feature is done and green; the user wants to try each step in the app.
 - Talk to the user in German; code, comments, commits and docs in English.
 
@@ -74,8 +77,8 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 - **Calls against a real server**: `scripts/call-stack up` starts a throwaway local
   stack in `target/e2e/` (Synapse from pip in a venv, LiveKit, lk-jwt-service,
   Element Call web on :18090; users alice/bob/carol, password `tessera`, homeserver
-  `http://localhost:18008`; `down`, `reset`, `up --lan` for the phone). No Docker on
-  this machine, so all native processes in the box. `tests/core/live_calls.rs` is
+  `http://localhost:18008`; `down`, `reset`, `up --lan` for a phone). Plain
+  native processes in the dev container, no Docker. `tests/core/live_calls.rs` is
   `#[ignore]`d and runs against it: `scripts/dev cargo test --workspace --test core
   live_ -- --ignored`. For media, run the app with a test account next to the real
   one (`scripts/run-desktop --profile --account alice`, data in
@@ -84,7 +87,7 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 - **Call media end to end**: `scripts/call-media-test` (~1 min after the first
   build): Element Call in headless Chromium (Playwright, fake camera/mic, as bob;
   `scripts/e2e/element_call_peer.py`) starts a call in a fresh encrypted room,
-  `app/integration_test/call_media_test.dart` (alice, real engine in the box)
+  `app/integration_test/call_media_test.dart` (alice, real engine in the dev container)
   joins and checks bob's video frames and audio decode (E2EE), then hangs up and
   checks the membership is gone; the browser checks Tessera's audio wasn't
   concealment. `--camera` sends the real webcam too. `--android` runs Tessera's
@@ -141,7 +144,7 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 - **Notifications** follow the server's push rules (`register_notification_handler`
   in sync); one notification per chat (last 4 lines), none for the chat on screen
   while focused, none for events from before app start; deduplicated by event ID.
-- **Push (Android)**: UnifiedPush, the user self-hosts **ntfy**. The endpoint comes
+- **Push (Android)**: UnifiedPush with a distributor app of the user's choice. The endpoint comes
   from the distributor app; gateway = the endpoint's own `/_matrix/push/v1/notify` if
   it answers `{"unifiedpush":{"gateway":"matrix"}}`, else the public UnifiedPush
   gateway. Pusher format `event_id_only` (no message text leaves the server); the
@@ -150,18 +153,18 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   `app/rust/src/api/client.rs`), because two engines must never open the store twice.
   Desktop needs no push: the running app syncs.
 - **Video/audio**: one API (`video_player`) everywhere; Android uses ExoPlayer, Linux
-  libmpv via `video_player_media_kit` (libmpv comes with the Flatpak; the box has
-  `mpv-devel` to build against). mimalloc from media_kit is off.
+  libmpv via `video_player_media_kit` (libmpv comes with the Flatpak; the dev
+  container has its headers to build against). mimalloc from media_kit is off.
   Media is downloaded once into `<account>/media/` and played from there; one
   player at a time (`NowPlaying`). Rust can't decode video, so for sending the app
   probes size, length and a frame (Linux: mpv screenshot; Android:
   `video_thumbnail`) and Rust scales and attaches it. Received videos without a
-  preview (WhatsApp bridge) get one made locally (`LocalPreviews`: ≤ 20 MB right
+  preview (some bridges send none) get one made locally (`LocalPreviews`: ≤ 20 MB right
   away, bigger once played; saved as `.tessera-preview.*` next to the cached file).
   `third_party/media_kit_video` is patched so Linux video renders on the GPU
   (Flutter's EGL context isn't current on the platform thread); see its
   "Tessera patch" comments, drop when upstream fixes it. Don't add plugins that link
-  FFmpeg directly: the box's FFmpeg soname differs from the host's.
+  FFmpeg directly: the FFmpeg they'd build against isn't the one the app runs with.
 - **Calls (MatrixRTC)**: Matrix side in `tessera-core/src/calls.rs`, media in Dart
   with `livekit_client` (flutter_webrtc ships a prebuilt libwebrtc; FrameCryptor
   for E2EE on every platform). Wire format = Element Call's, so calls are shared
@@ -286,7 +289,8 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   no keyring exists and `use_platform_store` returns an error at start.
 - **livekit_client asks NetworkManager** (connectivity_plus, system D-Bus) before
   connecting: the Flatpak has `--system-talk-name=org.freedesktop.NetworkManager`;
-  the box has no system bus of its own, so the media test uses the host's.
+  the dev container has no system bus of its own, so the media test uses the
+  host's.
 - **Groups let members join calls**: `create_group` sets the power level of
   `org.matrix.msc3401.call.member` to 0 (like Element); otherwise only moderators
   could send the membership (Element Call got 403 in such a room).
@@ -314,16 +318,16 @@ the closing animation).
 
 Chat list: mark read/unread, pin, low priority (2026-11-30).
 
-Android: runs on the Pixel 10 (login, sync, chat list; 2026-11-30). Not yet
-verified there: the rest of the app, UnifiedPush end to end.
+Android: runs on a real phone (login, sync, chat list; 2026-11-30); UnifiedPush
+end to end (messages and calls to a closed app) verified 2026-12-01.
 
-Calls (branch `calls`, 2026-11-30): join/start/leave, call screen (grid, mic,
-camera, hang up), call indicator in list and header, E2EE media keys, incoming
-calls ring (answer/decline) with a ringtone, Android foreground service. Not
-yet: ringing on the Android lock screen / from a push while the app is closed,
-screen share. Encrypted media both ways with Element Call 0.29 verified on the local stack,
-from Linux and from the Pixel (`scripts/call-media-test`, 2026-12-01). Tried by
-hand on the Pixel against the desktop and Element Call (2026-12-01): DM video
+Calls (2026-12-01): join/start/leave, call screen (grid, mic, camera, screen
+share, hang up), call indicator in list and header, E2EE media keys, incoming
+calls ring (answer/decline) with a ringtone, also with the app closed and over
+the Android lock screen, Android foreground service. Encrypted media both ways
+with Element Call 0.29 verified on the local stack, from Linux and from an
+Android phone (`scripts/call-media-test`). Tried by hand on an Android phone
+against the desktop and Element Call: DM video
 calls both ways, mic/camera toggles, background with the service, ringing with
 ringtone and vibration, decline, no answer, hang-up ending both sides, swiping
 the app away, a group call of three; then (same day) ringing in the background,

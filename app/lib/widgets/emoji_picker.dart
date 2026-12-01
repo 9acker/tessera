@@ -130,15 +130,34 @@ class EmojiPickerState extends State<EmojiPicker> {
 
   bool get _searching => _query.trim().isNotEmpty;
 
-  /// What the pack tabs show: everything when searching, else the selected pack.
-  List<(ImagePack, List<PackItem>)> _shownSections(
-    List<(ImagePack, List<PackItem>)> all,
-  ) {
+  /// The search field replaces the tab bar while open.
+  bool _searchOpen = false;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() => setState(() {
+    _searchOpen = !_searchOpen;
+    if (_searchOpen) {
+      _searchFocus.requestFocus();
+    } else {
+      _search.clear();
+      _query = '';
+    }
+  });
+
+  /// What a tab shows: everything when searching, else the selected section
+  /// (a pack, or an emoji category).
+  List<T> _shownSections<T>(List<T> all, String Function(T) id) {
     if (_searching || all.isEmpty) return all;
     final selected = lastPack[_tab];
-    return [
-      all.firstWhere((s) => packId(s.$1) == selected, orElse: () => all.first),
-    ];
+    return [all.firstWhere((s) => id(s) == selected, orElse: () => all.first)];
   }
 
   /// Packs with items for [stickers] (or custom emoji) matching the search.
@@ -160,7 +179,7 @@ class EmojiPickerState extends State<EmojiPicker> {
     return out;
   }
 
-  List<(String, List<UnicodeEmoji>)> get _emojiSections {
+  List<(EmojiCategory, List<UnicodeEmoji>)> get _emojiSections {
     final q = _query.trim().toLowerCase();
     final byCategory = <EmojiCategory, List<UnicodeEmoji>>{};
     for (final e in StandardEmoji.all) {
@@ -172,29 +191,43 @@ class EmojiPickerState extends State<EmojiPicker> {
       byCategory.putIfAbsent(e.category, () => []).add(e);
     }
     return [
-      for (final MapEntry(key: c, value: list) in byCategory.entries)
-        (StandardEmoji.categoryNames[c] ?? '', list),
+      for (final MapEntry(key: c, value: list) in byCategory.entries) (c, list),
     ];
   }
+
+  static String _categoryName(EmojiCategory c) =>
+      StandardEmoji.categoryNames[c] ?? '';
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final stickers = _tab == PickerTab.stickers;
-    final packs = _tab == PickerTab.emoji
-        ? const <(ImagePack, List<PackItem>)>[]
-        : PackUsage.sortByRecent(
-            _packSections(stickers: stickers),
-            (s) => s.$1,
-            _recent,
-          );
-    final shown = _shownSections(packs);
-    final sliver = switch (_tab) {
-      PickerTab.emoji => _emojiSlivers(context),
-      PickerTab.custom ||
-      PickerTab.stickers => _packSlivers(context, shown, stickers: stickers),
-    };
-    final showBar = packs.length > 1 && !_searching;
+    final List<_BarTab> tabs;
+    final List<Widget> sliver;
+    String? selected;
+    if (_tab == PickerTab.emoji) {
+      final all = _emojiSections;
+      final shown = _shownSections(all, (s) => _categoryName(s.$1));
+      selected = shown.isEmpty ? null : _categoryName(shown.first.$1);
+      tabs = [
+        for (final (c, _) in all)
+          _BarTab(
+            _categoryName(c),
+            Icon(_categoryIcons[c], color: theme.colorScheme.onSurfaceVariant),
+          ),
+      ];
+      sliver = _emojiSlivers(context, shown);
+    } else {
+      final all = PackUsage.sortByRecent(
+        _packSections(stickers: stickers),
+        (s) => s.$1,
+        _recent,
+      );
+      final shown = _shownSections(all, (s) => packId(s.$1));
+      selected = shown.isEmpty ? null : packId(shown.first.$1);
+      tabs = [for (final (pack, items) in all) _packTab(context, pack, items)];
+      sliver = _packSlivers(context, shown, stickers: stickers);
+    }
     return Material(
       color: theme.colorScheme.surfaceContainerLow,
       child: SizedBox(
@@ -202,50 +235,71 @@ class EmojiPickerState extends State<EmojiPicker> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: SegmentedButton<PickerTab>(
-                segments: [
-                  const ButtonSegment(
-                    value: PickerTab.emoji,
-                    label: Text('Emoji'),
-                  ),
-                  const ButtonSegment(
-                    value: PickerTab.custom,
-                    label: Text('Custom'),
-                  ),
-                  if (_withStickers)
-                    const ButtonSegment(
-                      value: PickerTab.stickers,
-                      label: Text('Stickers'),
+              padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SegmentedButton<PickerTab>(
+                      segments: [
+                        const ButtonSegment(
+                          value: PickerTab.emoji,
+                          label: Text('Emoji'),
+                        ),
+                        const ButtonSegment(
+                          value: PickerTab.custom,
+                          label: Text('Custom'),
+                        ),
+                        if (_withStickers)
+                          const ButtonSegment(
+                            value: PickerTab.stickers,
+                            label: Text('Stickers'),
+                          ),
+                      ],
+                      selected: {_tab},
+                      showSelectedIcon: false,
+                      onSelectionChanged: (v) => _select(v.first),
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Search',
+                    isSelected: _searchOpen,
+                    onPressed: _toggleSearch,
+                    icon: const Icon(Icons.search),
+                  ),
                 ],
-                selected: {_tab},
-                showSelectedIcon: false,
-                onSelectionChanged: (v) => _select(v.first),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-              child: TextField(
-                decoration: const InputDecoration(
-                  hintText: 'Search',
-                  prefixIcon: Icon(Icons.search, size: 20),
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+            if (_searchOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 2, 12, 2),
+                child: TextField(
+                  controller: _search,
+                  focusNode: _searchFocus,
+                  decoration: InputDecoration(
+                    hintText: 'Search',
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 32,
+                    ),
+                    suffixIcon: IconButton(
+                      tooltip: 'Close search',
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      onPressed: _toggleSearch,
+                      icon: const Icon(Icons.close),
+                    ),
+                  ),
+                  onChanged: (v) => setState(() => _query = v),
                 ),
-                onChanged: (v) => setState(() => _query = v),
-              ),
-            ),
-            if (showBar)
-              _packBar(
-                context,
-                packs,
-                selected: shown.first.$1,
-                stickers: stickers,
-              ),
+              )
+            else if (tabs.length > 1)
+              _tabBar(context, tabs, selected: selected),
             Expanded(
               child: sliver.isEmpty
-                  ? _Empty(tab: _tab, searching: _query.trim().isNotEmpty)
+                  ? _Empty(tab: _tab, searching: _searching)
                   : CustomScrollView(slivers: sliver),
             ),
           ],
@@ -288,9 +342,12 @@ class EmojiPickerState extends State<EmojiPicker> {
     );
   }
 
-  List<Widget> _emojiSlivers(BuildContext context) => [
-    for (final (title, list) in _emojiSections) ...[
-      _header(context, title),
+  List<Widget> _emojiSlivers(
+    BuildContext context,
+    List<(EmojiCategory, List<UnicodeEmoji>)> sections,
+  ) => [
+    for (final (category, list) in sections) ...[
+      _header(context, _categoryName(category)),
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         sliver: SliverGrid.builder(
@@ -319,28 +376,52 @@ class EmojiPickerState extends State<EmojiPicker> {
     ],
   ];
 
-  /// One small button per pack (its avatar, else its first image).
-  Widget _packBar(
-    BuildContext context,
-    List<(ImagePack, List<PackItem>)> packs, {
-    required ImagePack selected,
-    required bool stickers,
-  }) {
+  /// A pack's tab: its avatar, else its first image.
+  _BarTab _packTab(BuildContext context, ImagePack pack, List<PackItem> items) {
     final scheme = Theme.of(context).colorScheme;
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    return _BarTab(
+      packId(pack),
+      // A still preview: the bar shouldn't cost animation work.
+      MxcImage(
+        transparent: true,
+        handle: pack.avatarUrl ?? items.first.url,
+        maxSize: (32 * dpr).ceil(),
+        width: 32,
+        height: 32,
+        fit: BoxFit.contain,
+        semanticLabel: pack.name,
+        placeholder: Center(
+          child: Text(
+            pack.name.isEmpty ? '?' : pack.name.characters.first,
+            style: TextStyle(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ),
+      tooltip: pack.name,
+    );
+  }
+
+  /// One small button per section (pack or emoji category).
+  Widget _tabBar(
+    BuildContext context,
+    List<_BarTab> tabs, {
+    required String? selected,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: 48,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         children: [
-          for (final (pack, items) in packs)
+          for (final tab in tabs)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Tooltip(
-                message: pack.name,
+                message: tab.tooltip ?? tab.id,
                 child: Material(
-                  color: identical(pack, selected)
+                  color: tab.id == selected
                       ? scheme.secondaryContainer
                       : Colors.transparent,
                   shape: RoundedRectangleBorder(
@@ -348,26 +429,12 @@ class EmojiPickerState extends State<EmojiPicker> {
                   ),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(10),
-                    onTap: () => setState(() => lastPack[_tab] = packId(pack)),
+                    onTap: () => setState(() => lastPack[_tab] = tab.id),
                     child: Padding(
                       padding: const EdgeInsets.all(4),
-                      // A still preview: the bar shouldn't cost animation work.
-                      child: MxcImage(
-                        transparent: true,
-                        handle: pack.avatarUrl ?? items.first.url,
-                        maxSize: (32 * dpr).ceil(),
-                        width: 32,
-                        height: 32,
-                        fit: BoxFit.contain,
-                        semanticLabel: pack.name,
-                        placeholder: Center(
-                          child: Text(
-                            pack.name.isEmpty
-                                ? '?'
-                                : pack.name.characters.first,
-                            style: TextStyle(color: scheme.onSurfaceVariant),
-                          ),
-                        ),
+                      child: SizedBox.square(
+                        dimension: 32,
+                        child: Center(child: tab.icon),
                       ),
                     ),
                   ),
@@ -438,6 +505,26 @@ class EmojiPickerState extends State<EmojiPicker> {
     ];
   }
 }
+
+/// A button in the tab bar: [id] is what [EmojiPickerState.lastPack] keeps.
+class _BarTab {
+  const _BarTab(this.id, this.icon, {this.tooltip});
+  final String id;
+  final Widget icon;
+  final String? tooltip;
+}
+
+const _categoryIcons = {
+  EmojiCategory.smileys: Icons.emoji_emotions_outlined,
+  EmojiCategory.people: Icons.emoji_people_outlined,
+  EmojiCategory.animals: Icons.emoji_nature_outlined,
+  EmojiCategory.food: Icons.emoji_food_beverage_outlined,
+  EmojiCategory.travel: Icons.emoji_transportation_outlined,
+  EmojiCategory.activities: Icons.emoji_events_outlined,
+  EmojiCategory.objects: Icons.emoji_objects_outlined,
+  EmojiCategory.symbols: Icons.emoji_symbols_outlined,
+  EmojiCategory.flags: Icons.emoji_flags_outlined,
+};
 
 class _Empty extends StatelessWidget {
   const _Empty({required this.tab, required this.searching});

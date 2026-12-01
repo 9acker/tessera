@@ -1,4 +1,4 @@
-# Tessera as a Flatpak: the Flutter bundle (built in the tessera-dev box) on the
+# Tessera as a Flatpak: the Flutter bundle (built beforehand) on the
 # GNOME runtime, plus libmpv for video and audio. Build with scripts/build-flatpak.
 #
 # The libraries are built against org.freedesktop.Sdk 25.08, which GNOME 49 is
