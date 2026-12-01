@@ -33,9 +33,11 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 - **Run the app on the host**: `scripts/run-desktop --profile`. The `tessera-dev`
   distrobox has no GPU driver (software rendering = sluggish). The script runs a
   private copy inside the Tessera Flatpak (its GNOME runtime + libmpv; the host has
-  no libmpv and gets nothing installed), refuses a second instance; log in
-  `target/run/tessera.log` (`perf:` / `tessera::perf` lines). Claude may close and
-  restart the app itself (kill only the PID of `target/run/bundle/tessera`).
+  no libmpv and gets nothing installed), refuses a second instance on the same
+  account; log in `target/run/tessera.log` (`perf:` / `tessera::perf` lines).
+  `--account NAME` runs a test account (`TESSERA_ACCOUNT_DIR`), copy and log get
+  the name as suffix. Claude may close and restart the app itself (kill only the
+  PID of `target/run/bundle/tessera` or `target/run/bundle-NAME/tessera`).
 - **Flatpak** (`flatpak/chat.tessera.tessera.yml`, `scripts/build-flatpak`): needed
   once (and after changing the manifest) so `run-desktop` has its runtime;
   `--dist` makes the shareable `target/flatpak/tessera.flatpak`. libmpv/libass/
@@ -69,6 +71,16 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   need them. Timers must be cancellable (no stray `Future.delayed`); use
   `tester.runAsync` for real I/O.
 - `app/integration_test/frames_stress_test.dart` runs on the real engine (`-d linux`).
+- **Calls against a real server**: `scripts/call-stack up` starts a throwaway local
+  stack in `target/e2e/` (Synapse from pip in a venv, LiveKit, lk-jwt-service,
+  Element Call web on :18090; users alice/bob/carol, password `tessera`, homeserver
+  `http://localhost:18008`; `down`, `reset`, `up --lan` for the phone). No Docker on
+  this machine, so all native processes in the box. `tests/core/live_calls.rs` is
+  `#[ignore]`d and runs against it: `scripts/dev cargo test --workspace --test core
+  live_ -- --ignored`. For media, run the app with a test account next to the real
+  one (`scripts/run-desktop --profile --account alice`, data in
+  `target/run/accounts/alice`) and call it from Element Call or a second
+  `--account bob`. Never log the default account into the local server.
 
 ## Decisions and why
 

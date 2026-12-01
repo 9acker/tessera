@@ -8,6 +8,7 @@ mod account;
 mod call_keys;
 mod calls;
 mod directory;
+mod live_calls;
 mod media;
 mod members;
 mod notifications;

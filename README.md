@@ -54,6 +54,8 @@ scripts/build-flatpak                        # once: the Flatpak runtime with li
 scripts/run-desktop --profile                # runs the build on the host, inside the Flatpak
 scripts/build-flatpak --dist                 # shareable target/flatpak/tessera.flatpak
 scripts/build-desktop --dist                 # release build as shipped (full LTO, slow)
+scripts/call-stack up                        # local throwaway server for calls (Synapse, LiveKit, Element Call)
+scripts/run-desktop --profile --account alice   # the app on a test account, e.g. on that server
 scripts/build-android --install              # Android release APK (arm64, no LTO) onto the phone (adb)
 scripts/build-android --dist                 # Android APK as shipped (full LTO, slow)
 cd app

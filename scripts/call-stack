@@ -1,0 +1,296 @@
+#!/usr/bin/env bash
+# A throwaway local Matrix server with call support, for trying calls end to end:
+# Synapse (sliding sync, delayed events, /rtc/transports), a LiveKit SFU,
+# lk-jwt-service and Element Call (web, to call Tessera from a browser), all
+# native processes in the tessera-dev box. Everything lives
+# in target/e2e/ (nothing is installed anywhere); `reset` throws it away.
+#
+#   scripts/call-stack up         # downloads on first use, starts, registers users
+#   scripts/call-stack up --lan   # reachable from the phone on the LAN too
+#   scripts/call-stack status
+#   scripts/call-stack down
+#   scripts/call-stack reset      # down and delete all data (users, rooms, keys)
+#
+# Users: alice, bob, carol; password "tessera". Homeserver http://localhost:18008
+# (server name localhost:18448). Registration is open. Element Call:
+# http://localhost:18090 (log in as bob, open a chat by its room ID).
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+if [ "${TESSERA_IN_BOX:-}" != 1 ]; then
+  exec "$root/scripts/dev" env TESSERA_IN_BOX=1 "$root/scripts/call-stack" "$@"
+fi
+
+SYNAPSE_VERSION=1.166.0
+LIVEKIT_VERSION=1.13.11
+JWT_VERSION=0.10.0
+EC_VERSION=0.29.0
+
+dir=$root/target/e2e
+run=$dir/run
+data=$dir/data
+mkdir -p "$dir/bin" "$run" "$data"
+
+HS_PORT=18008       # client API (plain HTTP)
+FED_PORT=18448      # federation API (TLS, self-signed): lk-jwt-service checks OpenID tokens there
+LK_PORT=17880       # LiveKit signalling (ws)
+LK_TCP=17881        # LiveKit media over TCP (fallback)
+LK_UDP=(50200 50300)
+JWT_PORT=18080      # lk-jwt-service
+EC_PORT=18090       # Element Call (web)
+SERVER_NAME=localhost:$FED_PORT
+PASSWORD=tessera
+USERS=(alice bob carol)
+LK_KEY=tesserakey
+LK_SECRET=tessera-local-livekit-secret-0123456789
+
+fetch() { # url dest
+  [ -s "$2" ] && return
+  echo "downloading $(basename "$2")…"
+  curl -fsSL "$1" -o "$2.part" && mv "$2.part" "$2"
+}
+
+install() {
+  if [ ! -x "$dir/venv/bin/python" ] || ! "$dir/venv/bin/python" -c "import synapse, sys; sys.exit(synapse.__version__.split()[0] != '$SYNAPSE_VERSION')" 2>/dev/null; then
+    echo "installing Synapse $SYNAPSE_VERSION…"
+    python3 -m venv "$dir/venv"
+    "$dir/venv/bin/pip" install -q --disable-pip-version-check "matrix-synapse==$SYNAPSE_VERSION"
+  fi
+  if [ ! -x "$dir/bin/livekit-server" ]; then
+    local tar=$dir/bin/livekit-$LIVEKIT_VERSION.tar.gz sums=$dir/bin/livekit-checksums.txt
+    fetch "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz" "$tar"
+    fetch "https://github.com/livekit/livekit/releases/download/v$LIVEKIT_VERSION/checksums.txt" "$sums"
+    (cd "$dir/bin" && grep " livekit_${LIVEKIT_VERSION}_linux_amd64.tar.gz\$" "$sums" | sed "s| livekit_.*| livekit-$LIVEKIT_VERSION.tar.gz|" | sha256sum -c --quiet)
+    tar -xzf "$tar" -C "$dir/bin" livekit-server
+    rm "$tar"
+  fi
+  if [ ! -x "$dir/bin/lk-jwt-service" ]; then
+    fetch "https://github.com/element-hq/lk-jwt-service/releases/download/v$JWT_VERSION/lk-jwt-service_linux_amd64" "$dir/bin/lk-jwt-service"
+    chmod +x "$dir/bin/lk-jwt-service"
+  fi
+  if [ ! -f "$dir/element-call/index.html" ]; then
+    local tar=$dir/bin/element-call-$EC_VERSION.tar.gz sums=$dir/bin/element-call.sha256
+    fetch "https://github.com/element-hq/element-call/releases/download/v$EC_VERSION/element-call-$EC_VERSION.tar.gz" "$tar"
+    fetch "https://github.com/element-hq/element-call/releases/download/v$EC_VERSION/element-call-$EC_VERSION.sha256" "$sums"
+    # The checksums cover the unpacked files.
+    rm -rf "$dir/element-call" "$dir/bin/element-call-$EC_VERSION"
+    tar -xzf "$tar" -C "$dir/bin"
+    (cd "$dir/bin" && sha256sum -c --quiet "$sums")
+    mv "$dir/bin/element-call-$EC_VERSION" "$dir/element-call"
+    rm "$tar"
+  fi
+}
+
+lan_ip() { ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p'; }
+
+configure() { # bind-address public-host
+  local bind=$1 host=$2
+  if [ ! -f "$data/tls.crt" ]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj "/CN=localhost" \
+      -keyout "$data/tls.key" -out "$data/tls.crt" 2>/dev/null
+  fi
+  [ -f "$data/registration_secret" ] || head -c 24 /dev/urandom | base64 | tr -d '/+=' > "$data/registration_secret"
+  cat > "$data/homeserver.yaml" <<EOF
+# Written by scripts/call-stack; changes are overwritten.
+server_name: "$SERVER_NAME"
+public_baseurl: "http://$host:$HS_PORT/"
+pid_file: "$run/synapse-own.pid"
+listeners:
+  - port: $HS_PORT
+    bind_addresses: ["$bind"]
+    type: http
+    tls: false
+    resources: [{ names: [client], compress: false }]
+  - port: $FED_PORT
+    bind_addresses: ["$bind"]
+    type: http
+    tls: true
+    resources: [{ names: [federation], compress: false }]
+tls_certificate_path: "$data/tls.crt"
+tls_private_key_path: "$data/tls.key"
+trusted_key_servers: []
+database:
+  name: sqlite3
+  args: { database: "$data/homeserver.db" }
+media_store_path: "$data/media"
+signing_key_path: "$data/signing.key"
+log_config: "$data/log.yaml"
+report_stats: false
+registration_shared_secret_path: "$data/registration_secret"
+enable_registration: true
+enable_registration_without_verification: true
+suppress_key_server_warning: true
+# Delayed events (MSC4140): the call membership's automatic leave.
+max_event_delay_duration: 24h
+matrix_rtc:
+  transports:
+    - type: livekit
+      livekit_service_url: "http://$host:$JWT_PORT"
+experimental_features:
+  msc4143_enabled: true
+# A test server: no rate limits getting in the way.
+rc_message: { per_second: 1000, burst_count: 1000 }
+rc_registration: { per_second: 1000, burst_count: 1000 }
+rc_login:
+  address: { per_second: 1000, burst_count: 1000 }
+  account: { per_second: 1000, burst_count: 1000 }
+  failed_attempts: { per_second: 1000, burst_count: 1000 }
+rc_joins:
+  local: { per_second: 1000, burst_count: 1000 }
+rc_invites:
+  per_room: { per_second: 1000, burst_count: 1000 }
+  per_user: { per_second: 1000, burst_count: 1000 }
+rc_delayed_event_mgmt: { per_second: 1000, burst_count: 1000 }
+rc_key_requests: { per_second: 1000, burst_count: 1000 }
+EOF
+  cat > "$data/log.yaml" <<EOF
+version: 1
+formatters:
+  precise: { format: '%(asctime)s %(levelname)s %(name)s: %(message)s' }
+handlers:
+  file: { class: logging.FileHandler, formatter: precise, filename: "$run/synapse.log" }
+root: { level: INFO, handlers: [file] }
+disable_existing_loggers: false
+EOF
+  [ -f "$data/signing.key" ] || "$dir/venv/bin/python" -m synapse.app.homeserver \
+    -c "$data/homeserver.yaml" --generate-keys >/dev/null
+  cat > "$data/livekit.yaml" <<EOF
+port: $LK_PORT
+bind_addresses: ["$bind"]
+rtc:
+  tcp_port: $LK_TCP
+  port_range_start: ${LK_UDP[0]}
+  port_range_end: ${LK_UDP[1]}
+  use_external_ip: false
+  node_ip: "$( [ "$host" = localhost ] && echo 127.0.0.1 || echo "$host")"
+keys:
+  $LK_KEY: $LK_SECRET
+room:
+  auto_create: false
+logging:
+  level: info
+webhook:
+  api_key: $LK_KEY
+  urls: ["http://127.0.0.1:$JWT_PORT/sfu_webhook"]
+EOF
+  # Element Call: a single-page app (unknown paths get index.html).
+  cat > "$dir/element-call/config.json" <<EOF
+{
+  "default_server_config": {
+    "m.homeserver": { "base_url": "http://$host:$HS_PORT", "server_name": "$SERVER_NAME" }
+  },
+  "livekit": { "livekit_service_url": "http://$host:$JWT_PORT" }
+}
+EOF
+  cat > "$data/serve-spa.py" <<'EOF'
+import functools, http.server, os, sys
+root, bind, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+class Spa(http.server.SimpleHTTPRequestHandler):
+    def send_head(self):
+        if not os.path.isfile(self.translate_path(self.path)):
+            self.path = "/index.html"
+        return super().send_head()
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+http.server.ThreadingHTTPServer((bind, port), functools.partial(Spa, directory=root)).serve_forever()
+EOF
+}
+
+running() { # name
+  local pid
+  pid=$(cat "$run/$1.pid" 2>/dev/null) || return 1
+  kill -0 "$pid" 2>/dev/null
+}
+
+start() { # name command...
+  local name=$1
+  shift
+  if running "$name"; then return; fi
+  setsid nohup "$@" >> "$run/$name.log" 2>&1 < /dev/null &
+  echo $! > "$run/$name.pid"
+}
+
+wait_for() { # name url
+  for _ in $(seq 1 120); do
+    if curl -fsk -o /dev/null "$2"; then return; fi
+    if ! running "$1"; then
+      echo "$1 didn't start; the end of $run/$1.log:" >&2
+      tail -20 "$run/$1.log" >&2
+      exit 1
+    fi
+    sleep 0.5
+  done
+  echo "$1 didn't answer at $2" >&2
+  exit 1
+}
+
+register_users() {
+  for user in "${USERS[@]}"; do
+    "$dir/venv/bin/register_new_matrix_user" -c "$data/homeserver.yaml" \
+      -u "$user" -p "$PASSWORD" --no-admin "http://127.0.0.1:$HS_PORT" >/dev/null 2>&1 || true
+  done
+}
+
+up() {
+  local bind=127.0.0.1 host=localhost
+  if [ "${1:-}" = --lan ]; then
+    host=$(lan_ip)
+    [ -n "$host" ] || { echo "no LAN address found" >&2; exit 1; }
+    bind=0.0.0.0
+  fi
+  install
+  configure "$bind" "$host"
+  # Synapse writes its own pid file; this one is for `running`.
+  start synapse "$dir/venv/bin/python" -m synapse.app.homeserver -c "$data/homeserver.yaml"
+  start livekit "$dir/bin/livekit-server" --config "$data/livekit.yaml"
+  start jwt env \
+    LIVEKIT_URL="ws://$host:$LK_PORT" \
+    LIVEKIT_KEY="$LK_KEY" LIVEKIT_SECRET="$LK_SECRET" \
+    LIVEKIT_FULL_ACCESS_HOMESERVERS="$SERVER_NAME" \
+    LIVEKIT_JWT_BIND="$bind:$JWT_PORT" \
+    LIVEKIT_INSECURE_SKIP_VERIFY_TLS=YES_I_KNOW_WHAT_I_AM_DOING \
+    LIVEKIT_SANITY_CHECK_INTERVAL_SECONDS=10 \
+    "$dir/bin/lk-jwt-service"
+  start element-call "$dir/venv/bin/python" "$data/serve-spa.py" "$dir/element-call" "$bind" "$EC_PORT"
+  wait_for synapse "http://127.0.0.1:$HS_PORT/_matrix/client/versions"
+  wait_for livekit "http://127.0.0.1:$LK_PORT/"
+  wait_for jwt "http://127.0.0.1:$JWT_PORT/healthz"
+  wait_for element-call "http://127.0.0.1:$EC_PORT/config.json"
+  register_users
+  echo "$host" > "$run/host"
+  status
+}
+
+status() {
+  local host
+  host=$(cat "$run/host" 2>/dev/null || echo localhost)
+  for name in synapse livekit jwt element-call; do
+    if running "$name"; then echo "  $name: running"; else echo "  $name: stopped"; fi
+  done
+  cat <<EOF
+Homeserver:  http://$host:$HS_PORT   (server name $SERVER_NAME)
+Users:       ${USERS[*]}   password: $PASSWORD
+LiveKit:     ws://$host:$LK_PORT   jwt service http://$host:$JWT_PORT
+Element Call: http://$host:$EC_PORT
+Logs:        target/e2e/run/{synapse,livekit,jwt,element-call}.log
+EOF
+}
+
+down() {
+  for name in element-call jwt livekit synapse; do
+    if running "$name"; then
+      kill "$(cat "$run/$name.pid")"
+      for _ in $(seq 1 40); do running "$name" || break; sleep 0.25; done
+      running "$name" && kill -9 "$(cat "$run/$name.pid")"
+    fi
+    rm -f "$run/$name.pid"
+  done
+}
+
+case "${1:-}" in
+  up) shift; up "$@" ;;
+  status) status ;;
+  down) down ;;
+  reset) down; rm -rf "$data" "$run" ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

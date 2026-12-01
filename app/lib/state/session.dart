@@ -67,7 +67,10 @@ class SessionController extends ChangeNotifier {
   /// Run before logging out, while the client still works (e.g. to stop pushes).
   final beforeLogout = <Future<void> Function(rust.TesseraClient)>[];
 
+  /// `TESSERA_ACCOUNT_DIR` puts the account elsewhere: test accounts next to
+  /// the real one (`scripts/run-desktop --account`).
   static Future<String> _defaultDataDir() async =>
+      Platform.environment['TESSERA_ACCOUNT_DIR'] ??
       '${(await getApplicationSupportDirectory()).path}/account';
 
   Future<void> restore() async {
