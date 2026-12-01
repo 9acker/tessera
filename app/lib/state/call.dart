@@ -83,11 +83,27 @@ class CallPlatform {
   static Future<void> Function(bool on, String title, {bool screen}) keepAlive =
       _keepAlive;
 
-  /// Whether this platform can share its screen. Not Linux: listing the
-  /// screens crashes flutter_webrtc 1.6.3's prebuilt libwebrtc (SIGSEGV in
-  /// `RTCDesktopMediaListImpl`, under Wayland, 2026-12-01). Receiving works.
+  /// Whether this platform can share its screen.
   static bool Function() canShareScreen = () =>
-      Platform.isAndroid || Platform.isWindows || Platform.isMacOS;
+      Platform.isAndroid ||
+      Platform.isLinux ||
+      Platform.isWindows ||
+      Platform.isMacOS;
+
+  /// The system stopped the screen capture (Android's "stop sharing").
+  static final screenCaptureStopped = StreamController<void>.broadcast();
+
+  /// Android: report the system stopping the capture that just started, on
+  /// [screenCaptureStopped].
+  static Future<void> Function() watchScreenCapture = () async {
+    if (!Platform.isAndroid) return;
+    _service.setMethodCallHandler((call) async {
+      if (call.method == 'screenShareStopped') screenCaptureStopped.add(null);
+    });
+    if (!await _ask<bool>('watchScreenCapture', false)) {
+      debugPrint('call: the system stopping the screen capture goes unseen');
+    }
+  };
 
   /// Asks what to share: the desktop picker, or Android's own consent dialog.
   /// Null when the user cancels.
@@ -210,6 +226,7 @@ class CallController extends ChangeNotifier {
   Timer? _alone;
   Timer? _unanswered;
   Timer? _heartbeat;
+  StreamSubscription<void>? _captureStops;
   StreamSubscription<CallRing>? _declines;
   StreamSubscription<List<String>>? _members;
 
@@ -281,6 +298,9 @@ class CallController extends ChangeNotifier {
         return;
       }
       _media = media..addListener(_mediaChanged);
+      _captureStops = CallPlatform.screenCaptureStopped.stream.listen((_) {
+        if (media.screenShareOn) unawaited(_stopSharing(media));
+      });
       status = CallStatus.connected;
       unawaited(CallPlatform.keepAlive(true, roomName));
       notifyListeners();
@@ -297,11 +317,7 @@ class CallController extends ChangeNotifier {
   Future<void> toggleScreenShare(BuildContext context) async {
     final media = _media;
     if (media == null) return;
-    if (media.screenShareOn) {
-      await media.setScreenShare(false);
-      await CallPlatform.keepAlive(true, roomName);
-      return;
-    }
+    if (media.screenShareOn) return _stopSharing(media);
     final choice = await CallPlatform.chooseScreen(context);
     if (choice == null || _media != media) return;
     // Android: the service must be of the screen's type before capturing.
@@ -312,6 +328,12 @@ class CallController extends ChangeNotifier {
       await CallPlatform.keepAlive(true, roomName);
       rethrow;
     }
+    await CallPlatform.watchScreenCapture();
+  }
+
+  Future<void> _stopSharing(CallMedia media) async {
+    await media.setScreenShare(false);
+    await CallPlatform.keepAlive(true, roomName);
   }
 
   bool _sharing = false;
@@ -350,6 +372,7 @@ class CallController extends ChangeNotifier {
     _alone?.cancel();
     _unanswered?.cancel();
     _heartbeat?.cancel();
+    unawaited(_captureStops?.cancel());
     unawaited(_declines?.cancel());
     unawaited(_members?.cancel());
     notifyListeners();
@@ -577,11 +600,24 @@ class _ScreenPickerState extends State<ScreenPicker> {
 
   Future<void> _load() async {
     try {
+      // Linux: screens only. Windows there come from X11, which a Flatpak on
+      // Wayland doesn't have: libwebrtc then crashes on its missing window
+      // capturer. Screens go through the desktop portal, whose own dialog lets
+      // the user pick a screen or a window.
       final sources = await rtc.desktopCapturer.getSources(
-        types: [rtc.SourceType.Screen, rtc.SourceType.Window],
+        types: [
+          rtc.SourceType.Screen,
+          if (!Platform.isLinux) rtc.SourceType.Window,
+        ],
         thumbnailSize: rtc.ThumbnailSize(320, 180),
       );
-      if (mounted) setState(() => _sources = sources);
+      if (!mounted) return;
+      if (Platform.isLinux && sources.length == 1) {
+        // The portal's (the only "screen" there): its dialog chooses.
+        Navigator.of(context).pop(sources.single.id);
+        return;
+      }
+      setState(() => _sources = sources);
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     }

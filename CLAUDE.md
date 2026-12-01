@@ -209,9 +209,14 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   system's consent first (`Helper.requestCapturePermission`), then restarts
   `CallService` with the mediaProjection type (Android 14+ wants it before
   capturing), desktop picks a screen/window (`ScreenPicker`, flutter_webrtc's
-  `desktopCapturer`). **Not on Linux**: listing screens crashes the prebuilt
-  libwebrtc (SIGSEGV in `RTCDesktopMediaListImpl`, Wayland, 2026-12-01), so the
-  button is hidden there (`CallPlatform.canShareScreen`); receiving works.
+  `desktopCapturer`). **Linux lists screens only**: windows come from X11,
+  which a Flatpak on Wayland doesn't get, and libwebrtc then calls its missing
+  window capturer (SIGSEGV in `RTCDesktopMediaListImpl`); screens go through
+  the desktop portal (PipeWire), whose dialog picks screen or window, so with
+  one source our picker steps aside. **Android "stop sharing"**: flutter_webrtc
+  ignores `MediaProjection.Callback.onStop` (the call kept a black screen);
+  `MainActivity.watchScreenCapture` reaches the capturer by reflection (its
+  classes are kept from R8) and reports it (`CallPlatform.screenCaptureStopped`).
   Windows/macOS: enabled, untried. Received screens are a tile of their own (`CallTile.screen`,
   shown large and whole). `scripts/call-media-test --screen` has Element Call
   share a fake screen that Tessera must decode.

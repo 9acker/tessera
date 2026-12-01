@@ -115,6 +115,7 @@ void main() {
     };
     CallPlatform.canShareScreen = () => true;
     CallPlatform.chooseScreen = (_) async => choice;
+    CallPlatform.watchScreenCapture = () async {};
     ringing = 0;
     locked = false;
     unlocks = true;
@@ -264,6 +265,20 @@ void main() {
       await tester.tap(share);
       await settle(tester);
       expect(media.single.screenShareOn, isFalse);
+      expect(sharingService.last, isFalse);
+      await hangUp(tester);
+    });
+
+    testWidgets('the system stopping the capture stops sharing', (
+      tester,
+    ) async {
+      await call(tester);
+      await tester.tap(share);
+      await settle(tester);
+      expect(media.single.screenShareOn, isTrue);
+      CallPlatform.screenCaptureStopped.add(null);
+      await settle(tester);
+      expect(media.single.screenShareOn, isFalse, reason: 'no black screen');
       expect(sharingService.last, isFalse);
       await hangUp(tester);
     });

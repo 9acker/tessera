@@ -10,13 +10,18 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.media.projection.MediaProjection
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
@@ -50,11 +55,57 @@ class MainActivity : FlutterActivity() {
         vibrator = v
     }
 
+    /**
+     * Tells Dart when the system stops our screen capture (Android's "stop
+     * sharing"): flutter_webrtc 1.6.3 gets that callback but does nothing with
+     * it, so the call kept a black screen. Its classes are kept from R8 (its
+     * consumer ProGuard rules), so the fields can be reached by name.
+     */
+    private fun watchScreenCapture(engine: FlutterEngine, channel: MethodChannel): Boolean = try {
+        @Suppress("UNCHECKED_CAST")
+        val pluginClass = Class.forName("com.cloudwebrtc.webrtc.FlutterWebRTCPlugin") as Class<out FlutterPlugin>
+        val plugin = engine.plugins.get(pluginClass) ?: error("no flutter_webrtc plugin")
+        val handler = field(plugin, "methodCallHandler") ?: error("no methodCallHandler")
+        val media = field(handler, "getUserMediaImpl") ?: error("no getUserMediaImpl")
+        val capturers = field(media, "mVideoCapturers") as? Map<*, *> ?: error("no mVideoCapturers")
+        var watched = 0
+        for (info in capturers.values) {
+            if (info == null || field(info, "isScreenCapture") != true) continue
+            val capturer = field(info, "capturer") ?: continue
+            val projection = field(capturer, "mediaProjection") as? MediaProjection ?: continue
+            projection.registerCallback(
+                object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        channel.invokeMethod("screenShareStopped", null)
+                    }
+                },
+                Handler(Looper.getMainLooper()),
+            )
+            watched++
+        }
+        watched > 0
+    } catch (e: Throwable) {
+        Log.w("tessera", "can't watch the screen capture: $e")
+        false
+    }
+
+    private fun field(target: Any, name: String): Any? {
+        var type: Class<*>? = target.javaClass
+        while (type != null) {
+            try {
+                return type.getDeclaredField(name).apply { isAccessible = true }.get(target)
+            } catch (_: NoSuchFieldException) {
+                type = type.superclass
+            }
+        }
+        return null
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Calls keep running in the background (see CallService).
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tessera/call_service")
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tessera/call_service")
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "start" -> {
                         CallService.start(
@@ -79,6 +130,7 @@ class MainActivity : FlutterActivity() {
                         vibrateForCall()
                         result.success(null)
                     }
+                    "watchScreenCapture" -> result.success(watchScreenCapture(flutterEngine, channel))
                     "isLocked" -> {
                         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
                         result.success(keyguard.isKeyguardLocked)
