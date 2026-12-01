@@ -283,9 +283,11 @@ camera, hang up), call indicator in list and header, E2EE media keys, incoming
 calls ring (answer/decline) with a ringtone, Android foreground service. Not
 yet: ringing on the Android lock screen / from a push while the app is closed,
 screen share. Encrypted media both ways with Element Call 0.29 verified on the local stack,
-from Linux and from the Pixel (`scripts/call-media-test`, 2026-12-01). Not yet
-tried: the Android UI parts (call screen, ringing, foreground service) by hand,
-Element X, a real server.
+from Linux and from the Pixel (`scripts/call-media-test`, 2026-12-01). Tried by
+hand on the Pixel against the desktop and Element Call (2026-12-01): DM video
+calls both ways, mic/camera toggles, background with the service, ringing with
+ringtone and vibration, decline, no answer, hang-up ending both sides, swiping
+the app away, a group call of three. Not yet tried: Element X, a real server.
 
 Open / next ideas: bring window to front on notification click. Postponed by the user: own pack creation/editing, drag & drop / paste of
 files, OIDC login.
