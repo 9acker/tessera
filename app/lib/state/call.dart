@@ -243,6 +243,10 @@ class LiveKitMedia extends CallMedia {
   }
 
   final lk.Room _room;
+
+  /// The LiveKit room, for tests that look at the media itself.
+  @visibleForTesting
+  lk.Room get room => _room;
   late final lk.EventsListener<lk.RoomEvent> _events;
   StreamSubscription<CallMediaKey>? _keys;
   final _lost = Completer<void>();
@@ -302,7 +306,10 @@ class LiveKitMedia extends CallMedia {
   @override
   Future<void> disconnect() async {
     _leaving = true;
-    await _keys?.cancel();
+    // Not awaited: the key stream from Rust only ends once the call is left
+    // (after this), so waiting for the cancel here never finished, and the
+    // call was never left.
+    unawaited(_keys?.cancel());
     _room.removeListener(_changed);
     await _events.dispose();
     await _room.disconnect();

@@ -21,6 +21,9 @@ finish-args:
   # Notifications, and the keyring (secrets stay in the Secret Service).
   - --talk-name=org.freedesktop.Notifications
   - --talk-name=org.freedesktop.secrets
+  # Calls: livekit_client asks NetworkManager whether there's a network
+  # (connectivity_plus) before connecting; filtered out, connecting fails.
+  - --system-talk-name=org.freedesktop.NetworkManager
   # Received files are saved to Downloads.
   - --filesystem=xdg-download
 cleanup:

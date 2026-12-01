@@ -19,6 +19,14 @@ apply_standard_settings(${BINARY_NAME})
 # Add preprocessor definitions for the application ID.
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
+# libgcc_s first among the libraries the app needs (Tessera patch). The Flutter
+# engine exports part of its own unwinder (_Unwind_RaiseException, _Unwind_GetIP,
+# ... but not _Unwind_Backtrace or _Unwind_GetIPInfo); listed before libgcc_s, it
+# won the symbol lookup, so Rust mixed the two unwinders and crashed (SIGSEGV)
+# whenever it unwound: on every panic and on every error that captures a
+# backtrace (anyhow does, as flutter_rust_bridge sets RUST_BACKTRACE=1).
+target_link_options(${BINARY_NAME} PRIVATE "LINKER:--no-as-needed,-lgcc_s,--as-needed")
+
 # Add dependency libraries. Add any application-specific dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)

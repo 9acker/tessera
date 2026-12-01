@@ -63,11 +63,12 @@ if ! flatpak info --user chat.tessera.tessera >/dev/null 2>&1; then
   echo "The Tessera Flatpak isn't installed yet; run scripts/build-flatpak once." >&2
   exit 1
 fi
-# --device=all: the camera for calls, until an installed Flatpak has it too.
+# --device=all, NetworkManager: calls (the camera; livekit_client's connectivity
+# check), until the installed Flatpak has them too.
 env=()
 if [ -n "$account" ]; then
   mkdir -p "$run/accounts/$account"
   env=(--env=TESSERA_ACCOUNT_DIR="$run/accounts/$account")
 fi
-exec flatpak run --user --filesystem="$run" --device=all "${env[@]}" --command="$copy/tessera" \
+exec flatpak run --user --filesystem="$run" --device=all --system-talk-name=org.freedesktop.NetworkManager "${env[@]}" --command="$copy/tessera" \
   chat.tessera.tessera >"$log" 2>&1
