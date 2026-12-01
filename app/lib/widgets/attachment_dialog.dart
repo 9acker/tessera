@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/files.dart';
 import '../state/media_player.dart' show looksLikeVideo;
+import '../theme.dart';
 import 'photo_editor.dart';
 
 /// What the user confirmed: the files to send (photos possibly cropped, then
@@ -100,58 +101,67 @@ class _AttachmentDialogState extends State<_AttachmentDialog> {
   Widget build(BuildContext context) {
     final paths = _paths;
     final photos = paths.every(looksLikePhoto);
+    // The keyboard (caption) takes half a phone's screen: the preview gives way
+    // so the caption, the switch and the buttons stay in view.
+    final media = MediaQuery.of(context);
+    final room = media.size.height - media.viewInsets.bottom;
+    final previewHeight = (room - 360).clamp(96.0, 320.0);
     return AlertDialog(
       title: Text('Send ${describeAttachments(paths)}'),
-      content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 320),
-              child: photos
-                  ? _PhotoGrid(
-                      paths: paths,
-                      busy: _busy,
-                      onEdit: (i) =>
-                          canEditPhoto(widget.paths[i]) ? () => _edit(i) : null,
-                    )
-                  : ListView(
-                      shrinkWrap: true,
-                      children: [for (final p in paths) _FileRow(path: p)],
-                    ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('caption'),
-              controller: _caption,
-              autofocus: true,
-              minLines: 1,
-              maxLines: 4,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(hintText: 'Add a caption'),
-              onSubmitted: (_) => _send(),
-            ),
-            if (paths.any(_shrinks))
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: SwitchListTile(
-                  key: const ValueKey('original-quality'),
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  secondary: const Icon(Icons.hd_outlined),
-                  title: const Text('Original quality'),
-                  subtitle: Text(
-                    _original
-                        ? 'Sent as it is: larger'
-                        : 'Made smaller, fine for any phone',
-                  ),
-                  value: _original,
-                  onChanged: (v) => setState(() => _original = v),
-                ),
+      // Scrolls if even the smaller preview doesn't leave room.
+      content: SingleChildScrollView(
+        child: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: previewHeight),
+                child: photos
+                    ? _PhotoGrid(
+                        paths: paths,
+                        busy: _busy,
+                        onEdit: (i) => canEditPhoto(widget.paths[i])
+                            ? () => _edit(i)
+                            : null,
+                      )
+                    : ListView(
+                        shrinkWrap: true,
+                        children: [for (final p in paths) _FileRow(path: p)],
+                      ),
               ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('caption'),
+                controller: _caption,
+                autofocus: true,
+                minLines: 1,
+                maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(hintText: 'Add a caption'),
+                onSubmitted: (_) => _send(),
+              ),
+              if (paths.any(_shrinks))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: SwitchListTile(
+                    key: const ValueKey('original-quality'),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    secondary: const Icon(Icons.hd_outlined),
+                    title: const Text('Original quality'),
+                    subtitle: Text(
+                      _original
+                          ? 'Sent as it is: larger'
+                          : 'Made smaller, fine for any phone',
+                    ),
+                    value: _original,
+                    onChanged: (v) => setState(() => _original = v),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -160,6 +170,7 @@ class _AttachmentDialogState extends State<_AttachmentDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
+          style: dialogFilledButton,
           onPressed: _busy.isEmpty ? _send : null,
           child: const Text('Send'),
         ),

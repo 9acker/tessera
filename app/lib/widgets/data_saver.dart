@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/timeline.dart' show ChatMessage;
 import '../state/files.dart';
 import '../state/media_player.dart';
+import '../theme.dart';
 
 /// From this size on, downloads and uploads over mobile data are asked about.
 const largeOnMobileData = 5 * 1000 * 1000;
@@ -38,6 +39,7 @@ Future<bool> allowOnMobileData(
         ),
         FilledButton(
           key: const ValueKey('mobile-data-ok'),
+          style: dialogFilledButton,
           onPressed: () => Navigator.of(context).pop(true),
           child: Text(sending ? 'Send anyway' : 'Download anyway'),
         ),
