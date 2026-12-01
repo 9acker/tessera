@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/timeline.dart';
 import '../state/timeline_controller.dart';
 import '../state/files.dart';
+import '../state/share.dart';
 import 'attachment_dialog.dart';
 import 'emoji_data.dart';
 import 'emoji_picker.dart';
@@ -14,9 +15,12 @@ import 'mxc_image.dart';
 /// Message input. Enter sends and Shift+Enter adds a line; on touch devices the
 /// keyboard's newline key adds a line and the button sends.
 class Composer extends StatefulWidget {
-  const Composer({super.key, required this.controller});
+  const Composer({super.key, required this.controller, this.shared});
 
   final TimelineController controller;
+
+  /// Files shared from another app, to confirm and send once the chat is open.
+  final ShareRequest? shared;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -57,6 +61,22 @@ class _ComposerState extends State<Composer> {
       c.userTyped(_text.text);
     });
     _focus.onKeyEvent = _onKey;
+    _takeShared();
+  }
+
+  @override
+  void didUpdateWidget(Composer old) {
+    super.didUpdateWidget(old);
+    if (widget.shared != old.shared) _takeShared();
+  }
+
+  void _takeShared() {
+    final paths = widget.shared?.take();
+    if (paths == null || paths.isEmpty) return;
+    // After the first frame: the dialog needs the chat on screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _confirmAndSend(paths);
+    });
   }
 
   @override
@@ -216,10 +236,24 @@ class _ComposerState extends State<Composer> {
 
   /// Choose files, confirm them with a caption (what's typed so far), send.
   Future<void> _attach() async {
+    final List<String> paths;
+    try {
+      paths = await FilePlatform.pick();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not send the file: $e')));
+      }
+      return;
+    }
+    if (paths.isEmpty || !mounted) return;
+    await _confirmAndSend(paths);
+  }
+
+  Future<void> _confirmAndSend(List<String> paths) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final paths = await FilePlatform.pick();
-      if (paths.isEmpty || !mounted) return;
       final typed = _text.text;
       final caption = await confirmAttachments(context, paths, caption: typed);
       if (caption == null) return;

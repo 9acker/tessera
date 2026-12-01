@@ -152,6 +152,14 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   headless (`--unifiedpush-bg`). One `Tessera` per data folder per process (registry in
   `app/rust/src/api/client.rs`), because two engines must never open the store twice.
   Desktop needs no push: the running app syncs.
+- **Sharing into the app (Android)**: `ShareActivity` (translucent, its own
+  entry for `SEND`/`SEND_MULTIPLE` of `image/*`) copies the `content://` files
+  into `cache/shared/<time>/` (the read grant ends with it; Dart can't read
+  them), starts `MainActivity` (singleTop, so no second engine) with the paths;
+  channel `tessera/share` → `SharedFiles.pending`. The chat list asks for the
+  chat (`ShareTargetScreen`), the chat's composer shows the usual attachment
+  dialog (`ShareRequest`, taken once). Copies older than a day are removed on
+  the next share.
 - **Video/audio**: one API (`video_player`) everywhere; Android uses ExoPlayer, Linux
   libmpv via `video_player_media_kit` (libmpv comes with the Flatpak; the dev
   container has its headers to build against). mimalloc from media_kit is off.
