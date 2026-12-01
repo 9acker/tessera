@@ -81,6 +81,14 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   one (`scripts/run-desktop --profile --account alice`, data in
   `target/run/accounts/alice`) and call it from Element Call or a second
   `--account bob`. Never log the default account into the local server.
+- **Call media end to end**: `scripts/call-media-test` (~1 min after the first
+  build): Element Call in headless Chromium (Playwright, fake camera/mic, as bob;
+  `scripts/e2e/element_call_peer.py`) starts a call in a fresh encrypted room,
+  `app/integration_test/call_media_test.dart` (alice, real engine in the box)
+  joins and checks bob's video frames and audio decode (E2EE), then hangs up and
+  checks the membership is gone; the browser checks Tessera's audio wasn't
+  concealment. `--camera` sends the real webcam too. Logs and screenshots in
+  `target/e2e/media-test/`.
 
 ## Decisions and why
 
@@ -208,6 +216,20 @@ README.md has setup and the roadmap; this file has the decisions and how to work
 - **Windows has no in-app player** (`PlayerPlatform.inApp`): media_kit's prebuilt
   Windows libmpv is from 2023 with no sources at hand; media opens in the system
   player until we build our own libmpv.
+- **Linux runner links libgcc_s first** (`app/linux/runner/CMakeLists.txt`): the
+  Flutter engine exports part of its own unwinder, and before that change it won the
+  symbol lookup, so every Rust panic and every error capturing a backtrace (anyhow,
+  with frb's `RUST_BACKTRACE=1`) crashed the app with SIGSEGV. Showed up in CI, where
+  no keyring exists and `use_platform_store` returns an error at start.
+- **livekit_client asks NetworkManager** (connectivity_plus, system D-Bus) before
+  connecting: the Flatpak has `--system-talk-name=org.freedesktop.NetworkManager`;
+  the box has no system bus of its own, so the media test uses the host's.
+- **Groups let members join calls**: `create_group` sets the power level of
+  `org.matrix.msc3401.call.member` to 0 (like Element); otherwise only moderators
+  could send the membership (Element Call got 403 in such a room).
+- **Leaving a call must not wait for the key stream**: cancelling the Dart
+  subscription to `watchMediaKeys` only completes once Rust ends the stream, which
+  happens when the call is left; awaiting it first meant hanging up never left.
 - Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
   sync is stopped before exit.
 
