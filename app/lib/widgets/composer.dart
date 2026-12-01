@@ -8,6 +8,7 @@ import '../state/timeline_controller.dart';
 import '../state/files.dart';
 import '../state/share.dart';
 import 'attachment_dialog.dart';
+import 'data_saver.dart';
 import 'emoji_data.dart';
 import 'emoji_picker.dart';
 import 'mxc_image.dart';
@@ -262,11 +263,18 @@ class _ComposerState extends State<Composer> {
       );
       if (confirmed == null) return;
       if (_text.text == typed) _text.clear();
-      await c.sendFiles(
+      final sent = await c.sendFiles(
         confirmed.paths,
         caption: confirmed.caption,
         originalQuality: confirmed.originalQuality,
+        allowSize: (bytes) => mounted
+            ? allowOnMobileData(context, bytes: bytes, sending: true)
+            : Future.value(false),
       );
+      // Not sent (too big for mobile data): the caption comes back.
+      if (!sent && mounted && _text.text.isEmpty) {
+        _text.text = confirmed.caption;
+      }
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(content: Text('Could not send the file: $e')),

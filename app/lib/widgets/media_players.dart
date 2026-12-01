@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/timeline.dart';
 import '../state/files.dart';
 import '../state/media_player.dart';
+import 'data_saver.dart';
 import 'mxc_image.dart';
 
 /// A video in the chat: its preview frame (or a dark box), a play button and
@@ -201,6 +202,7 @@ Future<void> openVideo(BuildContext context, ChatMessage m) async {
   if (handle == null || downloads == null) return;
   final messenger = ScaffoldMessenger.maybeOf(context);
   final navigator = Navigator.of(context);
+  if (!await allowDownload(context, downloads, m)) return;
   try {
     final path = await downloads.playable(handle, m.text);
     if (!PlayerPlatform.inApp) return await FilePlatform.open(path);
@@ -444,6 +446,7 @@ class _AudioTileState extends State<AudioTile> {
     final downloads = DownloadsScope.maybeOf(context);
     if (handle == null || downloads == null || _loading) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    if (!await allowDownload(context, downloads, m)) return;
     setState(() => _loading = true);
     try {
       final path = await downloads.playable(handle, m.text);
@@ -560,6 +563,7 @@ Future<void> saveMedia(BuildContext context, ChatMessage m) async {
   final handle = m.media;
   if (downloads == null || handle == null) return;
   final messenger = ScaffoldMessenger.of(context);
+  if (!await allowDownload(context, downloads, m)) return;
   try {
     final path = await downloads.save(handle, m.text);
     messenger.showSnackBar(

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/state/files.dart';
+import 'package:tessera/state/media_player.dart';
 import 'package:tessera/state/session.dart';
 import 'package:tessera/widgets/mxc_image.dart';
 
@@ -180,6 +181,131 @@ void main() {
       await tester.tap(find.byTooltip('Attach photos or files'));
       await settle(tester);
       expect(find.text('Send file'), findsNothing, reason: 'nothing chosen');
+    });
+  });
+
+  group('mobile data', () {
+    setUp(() => NetworkPlatform.onMobileData = () async => true);
+    tearDown(() => NetworkPlatform.onMobileData = () async => false);
+
+    final ok = find.byKey(const ValueKey('mobile-data-ok'));
+
+    Future<void> tapFile(WidgetTester tester, String name) async {
+      await tester.tap(find.text(name));
+      await tester.pump(kDoubleTapTimeout);
+      await settle(tester);
+    }
+
+    testWidgets('big files are only downloaded when the user agrees', (
+      tester,
+    ) async {
+      await openChat(tester, [
+        msg(
+          r'$f',
+          'film.mkv',
+          kind: MessageKind.file,
+          media: 'mxc://example.org/film',
+          size: 700000000,
+        ),
+        msg(
+          r'$s',
+          'small.pdf',
+          kind: MessageKind.file,
+          media: 'mxc://example.org/small',
+          size: 3000000,
+        ),
+      ]);
+      await tapFile(tester, 'film.mkv');
+      expect(find.text('Download over mobile data?'), findsOneWidget);
+      expect(find.textContaining('“film.mkv” is 700 MB'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(opened, isEmpty);
+      expect(rust.client.saved, isEmpty);
+
+      await tapFile(tester, 'film.mkv');
+      await tester.tap(ok);
+      await settle(tester);
+      expect(opened, hasLength(1));
+
+      // Here now: no question.
+      await tapFile(tester, 'film.mkv');
+      expect(find.text('Download over mobile data?'), findsNothing);
+      expect(opened, hasLength(2));
+
+      // Small files never ask.
+      await tapFile(tester, 'small.pdf');
+      expect(find.text('Download over mobile data?'), findsNothing);
+      expect(opened, hasLength(3));
+    });
+
+    testWidgets('a big photo declined shows its thumbnail', (tester) async {
+      await openChat(tester, [
+        msg(
+          r'$p',
+          'IMG_1.png',
+          kind: MessageKind.image,
+          media: 'mxc://example.org/photo',
+          thumbnail: 'mxc://example.org/thumb',
+          size: 45000000,
+        ),
+      ]);
+      await tester.tap(find.byType(MxcImage));
+      await tester.pump(kDoubleTapTimeout);
+      await settle(tester);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      final viewer = tester.widget<MxcImage>(find.byType(MxcImage).last);
+      expect(viewer.handle, 'mxc://example.org/thumb');
+      expect(viewer.maxSize, 800);
+    });
+
+    testWidgets('big uploads ask first; declined, nothing goes', (
+      tester,
+    ) async {
+      final t = await openChat(tester, []);
+      final big = File('${downloads.path}/big.zip')
+        ..openSync(mode: FileMode.write).truncateSync(30 * 1000 * 1000);
+      picked = [big.path];
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+      await tester.enterText(find.byKey(const ValueKey('caption')), 'Backup');
+      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+      await settle(tester);
+      expect(find.text('Send over mobile data?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      expect(t.filesSent, isEmpty);
+      expect(
+        tester.widget<TextField>(composer).controller!.text,
+        'Backup',
+        reason: 'the caption comes back',
+      );
+
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+      await settle(tester);
+      await tester.tap(ok);
+      await settle(tester);
+      expect(t.filesSent.single.path, big.path);
+    });
+
+    testWidgets('photos count at their sent size', (tester) async {
+      // 30 MB of photos in standard quality: under the limit once small.
+      final t = await openChat(tester, []);
+      picked = [
+        for (var i = 0; i < 3; i++)
+          (File(
+            '${downloads.path}/p$i.jpg',
+          )..openSync(mode: FileMode.write).truncateSync(10000000)).path,
+      ];
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+      await settle(tester);
+      expect(find.text('Send over mobile data?'), findsNothing);
+      expect(t.filesSent, hasLength(3));
     });
   });
 

@@ -148,6 +148,14 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   Original quality: pixels kept (lossless unless the photo must be rotated
   upright). Received files: saved to Downloads, never overwriting, opened
   with the system app.
+- **Mobile data** (`widgets/data_saver.dart`, `NetworkPlatform.onMobileData`:
+  Android without Wi-Fi/Ethernet; desktops never): transfers from 5 MB on ask
+  first, they're never blocked. Downloads: playing video/audio, opening or
+  saving a file (not when it's here already, `Downloads.isLocal`), the image
+  viewer's original (declined: the 800 px thumbnail). Uploads: after videos are
+  compressed, the estimate (photos in standard quality count ≤ 1.5 MB each);
+  declined, nothing is sent and the caption returns. Unasked downloads (video
+  previews) happen on Wi-Fi only.
 - **Reactions with custom emoji**: key = `mxc://` URL, plus `shortcode` and
   `com.beeper.reaction.shortcode` (MSC4027).
 - **Notifications** follow the server's push rules (`register_notification_handler`

@@ -134,6 +134,24 @@ class Downloads extends ChangeNotifier {
 
   final _fetching = <String>{};
 
+  /// Whether `handle` is here already (saved, or in the media cache from
+  /// playing it), so opening it costs no download.
+  Future<bool> isLocal(String handle) async {
+    final saved = _saved[handle];
+    if (saved != null && File(saved).existsSync()) return true;
+    if (_fetching.contains(handle) || _running.containsKey(handle)) {
+      return false;
+    }
+    final base = cacheDir == null
+        ? '${Directory.systemTemp.path}/tessera-media'
+        : await cacheDir!();
+    final dir = Directory('$base/${_folderFor(handle)}');
+    return dir.existsSync() &&
+        dir.listSync().whereType<File>().any(
+          (f) => !f.uri.pathSegments.last.startsWith('.tessera-'),
+        );
+  }
+
   /// Being downloaded (to save, or to play).
   bool isSaving(String handle) =>
       _running.containsKey(handle) || _fetching.contains(handle);

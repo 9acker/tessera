@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -289,13 +290,27 @@ class TimelineController extends ChangeNotifier {
   /// reply if one is being written. Each appears right away and uploads after;
   /// videos first get smaller (where the platform can), unless
   /// [originalQuality]. Photos are made smaller by Rust.
-  Future<void> sendFiles(
+  ///
+  /// [allowSize] gets the (estimated) bytes to upload once they're known and
+  /// may refuse (big uploads over mobile data); then nothing is sent and this
+  /// returns false.
+  Future<bool> sendFiles(
     List<String> paths, {
     String? caption,
     bool originalQuality = false,
+    Future<bool> Function(int bytes)? allowSize,
   }) async {
     final t = _timeline;
-    if (t == null || paths.isEmpty) return;
+    if (t == null || paths.isEmpty) return false;
+    // Videos first: only then is the size known.
+    final ready = <String>[
+      for (final p in paths)
+        looksLikeVideo(p) && !originalQuality ? await _compressVideo(p) : p,
+    ];
+    if (allowSize != null &&
+        !await allowSize(uploadEstimate(ready, originalQuality))) {
+      return false;
+    }
     final current = mode;
     final replyTo = current is Replying ? current.message.key : null;
     if (current is Replying) {
@@ -303,11 +318,8 @@ class TimelineController extends ChangeNotifier {
       _notify();
     }
     final text = caption?.trim();
-    for (final (i, original) in paths.indexed) {
-      final video = looksLikeVideo(original);
-      final path = video && !originalQuality
-          ? await _compressVideo(original)
-          : original;
+    for (final (i, path) in ready.indexed) {
+      final video = looksLikeVideo(path);
       // Rust can't decode video: the player finds size, length and a frame.
       final preview = video || looksLikeAudio(path)
           ? await PlayerPlatform.probe(path, video: video)
@@ -320,6 +332,7 @@ class TimelineController extends ChangeNotifier {
         originalQuality: originalQuality,
       );
     }
+    return true;
   }
 
   /// A smaller copy of the video at [path]; the video itself if that fails or
@@ -389,4 +402,23 @@ class TimelineController extends ChangeNotifier {
     preparing.dispose();
     super.dispose();
   }
+}
+
+/// About what uploading [paths] costs: their sizes, photos in standard quality
+/// counted as at most 1.5 MB (Rust makes them that small; GIFs stay).
+int uploadEstimate(List<String> paths, bool originalQuality) {
+  var total = 0;
+  for (final p in paths) {
+    var size = 0;
+    try {
+      size = File(p).lengthSync();
+    } on FileSystemException {
+      continue;
+    }
+    if (!originalQuality && canEditPhoto(p)) {
+      size = size < 1500000 ? size : 1500000;
+    }
+    total += size;
+  }
+  return total;
 }
