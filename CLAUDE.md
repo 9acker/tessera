@@ -135,9 +135,18 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   at most 2 decodes at a time, background prefetch; `MxcImage(transparent: true)`
   skips JPEG thumbnails (they lose transparency) and uses the original file. GIF/WebP
   decoding is CPU-only; that's expected.
-- **Photos/files**: EXIF/GPS/XMP/IPTC stripped before upload (lossless unless the
-  photo must be rotated upright), 800 px thumbnail, sent through the send queue
-  (local echo at once). Received files: saved to Downloads, never overwriting, opened
+- **Photos/files**: EXIF/GPS/XMP/IPTC stripped before upload, 800 px thumbnail,
+  sent through the send queue (local echo at once). **Standard quality** (the
+  default; the attachment dialog's "Original quality" switch turns it off):
+  photos at most 2048 px, JPEG 82 unless transparent (then PNG), kept as they
+  are if re-encoding saves less than a fifth; GIFs never touched
+  (`attachments::Quality`). Videos on Android go through Media3 Transformer
+  first (`VideoCompressor.kt`: H.264 ≤ 720 px short side, 2.5 Mbit/s, AAC;
+  skipped if already that small; same Media3 version as video_player_android's
+  ExoPlayer, they must match), with progress above the composer; desktop has no
+  encoder (no FFmpeg linking, see Video/audio) and sends videos as they are.
+  Original quality: pixels kept (lossless unless the photo must be rotated
+  upright). Received files: saved to Downloads, never overwriting, opened
   with the system app.
 - **Reactions with custom emoji**: key = `mxc://` URL, plus `shortcode` and
   `com.beeper.reaction.shortcode` (MSC4027).
@@ -165,7 +174,7 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   ratio, quarter turns. Rust (`attachments::edit_image_file`) applies it to the
   *original* each time (re-editing doesn't stack losses): upright, turn, crop,
   JPEG stays JPEG (quality 95), others become PNG; written to a folder of its
-  own in the temp dir so the name stays. Otherwise nothing is recompressed.
+  own in the temp dir so the name stays.
 - **Video/audio**: one API (`video_player`) everywhere; Android uses ExoPlayer, Linux
   libmpv via `video_player_media_kit` (libmpv comes with the Flatpak; the dev
   container has its headers to build against). mimalloc from media_kit is off.

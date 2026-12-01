@@ -12,6 +12,8 @@ use tessera_core::timeline::{
     TimelineEntry,
 };
 
+use tessera_core::attachments::Quality;
+
 use super::client::{on_runtime, TesseraClient};
 use crate::frb_generated::StreamSink;
 
@@ -56,14 +58,17 @@ impl ChatTimeline {
     /// thumbnail. Appears in the timeline at once; the upload continues in the
     /// background (watch its delivery state).
     /// `preview`: for videos and audio, what the app's player found out.
+    /// Photos are made smaller (at most 2048 px, JPEG) unless `original_quality`.
     pub async fn send_file(
         &self,
         path: String,
         caption: Option<String>,
         reply_to: Option<String>,
         preview: Option<MediaPreview>,
+        original_quality: bool,
     ) -> Result<()> {
         let inner = self.inner.clone();
+        let quality = quality(original_quality);
         let preview = preview.map(|p| tessera_core::attachments::MediaPreview {
             thumbnail: p.thumbnail,
             width: p.width,
@@ -72,7 +77,13 @@ impl ChatTimeline {
         });
         on_runtime(async move {
             inner
-                .send_file(std::path::Path::new(&path), caption.as_deref(), reply_to.as_deref(), preview)
+                .send_file(
+                    std::path::Path::new(&path),
+                    caption.as_deref(),
+                    reply_to.as_deref(),
+                    preview,
+                    quality,
+                )
                 .await
         })
         .await
@@ -88,7 +99,9 @@ impl ChatTimeline {
     ) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move {
-            inner.send_file_bytes(bytes, &filename, caption.as_deref(), reply_to.as_deref()).await
+            inner
+                .send_file_bytes(bytes, &filename, caption.as_deref(), reply_to.as_deref(), Quality::Standard)
+                .await
         })
         .await
     }
@@ -305,6 +318,14 @@ pub struct ChatMessage {
     pub can_edit: bool,
     /// Other people whose latest read receipt is on this message.
     pub read_by: Vec<Reader>,
+}
+
+fn quality(original: bool) -> Quality {
+    if original {
+        Quality::Original
+    } else {
+        Quality::Standard
+    }
 }
 
 /// Turns and crops the photo at `path` (as chosen in the editor) into a new file

@@ -262,7 +262,11 @@ class _ComposerState extends State<Composer> {
       );
       if (confirmed == null) return;
       if (_text.text == typed) _text.clear();
-      await c.sendFiles(confirmed.paths, caption: confirmed.caption);
+      await c.sendFiles(
+        confirmed.paths,
+        caption: confirmed.caption,
+        originalQuality: confirmed.originalQuality,
+      );
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(content: Text('Could not send the file: $e')),
@@ -306,6 +310,12 @@ class _ComposerState extends State<Composer> {
                 _Suggestions(items: suggestions, onPick: _complete),
               if (mode is! Composing)
                 _ModeBanner(mode: mode, onCancel: c.cancelMode),
+              ValueListenableBuilder(
+                valueListenable: c.preparing,
+                builder: (context, preparing, _) => preparing == null
+                    ? const SizedBox.shrink()
+                    : _PreparingLine(progress: preparing.progress),
+              ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -536,6 +546,41 @@ class _ModeBanner extends StatelessWidget {
             tooltip: 'Cancel',
             onPressed: onCancel,
             icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Making the video smaller…" with its progress, while a video is compressed
+/// before sending.
+class _PreparingLine extends StatelessWidget {
+  const _PreparingLine({required this.progress});
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = progress;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            p == null
+                ? 'Making the video smaller…'
+                : 'Making the video smaller… ${(p * 100).round()}%',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          LinearProgressIndicator(
+            key: const ValueKey('video-progress'),
+            value: p,
+            borderRadius: BorderRadius.circular(2),
           ),
         ],
       ),

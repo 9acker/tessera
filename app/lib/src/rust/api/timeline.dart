@@ -7,6 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `quality`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Turns and crops the photo at `path` (as chosen in the editor) into a new file
@@ -53,11 +54,13 @@ abstract class ChatTimeline implements RustOpaqueInterface {
   /// thumbnail. Appears in the timeline at once; the upload continues in the
   /// background (watch its delivery state).
   /// `preview`: for videos and audio, what the app's player found out.
+  /// Photos are made smaller (at most 2048 px, JPEG) unless `original_quality`.
   Future<void> sendFile({
     required String path,
     String? caption,
     String? replyTo,
     MediaPreview? preview,
+    required bool originalQuality,
   });
 
   /// [`Self::send_file`] for data without a file (pasted images).

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/client.dart';
 import '../perf.dart';
 import '../src/rust/api/timeline.dart';
+import 'files.dart';
 import 'media_player.dart';
 
 /// What the composer is doing besides writing a new message.
@@ -280,9 +281,19 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
+  /// A video being made smaller before it's sent: progress 0..1 (null while
+  /// unknown), or null when nothing is being prepared.
+  final preparing = ValueNotifier<({double? progress})?>(null);
+
   /// Sends files (photos become images), the [caption] with the first one, as a
-  /// reply if one is being written. Each appears right away and uploads after.
-  Future<void> sendFiles(List<String> paths, {String? caption}) async {
+  /// reply if one is being written. Each appears right away and uploads after;
+  /// videos first get smaller (where the platform can), unless
+  /// [originalQuality]. Photos are made smaller by Rust.
+  Future<void> sendFiles(
+    List<String> paths, {
+    String? caption,
+    bool originalQuality = false,
+  }) async {
     final t = _timeline;
     if (t == null || paths.isEmpty) return;
     final current = mode;
@@ -292,8 +303,11 @@ class TimelineController extends ChangeNotifier {
       _notify();
     }
     final text = caption?.trim();
-    for (final (i, path) in paths.indexed) {
-      final video = looksLikeVideo(path);
+    for (final (i, original) in paths.indexed) {
+      final video = looksLikeVideo(original);
+      final path = video && !originalQuality
+          ? await _compressVideo(original)
+          : original;
       // Rust can't decode video: the player finds size, length and a frame.
       final preview = video || looksLikeAudio(path)
           ? await PlayerPlatform.probe(path, video: video)
@@ -303,7 +317,26 @@ class TimelineController extends ChangeNotifier {
         caption: i == 0 && text != null && text.isNotEmpty ? text : null,
         replyTo: i == 0 ? replyTo : null,
         preview: preview,
+        originalQuality: originalQuality,
       );
+    }
+  }
+
+  /// A smaller copy of the video at [path]; the video itself if that fails or
+  /// the platform can't (it still gets sent).
+  Future<String> _compressVideo(String path) async {
+    final compress = VideoCompression.compress;
+    if (compress == null) return path;
+    preparing.value = (progress: null);
+    try {
+      return await compress(path, (p) {
+        if (!_disposed) preparing.value = (progress: p);
+      });
+    } catch (e) {
+      debugPrint('video sent as it is, compressing failed: $e');
+      return path;
+    } finally {
+      if (!_disposed) preparing.value = null;
     }
   }
 
@@ -353,6 +386,7 @@ class TimelineController extends ChangeNotifier {
     _sub?.cancel();
     _typingSub?.cancel();
     stopTyping();
+    preparing.dispose();
     super.dispose();
   }
 }

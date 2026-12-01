@@ -23,6 +23,25 @@ use crate::Tessera;
 /// Longest side of generated thumbnails, in pixels.
 pub const THUMBNAIL_SIZE: u32 = 800;
 
+/// Longest side of photos sent in standard quality: sharp on any phone, a few
+/// hundred KB instead of several MB.
+pub const STANDARD_SIZE: u32 = 2048;
+
+/// JPEG quality of photos sent in standard quality.
+pub const STANDARD_JPEG_QUALITY: u8 = 82;
+
+/// How photos are sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Quality {
+    /// At most [`STANDARD_SIZE`], JPEG unless transparent; the original if
+    /// that's smaller already. GIFs stay as they are (animation).
+    #[default]
+    Standard,
+    /// The pixels as they are (only the metadata goes; rotated JPEGs are
+    /// re-encoded upright).
+    Original,
+}
+
 /// A file ready for upload.
 #[derive(Debug)]
 pub struct Prepared {
@@ -78,14 +97,18 @@ impl Prepared {
 }
 
 /// Works out what `bytes` (named `filename`) are and readies them for upload.
-/// Photos are cleaned of metadata and get a thumbnail; anything else is sent as is.
+/// Photos are cleaned of metadata, made smaller unless `quality` says original,
+/// and get a thumbnail; anything else is sent as is.
 /// CPU heavy for big photos: call off the async runtime.
-pub fn prepare(bytes: Vec<u8>, filename: &str) -> Result<Prepared> {
-    let filename = filename.to_owned();
+pub fn prepare(bytes: Vec<u8>, filename: &str, quality: Quality) -> Result<Prepared> {
+    let mut filename = filename.to_owned();
     let size = |b: &[u8]| UInt::try_from(b.len() as u64).ok();
     if let Some(format) = image_format(&bytes) {
-        match prepare_image(&bytes, format) {
-            Ok((bytes, width, height, thumbnail)) => {
+        match prepare_image(&bytes, format, quality) {
+            Ok(PreparedImage { bytes, format: sent, width, height, thumbnail }) => {
+                if sent != format {
+                    filename = with_extension(&filename, sent.extensions_str()[0]);
+                }
                 let info = AttachmentInfo::Image(BaseImageInfo {
                     width: Some(width.into()),
                     height: Some(height.into()),
@@ -93,7 +116,7 @@ pub fn prepare(bytes: Vec<u8>, filename: &str) -> Result<Prepared> {
                     is_animated: (format == ImageFormat::Gif).then_some(true),
                     ..Default::default()
                 });
-                let mime = format.to_mime_type().parse().unwrap_or(mime::IMAGE_STAR);
+                let mime = sent.to_mime_type().parse().unwrap_or(mime::IMAGE_STAR);
                 return Ok(Prepared { bytes, filename, mime, info, thumbnail });
             }
             // A broken or exotic image still goes out, as a file.
@@ -144,34 +167,90 @@ fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
         .filter(|f| matches!(f, ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::Gif | ImageFormat::WebP))
 }
 
-/// Cleaned bytes, width, height, thumbnail.
-fn prepare_image(bytes: &[u8], format: ImageFormat) -> Result<(Vec<u8>, u32, u32, Option<Thumbnail>)> {
+struct PreparedImage {
+    bytes: Vec<u8>,
+    /// May differ from the original's (a PNG photo sent as JPEG).
+    format: ImageFormat,
+    width: u32,
+    height: u32,
+    thumbnail: Option<Thumbnail>,
+}
+
+fn prepare_image(bytes: &[u8], format: ImageFormat, quality: Quality) -> Result<PreparedImage> {
     let mut decoder = ImageReader::with_format(Cursor::new(bytes), format).into_decoder()?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let (mut width, mut height) = decoder.dimensions();
     let big = width.max(height) > THUMBNAIL_SIZE;
     let rotate = orientation != Orientation::NoTransforms;
+    // GIFs keep their animation, so they're never re-encoded.
+    let shrink = quality == Quality::Standard && format != ImageFormat::Gif;
 
-    let image = if big || rotate {
+    let mut image = if big || rotate || shrink {
         let mut image = DynamicImage::from_decoder(decoder)?;
         image.apply_orientation(orientation);
-        (width, height) = (image.width(), image.height());
         Some(image)
     } else {
         None
     };
 
-    // A rotated photo is re-encoded upright, which also drops its metadata; other
-    // images keep their exact pixels, only the metadata goes.
-    let cleaned = match &image {
+    let mut sent = format;
+    let cleaned = match &mut image {
+        Some(image) if shrink => {
+            let resized = image.width().max(image.height()) > STANDARD_SIZE;
+            if resized {
+                *image = image.resize(STANDARD_SIZE, STANDARD_SIZE, image::imageops::FilterType::CatmullRom);
+            }
+            if is_transparent(image) {
+                // JPEG has no transparency: PNG, smaller only by size.
+                if resized {
+                    sent = ImageFormat::Png;
+                    let mut out = Vec::new();
+                    image.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)?;
+                    out
+                } else {
+                    strip_metadata(bytes, format)?
+                }
+            } else {
+                let jpeg = encode_jpeg(image, STANDARD_JPEG_QUALITY)?;
+                // Already compact (a compressed JPEG, a tiny PNG): keep its pixels
+                // unless re-encoding saves at least a fifth.
+                let original = (!resized && !rotate).then(|| strip_metadata(bytes, format)).transpose()?;
+                match original {
+                    Some(original) if original.len() * 4 <= jpeg.len() * 5 => original,
+                    _ => {
+                        sent = ImageFormat::Jpeg;
+                        jpeg
+                    }
+                }
+            }
+        }
+        // A rotated photo is re-encoded upright, which also drops its metadata;
+        // other images keep their exact pixels, only the metadata goes.
         Some(image) if rotate && format == ImageFormat::Jpeg => encode_jpeg(image, 92)?,
         _ => strip_metadata(bytes, format)?,
     };
+    if let Some(image) = &image {
+        (width, height) = (image.width(), image.height());
+    }
     let thumbnail = match &image {
-        Some(image) if big => Some(thumbnail(image)?),
+        Some(image) if image.width().max(image.height()) > THUMBNAIL_SIZE => Some(thumbnail(image)?),
         _ => None,
     };
-    Ok((cleaned, width, height, thumbnail))
+    Ok(PreparedImage { bytes: cleaned, format: sent, width, height, thumbnail })
+}
+
+/// Whether any pixel is see-through (many opaque PNGs still have an alpha channel).
+fn is_transparent(image: &DynamicImage) -> bool {
+    image.color().has_alpha() && image.to_rgba8().pixels().any(|p| p[3] < 255)
+}
+
+/// `IMG_1.png` → `IMG_1.jpg`.
+fn with_extension(filename: &str, ext: &str) -> String {
+    let stem = match filename.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem,
+        _ => filename,
+    };
+    format!("{stem}.{ext}")
 }
 
 /// A crop (and turn) chosen in the app's editor.
@@ -367,7 +446,7 @@ mod tests {
         let plain = jpeg(40, 30);
         let tagged = with_exif(plain.clone(), 1);
         assert!(has_exif(&tagged));
-        let p = prepare(tagged, "IMG_1.jpg").unwrap();
+        let p = prepare(tagged, "IMG_1.jpg", Quality::Original).unwrap();
         assert_eq!(p.mime, mime::IMAGE_JPEG);
         assert!(!has_exif(&p.bytes), "EXIF (with GPS) is gone");
         assert_eq!(p.bytes, plain, "losslessly: only the metadata segment was removed");
@@ -378,7 +457,7 @@ mod tests {
     #[test]
     fn rotated_photos_are_sent_upright() {
         // Stored landscape, EXIF says "rotate 90° clockwise" (6).
-        let p = prepare(with_exif(jpeg(60, 20), 6), "IMG_2.jpg").unwrap();
+        let p = prepare(with_exif(jpeg(60, 20), 6), "IMG_2.jpg", Quality::Original).unwrap();
         assert!(!has_exif(&p.bytes));
         assert_eq!(dims(&p.info), (Some(20u32.into()), Some(60u32.into())));
         let decoded = image::load_from_memory(&p.bytes).unwrap();
@@ -393,14 +472,14 @@ mod tests {
             height: Some(1080),
             duration_ms: Some(12_500),
         };
-        let p = prepare(vec![0; 10], "clip.mp4").unwrap().with_preview(preview.clone());
+        let p = prepare(vec![0; 10], "clip.mp4", Quality::Original).unwrap().with_preview(preview.clone());
         let AttachmentInfo::Video(v) = &p.info else { panic!("not a video") };
         assert_eq!((v.width, v.height), (Some(1920u32.into()), Some(1080u32.into())));
         assert_eq!(v.duration, Some(std::time::Duration::from_millis(12_500)));
         let t = p.thumbnail.expect("preview frame");
         assert_eq!((t.width, t.height), (800u32.into(), 450u32.into()), "scaled down");
 
-        let audio = prepare(vec![0; 10], "note.ogg").unwrap().with_preview(preview);
+        let audio = prepare(vec![0; 10], "note.ogg", Quality::Original).unwrap().with_preview(preview);
         let AttachmentInfo::Audio(a) = &audio.info else { panic!("not audio") };
         assert_eq!(a.duration, Some(std::time::Duration::from_millis(12_500)));
         assert!(audio.thumbnail.is_none());
@@ -418,7 +497,7 @@ mod tests {
 
     #[test]
     fn big_photos_get_a_thumbnail() {
-        let p = prepare(jpeg(2000, 1000), "big.jpg").unwrap();
+        let p = prepare(jpeg(2000, 1000), "big.jpg", Quality::Original).unwrap();
         let t = p.thumbnail.expect("thumbnail");
         assert_eq!((t.width, t.height), (800u32.into(), 400u32.into()));
         assert_eq!(t.content_type, mime::IMAGE_JPEG);
@@ -428,9 +507,42 @@ mod tests {
         DynamicImage::ImageRgba8(RgbaImage::from_pixel(1000, 1000, Rgba([0, 0, 0, 0])))
             .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
             .unwrap();
-        let p = prepare(png, "clear.png").unwrap();
+        let p = prepare(png, "clear.png", Quality::Original).unwrap();
         assert_eq!(p.mime, mime::IMAGE_PNG);
         assert_eq!(p.thumbnail.unwrap().content_type, mime::IMAGE_PNG, "transparency is kept");
+    }
+
+    #[test]
+    fn standard_quality_makes_photos_smaller() {
+        // Big photo: at most STANDARD_SIZE, JPEG.
+        let p = prepare(with_exif(jpeg(2560, 1920), 1), "IMG_3.jpg", Quality::Standard).unwrap();
+        assert_eq!(dims(&p.info), (Some(2048u32.into()), Some(1536u32.into())));
+        assert!(!has_exif(&p.bytes));
+        assert_eq!(p.thumbnail.unwrap().width, UInt::from(800u32));
+
+        // An opaque PNG (not small) becomes a JPEG (and its name says so).
+        let mut png = Vec::new();
+        let noisy = RgbImage::from_fn(1200, 400, |x, y| Rgb([(x * 7) as u8, (y * 13) as u8, (x ^ y) as u8]));
+        DynamicImage::ImageRgb8(noisy).write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
+        let p = prepare(png.clone(), "shot.png", Quality::Standard).unwrap();
+        assert_eq!((p.mime.clone(), p.filename.as_str()), (mime::IMAGE_JPEG, "shot.jpg"));
+        assert!(p.bytes.len() < png.len() / 2);
+        // In original quality it stays as it is.
+        let p = prepare(png.clone(), "shot.png", Quality::Original).unwrap();
+        assert_eq!((p.mime, p.filename.as_str(), p.bytes.len()), (mime::IMAGE_PNG, "shot.png", png.len()));
+
+        // Small and already compact: its own pixels, only the metadata goes.
+        let small = jpeg(40, 30);
+        let p = prepare(with_exif(small.clone(), 1), "IMG_4.jpg", Quality::Standard).unwrap();
+        assert_eq!(p.bytes, small);
+
+        // Transparent: stays PNG, only scaled.
+        let mut png = Vec::new();
+        DynamicImage::ImageRgba8(RgbaImage::from_pixel(2200, 1100, Rgba([0, 0, 0, 0])))
+            .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .unwrap();
+        let p = prepare(png, "clear.png", Quality::Standard).unwrap();
+        assert_eq!((p.mime, dims(&p.info)), (mime::IMAGE_PNG, (Some(2048u32.into()), Some(1024u32.into()))));
     }
 
     #[test]
@@ -457,16 +569,16 @@ mod tests {
 
     #[test]
     fn other_files_go_as_they_are() {
-        let p = prepare(b"%PDF-1.7 hello".to_vec(), "report.pdf").unwrap();
+        let p = prepare(b"%PDF-1.7 hello".to_vec(), "report.pdf", Quality::Original).unwrap();
         assert_eq!(p.mime.essence_str(), "application/pdf");
         assert!(
             matches!(p.info, AttachmentInfo::File(BaseFileInfo { size: Some(s) }) if s == UInt::from(14u32))
         );
         assert_eq!(p.bytes, b"%PDF-1.7 hello");
 
-        let p = prepare(vec![0; 10], "clip.mp4").unwrap();
+        let p = prepare(vec![0; 10], "clip.mp4", Quality::Original).unwrap();
         assert!(matches!(p.info, AttachmentInfo::Video(_)));
-        let p = prepare(vec![0; 10], "broken.jpg").unwrap();
+        let p = prepare(vec![0; 10], "broken.jpg", Quality::Original).unwrap();
         assert!(matches!(p.info, AttachmentInfo::File(_)), "not really an image");
         assert_eq!(p.mime, mime::APPLICATION_OCTET_STREAM);
     }

@@ -683,10 +683,15 @@ class FakeTimeline implements ChatTimeline {
     String? caption,
     String? replyTo,
     MediaPreview? preview,
+    required bool originalQuality,
   }) async {
     filesSent.add((path: path, caption: caption, replyTo: replyTo));
     previews.add(preview);
+    originals.add(originalQuality);
   }
+
+  /// Per sent file, whether it went in original quality.
+  final originals = <bool>[];
 
   /// Per sent file, what the player found out (videos and audio).
   final previews = <MediaPreview?>[];

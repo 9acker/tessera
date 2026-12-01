@@ -148,6 +148,7 @@ abstract class RustLibApi extends BaseApi {
     String? caption,
     String? replyTo,
     MediaPreview? preview,
+    required bool originalQuality,
   });
 
   Future<void> crateApiTimelineChatTimelineSendFileBytes({
@@ -1121,6 +1122,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     String? caption,
     String? replyTo,
     MediaPreview? preview,
+    required bool originalQuality,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1134,6 +1136,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(caption, serializer);
           sse_encode_opt_String(replyTo, serializer);
           sse_encode_opt_box_autoadd_media_preview(preview, serializer);
+          sse_encode_bool(originalQuality, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1146,7 +1149,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiTimelineChatTimelineSendFileConstMeta,
-        argValues: [that, path, caption, replyTo, preview],
+        argValues: [that, path, caption, replyTo, preview, originalQuality],
         apiImpl: this,
       ),
     );
@@ -1155,7 +1158,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiTimelineChatTimelineSendFileConstMeta =>
       const TaskConstMeta(
         debugName: "ChatTimeline_send_file",
-        argNames: ["that", "path", "caption", "replyTo", "preview"],
+        argNames: [
+          "that",
+          "path",
+          "caption",
+          "replyTo",
+          "preview",
+          "originalQuality",
+        ],
       );
 
   @override
@@ -7738,17 +7748,20 @@ class ChatTimelineImpl extends RustOpaque implements ChatTimeline {
   /// thumbnail. Appears in the timeline at once; the upload continues in the
   /// background (watch its delivery state).
   /// `preview`: for videos and audio, what the app's player found out.
+  /// Photos are made smaller (at most 2048 px, JPEG) unless `original_quality`.
   Future<void> sendFile({
     required String path,
     String? caption,
     String? replyTo,
     MediaPreview? preview,
+    required bool originalQuality,
   }) => RustLib.instance.api.crateApiTimelineChatTimelineSendFile(
     that: this,
     path: path,
     caption: caption,
     replyTo: replyTo,
     preview: preview,
+    originalQuality: originalQuality,
   );
 
   /// [`Self::send_file`] for data without a file (pasted images).

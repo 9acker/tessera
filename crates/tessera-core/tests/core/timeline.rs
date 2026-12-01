@@ -13,6 +13,7 @@ use matrix_sdk_test::JoinedRoomBuilder;
 use matrix_sdk_test::event_factory::EventFactory;
 use serde_json::json;
 use tessera_core::Tessera;
+use tessera_core::attachments::Quality;
 use tessera_core::timeline::{
     EntryKind, EventContent, EventEntry, FileKind, Reaction, RoomTimeline, SendState, TextStyle,
     TimelineDiff, TimelineEntry,
@@ -649,7 +650,7 @@ async fn photos_are_sent_with_size_thumbnail_and_caption_but_no_location() {
     std::fs::write(&path, photo_with_location(1600, 1200)).unwrap();
     let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
     let mut watched = Watched::start(timeline.clone());
-    timeline.send_file(&path, Some("Look at this"), None, None).await.unwrap();
+    timeline.send_file(&path, Some("Look at this"), None, None, Quality::Original).await.unwrap();
 
     let events = watched
         .until("photo shown", |e| e.iter().any(|e| matches!(e.content, EventContent::Image { .. })))
@@ -691,7 +692,7 @@ async fn files_are_sent_with_name_type_and_size() {
     std::fs::write(&path, b"%PDF-1.7\n").unwrap();
     let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
     let mut watched = Watched::start(timeline.clone());
-    timeline.send_file(&path, None, None, None).await.unwrap();
+    timeline.send_file(&path, None, None, None, Quality::Original).await.unwrap();
     let events = watched.until("file sent", |e| e.iter().any(|e| e.send_state == SendState::Sent)).await;
     let EventContent::File { body, kind, size, mimetype, media, .. } = &events[0].content else {
         panic!("{:?}", events[0].content)

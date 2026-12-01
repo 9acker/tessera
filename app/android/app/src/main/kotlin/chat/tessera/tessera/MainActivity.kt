@@ -131,6 +131,27 @@ class MainActivity : FlutterActivity() {
             }
         }
         takeShare(intent)
+        // Standard quality: videos are made smaller before they're sent.
+        val video = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tessera/video")
+        video.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "compress" -> {
+                    val path = call.argument<String>("path")!!
+                    VideoCompressor.compress(
+                        this,
+                        path,
+                        onProgress = { video.invokeMethod("progress", mapOf("path" to path, "percent" to it)) },
+                        done = { r ->
+                            r.fold(
+                                { result.success(it) },
+                                { result.error("compress", it.toString(), null) },
+                            )
+                        },
+                    )
+                }
+                else -> result.notImplemented()
+            }
+        }
         // Calls keep running in the background (see CallService).
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tessera/call_service")
         channel.setMethodCallHandler { call, result ->

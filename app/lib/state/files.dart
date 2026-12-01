@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart' as fs;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -73,6 +74,44 @@ class FilePlatform {
   static Future<void> _open(String path) async {
     if (!await launchUrl(Uri.file(path))) {
       throw 'no app to open ${path.split(Platform.pathSeparator).last}';
+    }
+  }
+}
+
+/// Makes videos smaller before they're sent (standard quality). Only Android
+/// has an encoder at hand (Media3 Transformer); elsewhere [compress] is null and
+/// videos go as they are.
+class VideoCompression {
+  /// The compressed copy of `path` (or `path` itself if it's small already);
+  /// `onProgress` gets 0..1.
+  static Future<String> Function(
+    String path,
+    void Function(double progress) onProgress,
+  )?
+  compress = Platform.isAndroid ? _android : null;
+
+  static const _channel = MethodChannel('tessera/video');
+  static final _listeners = <String, void Function(double)>{};
+
+  static Future<String> _android(
+    String path,
+    void Function(double) onProgress,
+  ) async {
+    if (_listeners.isEmpty) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method != 'progress') return;
+        final args = call.arguments as Map;
+        _listeners[args['path']]?.call((args['percent'] as int) / 100);
+      });
+    }
+    _listeners[path] = onProgress;
+    try {
+      final out = await _channel.invokeMethod<String>('compress', {
+        'path': path,
+      });
+      return out ?? path;
+    } finally {
+      _listeners.remove(path);
     }
   }
 }

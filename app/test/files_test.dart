@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
@@ -59,6 +60,70 @@ void main() {
   tearDown(() => downloads.deleteSync(recursive: true));
 
   group('sending', () {
+    testWidgets('videos are made smaller first, unless original quality', (
+      tester,
+    ) async {
+      final t = await openChat(tester, [msg(r'$1', 'hello')]);
+      final compressing = Completer<String>();
+      void Function(double)? report;
+      VideoCompression.compress = (path, onProgress) {
+        report = onProgress;
+        return compressing.future;
+      };
+      addTearDown(() => VideoCompression.compress = null);
+      picked = ['/videos/trip.mp4'];
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+      expect(find.text('Send video'), findsOneWidget);
+      final toggle = find.byKey(const ValueKey('original-quality'));
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+      await settle(tester);
+
+      expect(find.text('Making the video smaller…'), findsOneWidget);
+      report!(0.4);
+      await tester.pump();
+      expect(find.text('Making the video smaller… 40%'), findsOneWidget);
+      compressing.complete('/cache/trip.mp4');
+      await settle(tester);
+      expect(find.byKey(const ValueKey('video-progress')), findsNothing);
+      expect(t.filesSent.single.path, '/cache/trip.mp4');
+      expect(t.originals.single, isFalse);
+
+      // Original quality: as it is.
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(find.text('Sent as it is: larger'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+      await settle(tester);
+      expect(t.filesSent.last.path, '/videos/trip.mp4');
+      expect(t.originals.last, isTrue);
+    });
+
+    testWidgets('a video that cannot be compressed is sent as it is', (
+      tester,
+    ) async {
+      final t = await openChat(tester, [msg(r'$1', 'hello')]);
+      VideoCompression.compress = (path, _) async => throw 'no encoder';
+      addTearDown(() => VideoCompression.compress = null);
+      picked = ['/videos/odd.mkv'];
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+      await settle(tester);
+      expect(t.filesSent.single.path, '/videos/odd.mkv');
+    });
+
+    testWidgets('plain files have no quality switch', (tester) async {
+      await openChat(tester, [msg(r'$1', 'hello')]);
+      picked = ['/docs/a.pdf', '/x/cat.gif'];
+      await tester.tap(find.byTooltip('Attach photos or files'));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('original-quality')), findsNothing);
+    });
+
     testWidgets('chosen photos are confirmed with a caption, then sent', (
       tester,
     ) async {

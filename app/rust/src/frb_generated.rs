@@ -656,6 +656,7 @@ fn wire__crate__api__timeline__ChatTimeline_send_file_impl(
             let api_caption = <Option<String>>::sse_decode(&mut deserializer);
             let api_reply_to = <Option<String>>::sse_decode(&mut deserializer);
             let api_preview = <Option<crate::api::timeline::MediaPreview>>::sse_decode(&mut deserializer);
+            let api_original_quality = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -680,6 +681,7 @@ fn wire__crate__api__timeline__ChatTimeline_send_file_impl(
                             api_caption,
                             api_reply_to,
                             api_preview,
+                            api_original_quality,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)

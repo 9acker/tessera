@@ -3,11 +3,17 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../state/files.dart';
+import '../state/media_player.dart' show looksLikeVideo;
 import 'photo_editor.dart';
 
 /// What the user confirmed: the files to send (photos possibly cropped, then
-/// new files) and the caption (possibly empty).
-typedef ConfirmedAttachments = ({List<String> paths, String caption});
+/// new files), the caption (possibly empty), and whether photos and videos go
+/// in original quality (else made smaller).
+typedef ConfirmedAttachments = ({
+  List<String> paths,
+  String caption,
+  bool originalQuality,
+});
 
 /// Shows the chosen files before they're sent, with a caption field; photos can
 /// be cropped and turned. Null if the user cancelled.
@@ -43,6 +49,9 @@ class _AttachmentDialogState extends State<_AttachmentDialog> {
   /// Photos whose edited file is being written.
   final _busy = <int>{};
 
+  /// Send photos and videos as they are (only when the user asks).
+  bool _original = false;
+
   @override
   void dispose() {
     _caption.dispose();
@@ -55,7 +64,9 @@ class _AttachmentDialogState extends State<_AttachmentDialog> {
 
   void _send() {
     if (_busy.isNotEmpty) return;
-    Navigator.of(context).pop((paths: _paths, caption: _caption.text));
+    Navigator.of(
+      context,
+    ).pop((paths: _paths, caption: _caption.text, originalQuality: _original));
   }
 
   Future<void> _edit(int i) async {
@@ -122,6 +133,24 @@ class _AttachmentDialogState extends State<_AttachmentDialog> {
               decoration: const InputDecoration(hintText: 'Add a caption'),
               onSubmitted: (_) => _send(),
             ),
+            if (paths.any(_shrinks))
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: SwitchListTile(
+                  key: const ValueKey('original-quality'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  secondary: const Icon(Icons.hd_outlined),
+                  title: const Text('Original quality'),
+                  subtitle: Text(
+                    _original
+                        ? 'Sent as it is: larger'
+                        : 'Made smaller, fine for any phone',
+                  ),
+                  value: _original,
+                  onChanged: (v) => setState(() => _original = v),
+                ),
+              ),
           ],
         ),
       ),
@@ -138,6 +167,10 @@ class _AttachmentDialogState extends State<_AttachmentDialog> {
     );
   }
 }
+
+/// Photos and videos are made smaller unless the user wants the original
+/// (GIFs never are: they'd lose their animation).
+bool _shrinks(String path) => canEditPhoto(path) || looksLikeVideo(path);
 
 String _name(String path) => path.split(Platform.pathSeparator).last;
 
