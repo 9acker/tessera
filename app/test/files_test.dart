@@ -28,9 +28,10 @@ Future<void> settle(WidgetTester tester) async {
 
 Future<FakeTimeline> openChat(
   WidgetTester tester,
-  List<TimelineRow> rows,
-) async {
-  tester.view.physicalSize = const Size(1200, 800);
+  List<TimelineRow> rows, {
+  Size size = const Size(1200, 800),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   rust.onRestore = () async => rust.client;
@@ -182,6 +183,31 @@ void main() {
       await settle(tester);
       expect(find.text('Send file'), findsNothing, reason: 'nothing chosen');
     });
+  });
+
+  testWidgets('phones get a full-screen page with an HD toggle', (
+    tester,
+  ) async {
+    final t = await openChat(tester, [
+      msg(r'$1', 'hello'),
+    ], size: const Size(400, 800));
+    picked = ['/photos/beach.jpg'];
+    await tester.tap(find.byTooltip('Attach photos or files'));
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Send photo'), findsOneWidget);
+    expect(find.byKey(const ValueKey('edit-photo-0')), findsOneWidget);
+    await tester.tap(find.byTooltip('Send in original quality'));
+    await tester.pump();
+    expect(
+      find.text('Original quality: sent as it is, larger'),
+      findsOneWidget,
+    );
+    await tester.enterText(find.byKey(const ValueKey('caption')), 'Sea');
+    await tester.tap(find.byKey(const ValueKey('send-attachments')));
+    await settle(tester);
+    expect(t.filesSent.single.caption, 'Sea');
+    expect(t.originals.single, isTrue);
   });
 
   group('mobile data', () {

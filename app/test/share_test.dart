@@ -60,10 +60,16 @@ void main() {
       expect(find.widgetWithText(ListTile, 'Family'), findsNothing);
       await tester.tap(find.widgetWithText(ListTile, 'Work'));
       await settle(tester);
+      await settle(tester);
 
       expect(find.text('Send 2 photos'), findsOneWidget);
       await tester.enterText(find.byKey(const ValueKey('caption')), 'Look');
-      await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+      // Phones: a full-screen page with a send button; desktops: a dialog.
+      await tester.tap(
+        layout == 'phone'
+            ? find.byKey(const ValueKey('send-attachments'))
+            : find.widgetWithText(FilledButton, 'Send'),
+      );
       await settle(tester);
 
       final t = rust.client.timelines['!work:example.org']!;
