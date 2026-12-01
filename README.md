@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>A Matrix messenger that feels as easy as the one you already use,<br>
-  with custom emoji and sticker packs built in.</b>
+  with encrypted voice and video calls and custom emoji and sticker packs built in.</b>
 </p>
 
 <p align="center">
@@ -24,18 +24,21 @@ where no single company owns your conversations. Use any Matrix account, talk to
 people on any server, and keep your messages end-to-end encrypted.
 
 The goal: a Matrix app you can hand to friends and family. A tidy chat list, smooth
-scrolling, and what people expect from a messenger today, the fun parts included.
+scrolling, and what people expect from a messenger today: calls that ring like a phone
+call, and the fun parts too, from stickers to your community's own emoji.
 
 ## What you can do
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/phone-chats.png" alt="The chat list on a phone"></td>
-    <td align="center" width="33%"><img src="docs/screenshots/phone-stickers.png" alt="The sticker picker in dark mode"></td>
-    <td align="center" width="33%"><img src="docs/screenshots/phone-verify.png" alt="Verifying someone by comparing emoji"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/phone-chats.png" alt="The chat list on a phone"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/phone-call.png" alt="A video call with four people in a group"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/phone-stickers.png" alt="The sticker picker in dark mode"></td>
+    <td align="center" width="25%"><img src="docs/screenshots/phone-verify.png" alt="Verifying someone by comparing emoji"></td>
   </tr>
   <tr>
     <td align="center" valign="top"><b>Your chats, tidy</b><br>Pin chats to the top, move noisy ones to “Low priority”, mark as read or unread.</td>
+    <td align="center" valign="top"><b>Voice and video calls</b><br>One-to-one or in groups, end-to-end encrypted, with screen sharing. They ring even when the app is closed.</td>
     <td align="center" valign="top"><b>Stickers and custom emoji</b><br>The packs from your groups and spaces work in every chat, in reactions too.</td>
     <td align="center" valign="top"><b>Private by default</b><br>End-to-end encrypted. Checking who you talk to takes a glance at seven emoji.</td>
   </tr>

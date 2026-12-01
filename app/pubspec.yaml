@@ -1,5 +1,5 @@
 name: tessera
-description: "Tessera, a Matrix client with custom emoji and stickers."
+description: "Tessera, a Matrix client with calls, custom emoji and stickers."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
