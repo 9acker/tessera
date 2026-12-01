@@ -27,6 +27,9 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Test runs (scripts/call-media-test) install as a separate app, so they
+        // never replace the real one and its session on the phone.
+        System.getenv("TESSERA_APPLICATION_ID_SUFFIX")?.let { applicationIdSuffix = it }
     }
 
     // The release key comes from the environment (CI: repository secrets, see

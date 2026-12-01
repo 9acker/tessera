@@ -56,7 +56,7 @@ scripts/build-flatpak --dist                 # shareable target/flatpak/tessera.
 scripts/build-desktop --dist                 # release build as shipped (full LTO, slow)
 scripts/call-stack up                        # local throwaway server for calls (Synapse, LiveKit, Element Call)
 scripts/run-desktop --profile --account alice   # the app on a test account, e.g. on that server
-scripts/call-media-test                      # encrypted call media with Element Call (headless), both ways
+scripts/call-media-test [--android]          # encrypted call media with Element Call (headless), both ways
 scripts/build-android --install              # Android release APK (arm64, no LTO) onto the phone (adb)
 scripts/build-android --dist                 # Android APK as shipped (full LTO, slow)
 cd app

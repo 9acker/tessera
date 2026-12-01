@@ -238,6 +238,11 @@ up() {
     [ -n "$host" ] || { echo "no LAN address found" >&2; exit 1; }
     bind=0.0.0.0
   fi
+  # Running for the other address (local vs. LAN): start over with this one.
+  if [ "$(cat "$run/host" 2>/dev/null || echo "$host")" != "$host" ]; then
+    echo "restarting for $host…"
+    down
+  fi
   install
   configure "$bind" "$host"
   # Synapse writes its own pid file; this one is for `running`.

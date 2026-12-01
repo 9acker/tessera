@@ -87,8 +87,11 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   `app/integration_test/call_media_test.dart` (alice, real engine in the box)
   joins and checks bob's video frames and audio decode (E2EE), then hangs up and
   checks the membership is gone; the browser checks Tessera's audio wasn't
-  concealment. `--camera` sends the real webcam too. Logs and screenshots in
-  `target/e2e/media-test/`.
+  concealment. `--camera` sends the real webcam too. `--android` runs Tessera's
+  side on the phone (stack on the LAN, `up --lan`; test app id
+  `chat.tessera.tessera.e2e` via `TESSERA_APPLICATION_ID_SUFFIX`, so the real app
+  and its session stay; mic permission granted over adb). Logs, screenshots,
+  `phone.log` in `target/e2e/media-test/`.
 
 ## Decisions and why
 
@@ -258,8 +261,10 @@ Calls (branch `calls`, 2026-11-30): join/start/leave, call screen (grid, mic,
 camera, hang up), call indicator in list and header, E2EE media keys, incoming
 calls ring (answer/decline) with a ringtone, Android foreground service. Not
 yet: ringing on the Android lock screen / from a push while the app is closed,
-screen share. Android parts are built but not tried on the phone yet. Not yet tried against
-Element X/Element Call on a real server.
+screen share. Encrypted media both ways with Element Call 0.29 verified on the local stack,
+from Linux and from the Pixel (`scripts/call-media-test`, 2026-12-01). Not yet
+tried: the Android UI parts (call screen, ringing, foreground service) by hand,
+Element X, a real server.
 
 Open / next ideas: bring window to front on notification click. Postponed by the user: own pack creation/editing, drag & drop / paste of
 files, OIDC login.
