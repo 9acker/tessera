@@ -11,7 +11,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA"/>
     <application
-        android:label="tessera"
+        android:label="${appLabel}"
         android:name=".TesseraApplication"
         android:icon="@mipmap/ic_launcher">
         <activity

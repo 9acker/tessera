@@ -92,6 +92,9 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   `chat.tessera.tessera.e2e` via `TESSERA_APPLICATION_ID_SUFFIX`, so the real app
   and its session stay; mic permission granted over adb). Logs, screenshots,
   `phone.log` in `target/e2e/media-test/`.
+- **Calls by hand on the phone**: `scripts/build-android --test-app --install`
+  installs "Tessera Test" (`chat.tessera.tessera.e2e`) next to the real app; log
+  it into the stack (`scripts/call-stack up --lan`, the LAN address it prints).
 
 ## Decisions and why
 

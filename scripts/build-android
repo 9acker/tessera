@@ -4,6 +4,9 @@
 #   scripts/build-android              # release APK, quick: Rust without LTO
 #   scripts/build-android --install    # … and install it on the phone plugged in (adb)
 #   scripts/build-android --dist       # shipping build: full LTO (slow)
+#   scripts/build-android --test-app --install
+#                                      # as a separate app "Tessera Test"
+#                                      # (chat.tessera.tessera.e2e), next to the real one
 #
 # Like scripts/build-desktop: Cargo's release profile has thin LTO and one codegen
 # unit, so every change re-optimised all of matrix-sdk; that's off unless --dist.
@@ -12,10 +15,12 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 
 dist=false
 install=false
+test_app=false
 for arg in "$@"; do
   case "$arg" in
     --dist) dist=true ;;
     --install) install=true ;;
+    --test-app) test_app=true ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -26,6 +31,7 @@ if ! $dist; then
     CARGO_PROFILE_RELEASE_INCREMENTAL=true)
 fi
 
+$test_app && env+=(TESSERA_APPLICATION_ID_SUFFIX=.e2e)
 cd "$root/app"
 "$root/scripts/dev" env "${env[@]}" \
   flutter build apk --release --target-platform android-arm64
