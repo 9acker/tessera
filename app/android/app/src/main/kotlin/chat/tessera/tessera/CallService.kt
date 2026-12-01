@@ -22,11 +22,15 @@ class CallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     /** Swiped away: the call's UI and media are gone with the app, so is the
-     * call (Rust notices the missing heartbeats and lets the server end our
-     * membership). Don't keep showing "Call in progress". */
+     * call. Leave it now (else the others wait for the missing heartbeats) and
+     * stop showing "Call in progress". */
     override fun onTaskRemoved(rootIntent: Intent?) {
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // Off the main thread (it waits for the server), then let go.
+        Thread {
+            NativeInit.leaveCalls()
+            stopSelf()
+        }.start()
         super.onTaskRemoved(rootIntent)
     }
 

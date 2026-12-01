@@ -26,6 +26,12 @@ pub(crate) async fn on_runtime<T: Send + 'static>(
     RUNTIME.spawn(fut).await?
 }
 
+/// Runs `fut` on the bridge's runtime from a thread outside it (JNI hooks).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // JNI hooks only
+pub(crate) fn block_on_runtime(fut: impl std::future::Future<Output = ()>) {
+    RUNTIME.block_on(fut)
+}
+
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();

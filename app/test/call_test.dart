@@ -237,6 +237,26 @@ void main() {
       expect(find.text('Family left the call'), findsOneWidget);
     });
 
+    testWidgets('the call ends when the other one\'s membership goes', (
+      tester,
+    ) async {
+      // Their app died: the LiveKit connection lingers, the membership ends.
+      rust.client.directRing = r'$ours';
+      await call(tester);
+      rust.client.callMembers.add([rust.client.userId(), '@bob:example.org']);
+      media.single.others.add(bob);
+      media.single.notifyListeners();
+      await settle(tester);
+      expect(CallController.current.value, isNotNull);
+
+      rust.client.callMembers.add([rust.client.userId()]);
+      await settle(tester);
+      await tester.pump(CallController.aloneGrace);
+      await settle(tester);
+      expect(CallController.current.value, isNull);
+      expect(find.text('Family left the call'), findsOneWidget);
+    });
+
     testWidgets('a quick reconnect keeps the call', (tester) async {
       rust.client.directRing = r'$ours';
       await call(tester);

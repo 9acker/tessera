@@ -122,6 +122,13 @@ class CallController extends ChangeNotifier {
   Timer? _unanswered;
   Timer? _heartbeat;
   StreamSubscription<CallRing>? _declines;
+  StreamSubscription<List<String>>? _members;
+
+  /// Others in the LiveKit room, and (direct calls) in the Matrix call: when
+  /// an app dies, its LiveKit connection may linger while the membership goes.
+  int _mediaOthers = 0;
+  bool _membersSeen = false;
+  int _memberOthers = 0;
 
   /// How long a direct call rings before the caller gives up (the ring's
   /// lifetime, `RING_LIFETIME` in tessera-core's calls.rs).
@@ -151,6 +158,14 @@ class CallController extends ChangeNotifier {
         (_) => membership.heartbeat(),
       );
       _direct = membership.isDirect();
+      if (_direct) {
+        final me = client.userId();
+        _members = client.watchCall(roomId: roomId).listen((users) {
+          _membersSeen = true;
+          _memberOthers = users.where((u) => u != me).length;
+          _checkAlone();
+        });
+      }
       final ring = membership.ringEventId();
       if (ring != null) {
         _unanswered = Timer(ringFor, () {
@@ -190,8 +205,14 @@ class CallController extends ChangeNotifier {
   Future<void> hangUp() => _end(CallStatus.ended);
 
   void _mediaChanged() {
-    final others = _media?.tiles.where((t) => !t.local).length ?? 0;
-    if (others > 0) {
+    _mediaOthers = _media?.tiles.where((t) => !t.local).length ?? 0;
+    _checkAlone();
+    notifyListeners();
+  }
+
+  void _checkAlone() {
+    final gone = _membersSeen && _memberOthers == 0;
+    if (_mediaOthers > 0 && !gone) {
       _hadOthers = true;
       _alone?.cancel();
       _alone = null;
@@ -201,7 +222,6 @@ class CallController extends ChangeNotifier {
         unawaited(_end(CallStatus.ended));
       });
     }
-    notifyListeners();
   }
 
   Future<void> _end(CallStatus to) async {
@@ -212,6 +232,7 @@ class CallController extends ChangeNotifier {
     _unanswered?.cancel();
     _heartbeat?.cancel();
     unawaited(_declines?.cancel());
+    unawaited(_members?.cancel());
     notifyListeners();
     final media = _media;
     _media = null;

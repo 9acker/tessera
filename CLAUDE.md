@@ -178,7 +178,10 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   membership. Needed on Android: swiping the app away kills the Flutter engine
   (media, UI) but the call's foreground service keeps the process, and with it
   the Rust keep-alive, which left a ghost membership ("Join · 1") for minutes.
-  `CallService.onTaskRemoved` stops the service. Group calls don't ring; their start notifies only through the
+  `CallService.onTaskRemoved` leaves the calls right away through JNI
+  (`NativeInit.leaveCalls` → `api::calls::leave_all_calls`) and stops the
+  service. The other side of a direct call also ends when our Matrix membership
+  goes, not only our LiveKit connection (which may linger after the engine died). Group calls don't ring; their start notifies only through the
   standard push rules (`m.mentions.room`: only if the starter may notify the
   room, moderators by default). The user chose to keep that standard
   (2026-12-01), not to notify every group call start. While the app is open, a

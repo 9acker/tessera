@@ -1,5 +1,7 @@
 //! Calls: joining and leaving a chat's call. The media (LiveKit) runs in Dart.
 
+use std::sync::{Arc, Weak};
+
 use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
 use tessera_core::calls::{CallKind, CallSession, Heartbeat};
@@ -17,7 +19,33 @@ pub struct ActiveCall {
     direct: bool,
     ring_event_id: Option<String>,
     heartbeat: Heartbeat,
-    session: tokio::sync::Mutex<Option<CallSession>>,
+    session: Arc<tokio::sync::Mutex<Option<CallSession>>>,
+}
+
+/// Every call joined in this process, for [`leave_all_calls`].
+static JOINED: std::sync::Mutex<Vec<Weak<tokio::sync::Mutex<Option<CallSession>>>>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Leaves every call this process is in, waiting up to a few seconds. For when
+/// the app's UI goes away but the process stays (Android: swiped away during a
+/// call); the heartbeat would end the call too, but only after 20 s.
+#[frb(ignore)]
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // JNI hook only
+pub(crate) fn leave_all_calls() {
+    let sessions: Vec<_> = JOINED.lock().unwrap().drain(..).filter_map(|w| w.upgrade()).collect();
+    if sessions.is_empty() {
+        return;
+    }
+    super::client::block_on_runtime(async move {
+        for session in sessions {
+            let Some(call) = session.lock().await.take() else { continue };
+            match tokio::time::timeout(std::time::Duration::from_secs(3), call.leave()).await {
+                Ok(Ok(())) => tracing::info!("left the call as the app went away"),
+                Ok(Err(e)) => tracing::warn!("leaving the call as the app went away failed: {e:#}"),
+                Err(_) => tracing::warn!("leaving the call as the app went away timed out"),
+            }
+        }
+    });
 }
 
 impl TesseraClient {
@@ -40,7 +68,13 @@ impl TesseraClient {
             direct: session.is_direct(),
             ring_event_id: session.ring_event_id().map(ToString::to_string),
             heartbeat: session.heartbeat_handle(),
-            session: tokio::sync::Mutex::new(Some(session)),
+            session: {
+                let session = Arc::new(tokio::sync::Mutex::new(Some(session)));
+                let mut joined = JOINED.lock().unwrap();
+                joined.retain(|w| w.strong_count() > 0);
+                joined.push(Arc::downgrade(&session));
+                session
+            },
         })
     }
 

@@ -15,7 +15,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'security.dart';
 import 'timeline.dart';
 
-// These functions are ignored because they are not marked as `pub`: `on_runtime`
+// These functions are ignored because they are not marked as `pub`: `block_on_runtime`, `on_runtime`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Logs in with a password. `server` is a server name or homeserver URL.

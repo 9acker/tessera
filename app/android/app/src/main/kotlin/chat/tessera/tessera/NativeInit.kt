@@ -10,4 +10,8 @@ object NativeInit {
 
     @JvmStatic
     external fun initTls(context: Context)
+
+    /** Leaves every call this process is in (blocks up to a few seconds). */
+    @JvmStatic
+    external fun leaveCalls()
 }
