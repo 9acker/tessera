@@ -83,12 +83,11 @@ class CallPlatform {
   static Future<void> Function(bool on, String title, {bool screen}) keepAlive =
       _keepAlive;
 
-  /// Whether this platform can share its screen.
+  /// Whether this platform can share its screen. Not Linux: listing the
+  /// screens crashes flutter_webrtc 1.6.3's prebuilt libwebrtc (SIGSEGV in
+  /// `RTCDesktopMediaListImpl`, under Wayland, 2026-12-01). Receiving works.
   static bool Function() canShareScreen = () =>
-      Platform.isAndroid ||
-      Platform.isLinux ||
-      Platform.isWindows ||
-      Platform.isMacOS;
+      Platform.isAndroid || Platform.isWindows || Platform.isMacOS;
 
   /// Asks what to share: the desktop picker, or Android's own consent dialog.
   /// Null when the user cancels.

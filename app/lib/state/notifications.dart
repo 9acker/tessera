@@ -154,10 +154,13 @@ class SystemNotifications implements NotificationPlatform {
           ) ??
           false;
       // Started by tapping a notification (or by a call's full-screen intent).
-      final launch = await _plugin.getNotificationAppLaunchDetails();
-      final response = launch?.notificationResponse;
-      if (launch?.didNotificationLaunchApp == true && response != null) {
-        respond(response);
+      // Not on Linux and Windows: their plugins don't implement it.
+      if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
+        final launch = await _plugin.getNotificationAppLaunchDetails();
+        final response = launch?.notificationResponse;
+        if (launch?.didNotificationLaunchApp == true && response != null) {
+          respond(response);
+        }
       }
       if (Platform.isAndroid) {
         await _plugin

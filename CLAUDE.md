@@ -209,7 +209,10 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   system's consent first (`Helper.requestCapturePermission`), then restarts
   `CallService` with the mediaProjection type (Android 14+ wants it before
   capturing), desktop picks a screen/window (`ScreenPicker`, flutter_webrtc's
-  `desktopCapturer`). Received screens are a tile of their own (`CallTile.screen`,
+  `desktopCapturer`). **Not on Linux**: listing screens crashes the prebuilt
+  libwebrtc (SIGSEGV in `RTCDesktopMediaListImpl`, Wayland, 2026-12-01), so the
+  button is hidden there (`CallPlatform.canShareScreen`); receiving works.
+  Windows/macOS: enabled, untried. Received screens are a tile of their own (`CallTile.screen`,
   shown large and whole). `scripts/call-media-test --screen` has Element Call
   share a fake screen that Tessera must decode.
   Group calls don't ring; their start notifies only through the
