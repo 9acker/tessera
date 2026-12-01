@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../src/rust/api/members.dart';
 import '../state/call.dart';
 import '../state/incoming_calls.dart';
 import '../widgets/avatar.dart';
@@ -86,7 +87,7 @@ class _CallScreenState extends State<CallScreen> {
                             style: TextStyle(color: Colors.white70),
                           ),
                         )
-                      : _Grid(tiles: media.tiles),
+                      : _Grid(tiles: media.tiles, who: call.member),
                 ),
                 _Controls(call: call),
               ],
@@ -99,8 +100,13 @@ class _CallScreenState extends State<CallScreen> {
 }
 
 class _Grid extends StatelessWidget {
-  const _Grid({required this.tiles});
+  const _Grid({required this.tiles, required this.who});
   final List<CallTile> tiles;
+
+  /// The chat member behind a user ID, for name and picture.
+  final Member? Function(String userId) who;
+
+  Widget _tile(CallTile t) => _Tile(tile: t, member: who(t.userId));
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +118,7 @@ class _Grid extends StatelessWidget {
         padding: const EdgeInsets.all(8),
         child: Column(
           children: [
-            Expanded(child: _Tile(tile: screens.first)),
+            Expanded(child: _tile(screens.first)),
             const SizedBox(height: 8),
             SizedBox(
               height: 120,
@@ -122,7 +128,7 @@ class _Grid extends StatelessWidget {
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) => AspectRatio(
                   aspectRatio: 4 / 3,
-                  child: _Tile(tile: [...people, ...screens.skip(1)][i]),
+                  child: _tile([...people, ...screens.skip(1)][i]),
                 ),
               ),
             ),
@@ -151,7 +157,7 @@ class _Grid extends StatelessWidget {
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
           physics: const NeverScrollableScrollPhysics(),
-          children: [for (final t in tiles) _Tile(tile: t)],
+          children: [for (final t in tiles) _tile(t)],
         );
       },
     );
@@ -159,12 +165,18 @@ class _Grid extends StatelessWidget {
 }
 
 class _Tile extends StatelessWidget {
-  const _Tile({required this.tile});
+  const _Tile({required this.tile, this.member});
   final CallTile tile;
+  final Member? member;
 
   @override
   Widget build(BuildContext context) {
-    final person = tile.local ? 'You' : _localpart(tile.userId);
+    final displayName = member?.displayName;
+    final person = tile.local
+        ? 'You'
+        : (displayName == null || displayName.isEmpty
+              ? _localpart(tile.userId)
+              : displayName);
     final name = tile.screen ? '$person · screen' : person;
     return AnimatedContainer(
       key: ValueKey('call-tile-${tile.id}'),
@@ -185,26 +197,62 @@ class _Tile extends StatelessWidget {
             video(context)
           else
             Center(
-              child: InitialsAvatar(name: person, seed: tile.userId, size: 88),
+              child: InitialsAvatar(
+                name: person,
+                seed: tile.userId,
+                size: 88,
+                image: member?.avatarUrl,
+              ),
             ),
           Positioned(
             left: 8,
+            right: 8,
             bottom: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (tile.muted) ...[
-                    const Icon(Icons.mic_off, size: 16, color: Colors.white),
-                    const SizedBox(width: 4),
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (tile.muted) ...[
+                      const Icon(Icons.mic_off, size: 16, color: Colors.white),
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          // The account, small: names can repeat, IDs don't.
+                          if (!tile.local)
+                            Text(
+                              tile.userId,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ],
-                  Text(name, style: const TextStyle(color: Colors.white)),
-                ],
+                ),
               ),
             ),
           ),

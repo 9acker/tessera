@@ -269,6 +269,9 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   notification (the card rings; `NewNotification.isCall`); Android vibrates
   like a call (ringtone vibration, not in silent mode). One call at a time
   (`CallController.current`); closing the call screen keeps it (`OngoingCallBar`).
+  Tiles show the chat member's display name (and picture without camera), the
+  Matrix ID small below it (names can repeat); `CallController` loads the chat's
+  members on connect and again when someone unknown joins.
   Camera in the Flatpak needs `--device=all` (V4L2, no portal in libwebrtc).
   E2EE (in encrypted chats, like Element Call): `call_keys.rs` sends each device's
   random 16-byte key as an Olm-encrypted to-device `io.element.call.encryption_keys`

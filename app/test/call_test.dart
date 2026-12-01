@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/calls.dart';
+import 'package:tessera/src/rust/api/members.dart';
 import 'package:tessera/state/call.dart';
 import 'package:tessera/state/notifications.dart';
 import 'package:tessera/state/ringtone.dart';
@@ -171,6 +172,41 @@ void main() {
     expect(keptAlive, [true, false], reason: 'background service on, off');
     expect(CallController.current.value, isNull);
     expect(find.text('You'), findsNothing, reason: 'the call screen closed');
+  });
+
+  testWidgets('tiles show display names, with the account in small', (
+    tester,
+  ) async {
+    await home(tester);
+    await tester.tap(find.text('Family').first);
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('video-call')));
+    await settle(tester);
+    media.single.others.add(
+      const CallTile(id: 'b', userId: '@bob:example.org'),
+    );
+    media.single.notifyListeners();
+    await settle(tester);
+    expect(find.text('bob'), findsOneWidget, reason: 'unknown yet: the ID');
+
+    // Bob joined the chat after the call loaded it: asked again.
+    rust.client.members = const [
+      Member(
+        userId: '@bob:example.org',
+        displayName: 'Bob Builder',
+        role: Role.member,
+        invited: false,
+      ),
+    ];
+    media.single.others.add(
+      const CallTile(id: 'c', userId: '@carol:example.org'),
+    );
+    media.single.notifyListeners();
+    await settle(tester);
+    expect(find.text('Bob Builder'), findsOneWidget);
+    expect(find.text('@bob:example.org'), findsOneWidget);
+    expect(find.text('@me:example.org'), findsNothing, reason: 'not on "You"');
+    await hangUp(tester);
   });
 
   testWidgets('a running call shows in the list and can be joined', (

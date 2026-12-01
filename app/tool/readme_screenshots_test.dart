@@ -1120,6 +1120,20 @@ void main() {
       },
     );
     final media = ScreenshotCall(cameras!);
+    client.members = [
+      for (final (id, name) in [
+        (me, 'Alice'),
+        ('@mia:example.org', 'Mia'),
+        ('@ben:example.org', 'Ben'),
+        ('@sam:example.org', 'Sam'),
+      ])
+        Member(
+          userId: id,
+          displayName: name,
+          role: Role.member,
+          invited: false,
+        ),
+    ];
     CallPlatform.connect = ({
       required url,
       required token,
