@@ -843,11 +843,19 @@ class FakeNotifications implements NotificationPlatform {
   }) async {
     this.onOpen = onOpen;
     this.onCall = onCall;
+    // Like the plugin: ready only once initialised (asynchronously); what's
+    // shown before is dropped.
+    await Future<void>.value();
+    ready = true;
   }
 
+  /// [init] has finished.
+  bool ready = false;
+
   @override
-  Future<void> showCall({required int id, required CallNotice call}) async =>
-      calls[id] = call;
+  Future<void> showCall({required int id, required CallNotice call}) async {
+    if (ready) calls[id] = call;
+  }
 
   @override
   Future<void> show({
@@ -856,8 +864,11 @@ class FakeNotifications implements NotificationPlatform {
     required String body,
     required String roomId,
     required bool sound,
-  }) async =>
+  }) async {
+    if (ready) {
       showing[id] = (title: title, body: body, roomId: roomId, sound: sound);
+    }
+  }
 
   @override
   Future<void> cancel(int id) async {

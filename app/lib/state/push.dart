@@ -243,7 +243,7 @@ class PushService {
             client,
             headless: true,
           ));
-      notifications.showPush(n);
+      await notifications.showPush(n);
     } catch (e) {
       debugPrint('push: could not show: $e');
     }

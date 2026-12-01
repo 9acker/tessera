@@ -170,7 +170,7 @@ void main() {
     // Started headless for the push: nothing is "on screen" there.
     final controller = NotificationController(rust.client, headless: true);
     addTearDown(controller.dispose);
-    await settle(tester);
+    // At once: the push is why the engine started, before anything is set up.
     controller.showPush(
       note('!family:example.org', '📞 Incoming call', call: true),
     );

@@ -289,8 +289,11 @@ class NotificationController {
     this.settings,
     this.headless = false,
   }) : _platform = platform ?? NotificationPlatform.instance {
-    _start();
+    _started = _start();
   }
+
+  /// Showing waits for this: a push that started the app comes at once.
+  late final Future<void> _started;
 
   /// Running for a push without UI: nothing is on screen.
   final bool headless;
@@ -363,9 +366,18 @@ class NotificationController {
   final _seen = <String>{};
 
   /// A notification that came by push rather than through sync.
-  void showPush(NewNotification n) => _show(n);
+  Future<void> showPush(NewNotification n) => _show(n);
 
-  void _show(NewNotification n) {
+  Future<void> _show(NewNotification n) async {
+    try {
+      await _showNow(n);
+    } catch (e) {
+      debugPrint('notifications: showing failed: $e');
+    }
+  }
+
+  Future<void> _showNow(NewNotification n) async {
+    await _started;
     if (settings?.notifications == false) return;
     if (_focused && n.roomId == _visibleRoom) return;
     final id = n.eventId;
@@ -376,7 +388,7 @@ class NotificationController {
     if (n.isCall) {
       // While the app is open its card rings; no second alert.
       if (_focused || id == null) return;
-      _platform.showCall(
+      await _platform.showCall(
         id: callIdFor(n.roomId),
         call: CallNotice(
           roomId: n.roomId,
@@ -406,7 +418,7 @@ class NotificationController {
     }
     final lines = _lines.putIfAbsent(n.roomId, () => [])..add(line);
     if (lines.length > maxLines) lines.removeAt(0);
-    _platform.show(
+    await _platform.show(
       id: idFor(n.roomId),
       title: title,
       body: lines.join('\n'),
