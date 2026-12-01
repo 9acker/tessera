@@ -172,7 +172,11 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   Starting a call sends `m.rtc.notification` (ring in DMs). In DMs the call
   ends when the other one leaves (after 2 s alone, a reconnect may follow) or
   declines our ring (`m.rtc.decline` from them, `CallRing.rejected`); group
-  calls go on. While the app is open, a ringing call gets no system
+  calls go on. Group calls don't ring; their start notifies only through the
+  standard push rules (`m.mentions.room`: only if the starter may notify the
+  room, moderators by default). The user chose to keep that standard
+  (2026-12-01), not to notify every group call start. While the app is open, a
+  ringing call gets no system
   notification (the card rings; `NewNotification.isCall`); Android vibrates
   like a call (ringtone vibration, not in silent mode). One call at a time
   (`CallController.current`); closing the call screen keeps it (`OngoingCallBar`).
