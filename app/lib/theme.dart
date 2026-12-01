@@ -38,3 +38,9 @@ ThemeData buildTheme(Brightness brightness) {
     ),
   );
 }
+
+/// Filled buttons are full width by default (screens like login); in a
+/// dialog's actions they sit next to "Cancel" instead.
+final dialogFilledButton = FilledButton.styleFrom(
+  minimumSize: const Size(64, 40),
+);

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
+
 /// One text field of [askFields].
 class DialogField {
   const DialogField(
@@ -91,8 +93,16 @@ class _FieldsDialogState extends State<_FieldsDialog> {
   Widget build(BuildContext context) {
     final fields = widget.fields;
     final button = widget.tonal
-        ? FilledButton.tonal(onPressed: _done, child: Text(widget.action))
-        : FilledButton(onPressed: _done, child: Text(widget.action));
+        ? FilledButton.tonal(
+            style: dialogFilledButton,
+            onPressed: _done,
+            child: Text(widget.action),
+          )
+        : FilledButton(
+            style: dialogFilledButton,
+            onPressed: _done,
+            child: Text(widget.action),
+          );
     return AlertDialog(
       title: Text(widget.title),
       content: Column(

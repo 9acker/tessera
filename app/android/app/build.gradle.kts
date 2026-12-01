@@ -97,4 +97,9 @@ val rustlsPlatformVerifierVersion = providers.of(RustlsVersion::class.java) {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("org.rustls:rustls-platform-verifier:${rustlsPlatformVerifierVersion.get()}")
+    // Compressing videos before sending (VideoCompressor). Same version as the
+    // ExoPlayer that video_player_android brings: Media3 modules must match.
+    implementation("androidx.media3:media3-transformer:1.9.2")
+    implementation("androidx.media3:media3-effect:1.9.2")
+    implementation("androidx.media3:media3-common:1.9.2")
 }

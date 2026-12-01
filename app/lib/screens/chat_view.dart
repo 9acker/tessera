@@ -4,6 +4,7 @@ import '../src/rust/api/client.dart';
 import '../src/rust/api/timeline.dart';
 import '../state/call.dart';
 import '../state/media_player.dart';
+import '../state/share.dart';
 import '../state/timeline_controller.dart';
 import '../widgets/avatar.dart';
 import '../widgets/composer.dart';
@@ -26,10 +27,14 @@ class ChatView extends StatefulWidget {
     this.showBack = false,
     this.onOpenRoom,
     this.onLeft,
+    this.shared,
   });
 
   final TesseraClient client;
   final ChatListEntry room;
+
+  /// Files shared from another app, sent here after the user confirms them.
+  final ShareRequest? shared;
 
   /// Opens another chat, e.g. a direct chat started from someone's profile.
   final void Function(String roomId)? onOpenRoom;
@@ -209,7 +214,12 @@ class _ChatViewState extends State<ChatView> {
       body: Column(
         children: [
           Expanded(child: _messages(context)),
-          Composer(controller: _c),
+          Composer(
+            controller: _c,
+            shared: widget.shared?.roomId == widget.room.id
+                ? widget.shared
+                : null,
+          ),
         ],
       ),
     );
@@ -343,11 +353,13 @@ class ChatScreen extends StatelessWidget {
     required this.room,
     this.onOpenRoom,
     this.onLeft,
+    this.shared,
   });
   final TesseraClient client;
   final ChatListEntry room;
   final void Function(String roomId)? onOpenRoom;
   final VoidCallback? onLeft;
+  final ShareRequest? shared;
 
   @override
   Widget build(BuildContext context) => ChatView(
@@ -356,6 +368,7 @@ class ChatScreen extends StatelessWidget {
     showBack: true,
     onOpenRoom: onOpenRoom,
     onLeft: onLeft,
+    shared: shared,
   );
 }
 

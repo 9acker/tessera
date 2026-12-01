@@ -135,10 +135,27 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   at most 2 decodes at a time, background prefetch; `MxcImage(transparent: true)`
   skips JPEG thumbnails (they lose transparency) and uses the original file. GIF/WebP
   decoding is CPU-only; that's expected.
-- **Photos/files**: EXIF/GPS/XMP/IPTC stripped before upload (lossless unless the
-  photo must be rotated upright), 800 px thumbnail, sent through the send queue
-  (local echo at once). Received files: saved to Downloads, never overwriting, opened
+- **Photos/files**: EXIF/GPS/XMP/IPTC stripped before upload, 800 px thumbnail,
+  sent through the send queue (local echo at once). **Standard quality** (the
+  default; the attachment dialog's "Original quality" switch turns it off):
+  photos at most 2048 px, JPEG 82 unless transparent (then PNG), kept as they
+  are if re-encoding saves less than a fifth; GIFs never touched
+  (`attachments::Quality`). Videos on Android go through Media3 Transformer
+  first (`VideoCompressor.kt`: H.264 ≤ 720 px short side, 2.5 Mbit/s, AAC;
+  skipped if already that small; same Media3 version as video_player_android's
+  ExoPlayer, they must match), with progress above the composer; desktop has no
+  encoder (no FFmpeg linking, see Video/audio) and sends videos as they are.
+  Original quality: pixels kept (lossless unless the photo must be rotated
+  upright). Received files: saved to Downloads, never overwriting, opened
   with the system app.
+- **Mobile data** (`widgets/data_saver.dart`, `NetworkPlatform.onMobileData`:
+  Android without Wi-Fi/Ethernet; desktops never): transfers from 5 MB on ask
+  first, they're never blocked. Downloads: playing video/audio, opening or
+  saving a file (not when it's here already, `Downloads.isLocal`), the image
+  viewer's original (declined: the 800 px thumbnail). Uploads: after videos are
+  compressed, the estimate (photos in standard quality count ≤ 1.5 MB each);
+  declined, nothing is sent and the caption returns. Unasked downloads (video
+  previews) happen on Wi-Fi only.
 - **Reactions with custom emoji**: key = `mxc://` URL, plus `shortcode` and
   `com.beeper.reaction.shortcode` (MSC4027).
 - **Notifications** follow the server's push rules (`register_notification_handler`
@@ -152,6 +169,26 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   headless (`--unifiedpush-bg`). One `Tessera` per data folder per process (registry in
   `app/rust/src/api/client.rs`), because two engines must never open the store twice.
   Desktop needs no push: the running app syncs.
+- **Sharing into the app (Android)**: `ShareActivity` (translucent, its own
+  entry for `SEND`/`SEND_MULTIPLE` of `image/*` and `video/*`) copies the `content://` files
+  into `cache/shared/<time>/` (the read grant ends with it; Dart can't read
+  them), starts `MainActivity` (singleTop, so no second engine) with the paths;
+  channel `tessera/share` → `SharedFiles.pending`. The chat list asks for the
+  chat (`ShareTargetScreen`), the chat's composer shows the usual attachment
+  dialog (`ShareRequest`, taken once). Copies older than a day are removed on
+  the next share.
+- **Attachment confirmation**: phones (< 600 dp wide) get a full-screen page
+  (preview takes what the keyboard leaves, caption + round send button at the
+  bottom, keyboard up at once, "HD" toggle for original quality in the app
+  bar), wider screens a
+  dialog. A dialog had no room above a phone's keyboard. Filled buttons are
+  full width by theme (login and the like); dialogs use `dialogFilledButton`.
+- **Cropping photos before sending**: the attachment dialog (also for shares)
+  opens `PhotoEditorScreen` per photo (not GIFs): crop with free or fixed
+  ratio, quarter turns. Rust (`attachments::edit_image_file`) applies it to the
+  *original* each time (re-editing doesn't stack losses): upright, turn, crop,
+  JPEG stays JPEG (quality 95), others become PNG; written to a folder of its
+  own in the temp dir so the name stays.
 - **Video/audio**: one API (`video_player`) everywhere; Android uses ExoPlayer, Linux
   libmpv via `video_player_media_kit` (libmpv comes with the Flatpak; the dev
   container has its headers to build against). mimalloc from media_kit is off.

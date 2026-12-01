@@ -8,6 +8,7 @@ import 'perf.dart';
 import 'src/rust/frb_generated.dart';
 import 'state/push.dart';
 import 'state/session.dart';
+import 'state/share.dart';
 import 'widgets/about.dart';
 
 Future<void> main(List<String> args) async {
@@ -30,5 +31,6 @@ Future<void> main(List<String> args) async {
   registerLicenses();
   Perf.watchFrames();
   runApp(TesseraApp(session: session));
+  SharedFiles.start();
   await session.restore();
 }

@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/timeline.dart';
 import '../state/timeline_controller.dart';
 import '../state/files.dart';
+import '../state/share.dart';
 import 'attachment_dialog.dart';
+import 'data_saver.dart';
 import 'emoji_data.dart';
 import 'emoji_picker.dart';
 import 'mxc_image.dart';
@@ -14,9 +16,12 @@ import 'mxc_image.dart';
 /// Message input. Enter sends and Shift+Enter adds a line; on touch devices the
 /// keyboard's newline key adds a line and the button sends.
 class Composer extends StatefulWidget {
-  const Composer({super.key, required this.controller});
+  const Composer({super.key, required this.controller, this.shared});
 
   final TimelineController controller;
+
+  /// Files shared from another app, to confirm and send once the chat is open.
+  final ShareRequest? shared;
 
   @override
   State<Composer> createState() => _ComposerState();
@@ -57,6 +62,22 @@ class _ComposerState extends State<Composer> {
       c.userTyped(_text.text);
     });
     _focus.onKeyEvent = _onKey;
+    _takeShared();
+  }
+
+  @override
+  void didUpdateWidget(Composer old) {
+    super.didUpdateWidget(old);
+    if (widget.shared != old.shared) _takeShared();
+  }
+
+  void _takeShared() {
+    final paths = widget.shared?.take();
+    if (paths == null || paths.isEmpty) return;
+    // After the first frame: the dialog needs the chat on screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _confirmAndSend(paths);
+    });
   }
 
   @override
@@ -216,15 +237,44 @@ class _ComposerState extends State<Composer> {
 
   /// Choose files, confirm them with a caption (what's typed so far), send.
   Future<void> _attach() async {
+    final List<String> paths;
+    try {
+      paths = await FilePlatform.pick();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not send the file: $e')));
+      }
+      return;
+    }
+    if (paths.isEmpty || !mounted) return;
+    await _confirmAndSend(paths);
+  }
+
+  Future<void> _confirmAndSend(List<String> paths) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final paths = await FilePlatform.pick();
-      if (paths.isEmpty || !mounted) return;
       final typed = _text.text;
-      final caption = await confirmAttachments(context, paths, caption: typed);
-      if (caption == null) return;
+      final confirmed = await confirmAttachments(
+        context,
+        paths,
+        caption: typed,
+      );
+      if (confirmed == null) return;
       if (_text.text == typed) _text.clear();
-      await c.sendFiles(paths, caption: caption);
+      final sent = await c.sendFiles(
+        confirmed.paths,
+        caption: confirmed.caption,
+        originalQuality: confirmed.originalQuality,
+        allowSize: (bytes) => mounted
+            ? allowOnMobileData(context, bytes: bytes, sending: true)
+            : Future.value(false),
+      );
+      // Not sent (too big for mobile data): the caption comes back.
+      if (!sent && mounted && _text.text.isEmpty) {
+        _text.text = confirmed.caption;
+      }
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(content: Text('Could not send the file: $e')),
@@ -268,6 +318,12 @@ class _ComposerState extends State<Composer> {
                 _Suggestions(items: suggestions, onPick: _complete),
               if (mode is! Composing)
                 _ModeBanner(mode: mode, onCancel: c.cancelMode),
+              ValueListenableBuilder(
+                valueListenable: c.preparing,
+                builder: (context, preparing, _) => preparing == null
+                    ? const SizedBox.shrink()
+                    : _PreparingLine(progress: preparing.progress),
+              ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -498,6 +554,41 @@ class _ModeBanner extends StatelessWidget {
             tooltip: 'Cancel',
             onPressed: onCancel,
             icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Making the video smaller…" with its progress, while a video is compressed
+/// before sending.
+class _PreparingLine extends StatelessWidget {
+  const _PreparingLine({required this.progress});
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = progress;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            p == null
+                ? 'Making the video smaller…'
+                : 'Making the video smaller… ${(p * 100).round()}%',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          LinearProgressIndicator(
+            key: const ValueKey('video-progress'),
+            value: p,
+            borderRadius: BorderRadius.circular(2),
           ),
         ],
       ),
