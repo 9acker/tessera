@@ -2,7 +2,7 @@
 
 use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
-use tessera_core::calls::{CallKind, CallSession};
+use tessera_core::calls::{CallKind, CallSession, Heartbeat};
 
 use super::client::{on_runtime, TesseraClient};
 use crate::frb_generated::StreamSink;
@@ -16,6 +16,7 @@ pub struct ActiveCall {
     jwt: String,
     direct: bool,
     ring_event_id: Option<String>,
+    heartbeat: Heartbeat,
     session: tokio::sync::Mutex<Option<CallSession>>,
 }
 
@@ -38,6 +39,7 @@ impl TesseraClient {
             jwt: session.livekit().jwt.clone(),
             direct: session.is_direct(),
             ring_event_id: session.ring_event_id().map(ToString::to_string),
+            heartbeat: session.heartbeat_handle(),
             session: tokio::sync::Mutex::new(Some(session)),
         })
     }
@@ -74,6 +76,14 @@ impl ActiveCall {
     #[frb(sync)]
     pub fn livekit_token(&self) -> String {
         self.jwt.clone()
+    }
+
+    /// The app is still there: call every few seconds while in the call. Once
+    /// they stop for 20 s, the membership isn't kept alive any more and the
+    /// server ends it (the UI died, but not this process).
+    #[frb(sync)]
+    pub fn heartbeat(&self) {
+        self.heartbeat.beat();
     }
 
     /// A direct chat: the call ends when the other one leaves or declines.

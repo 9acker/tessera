@@ -72,6 +72,12 @@ Future<void> home(WidgetTester tester, {int inCall = 0}) async {
   await settle(tester);
 }
 
+/// Ends a call a test leaves running (its timers must stop before the test ends).
+Future<void> hangUp(WidgetTester tester) async {
+  await CallController.current.value?.hangUp();
+  await settle(tester);
+}
+
 void main() {
   late List<FakeMedia> media;
 
@@ -153,6 +159,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('ongoing-call')));
     await settle(tester);
     expect(find.text('You'), findsOneWidget);
+    await hangUp(tester);
   });
 
   testWidgets('the server ending the call closes it', (tester) async {
@@ -198,6 +205,7 @@ void main() {
       rust.client.calls.single.keys!.stream,
       reason: 'the media gets the call keys',
     );
+    await hangUp(tester);
   });
 
   group('direct chats', () {
@@ -277,6 +285,39 @@ void main() {
       expect(find.text('Family declined the call'), findsOneWidget);
     });
 
+    testWidgets('nobody answering ends the call', (tester) async {
+      rust.client.directRing = r'$ours';
+      await call(tester);
+      await tester.pump(CallController.ringFor);
+      await settle(tester);
+      expect(CallController.current.value, isNull);
+      expect(rust.client.calls.single.leaves, 1);
+      expect(find.text('No answer'), findsOneWidget);
+    });
+
+    testWidgets('an answered call keeps going after the ring', (tester) async {
+      rust.client.directRing = r'$ours';
+      await call(tester);
+      media.single.others.add(bob);
+      media.single.notifyListeners();
+      await tester.pump(CallController.ringFor * 2);
+      expect(CallController.current.value, isNotNull);
+      final heartbeats = rust.client.calls.single.heartbeats;
+      expect(
+        heartbeats,
+        greaterThanOrEqualTo(12),
+        reason: 'the app says it is there, every 5 s',
+      );
+      await CallController.current.value!.hangUp();
+      await settle(tester);
+      await tester.pump(CallController.heartbeatEvery * 2);
+      expect(
+        rust.client.calls.single.heartbeats,
+        heartbeats,
+        reason: 'no more heartbeats after hanging up',
+      );
+    });
+
     testWidgets('group calls go on when everyone else left', (tester) async {
       await call(tester); // not direct
       media.single.others.add(bob);
@@ -322,6 +363,7 @@ void main() {
       expect(ringing, 0, reason: 'answering silences it');
       expect(rust.client.calls.single.video, isTrue);
       expect(find.text('You'), findsOneWidget, reason: 'the call screen');
+      await hangUp(tester);
     });
 
     testWidgets('declining tells the others', (tester) async {

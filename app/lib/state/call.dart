@@ -119,7 +119,16 @@ class CallController extends ChangeNotifier {
   bool _direct = false;
   bool _hadOthers = false;
   Timer? _alone;
+  Timer? _unanswered;
+  Timer? _heartbeat;
   StreamSubscription<CallRing>? _declines;
+
+  /// How long a direct call rings before the caller gives up (the ring's
+  /// lifetime, `RING_LIFETIME` in tessera-core's calls.rs).
+  static const ringFor = Duration(seconds: 30);
+
+  /// How often we tell Rust the app is still there (it gives up after 20 s).
+  static const heartbeatEvery = Duration(seconds: 5);
 
   /// How long we stay alone in a direct call before it ends (the other one may
   /// just be reconnecting).
@@ -136,9 +145,19 @@ class CallController extends ChangeNotifier {
         await membership.leave();
         return;
       }
+      membership.heartbeat();
+      _heartbeat = Timer.periodic(
+        heartbeatEvery,
+        (_) => membership.heartbeat(),
+      );
       _direct = membership.isDirect();
       final ring = membership.ringEventId();
       if (ring != null) {
+        _unanswered = Timer(ringFor, () {
+          if (_hadOthers) return;
+          endNote = 'No answer';
+          unawaited(_end(CallStatus.ended));
+        });
         // The other one declines our ring: nobody to talk to.
         _declines = client.watchRings().listen((r) {
           if (r.rejected && r.eventId == ring && !_hadOthers) {
@@ -190,6 +209,8 @@ class CallController extends ChangeNotifier {
     status = to;
     if (current.value == this) current.value = null;
     _alone?.cancel();
+    _unanswered?.cancel();
+    _heartbeat?.cancel();
     unawaited(_declines?.cancel());
     notifyListeners();
     final media = _media;

@@ -43,7 +43,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -983956085;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -979412751;
 
 // Section: executor
 
@@ -71,6 +71,28 @@ let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decod
         }
         let api_that_guard = api_that_guard.unwrap();
  let output_ok = Ok::<_, ()>(crate::api::calls::ActiveCall::encrypted(&*api_that_guard))?;   std::result::Result::Ok(output_ok)
+                })()) })
+}
+fn wire__crate__api__calls__ActiveCall_heartbeat_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "ActiveCall_heartbeat", port: None, mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ActiveCall>>>::sse_decode(&mut deserializer);deserializer.end();
+                transform_result_sse::<_, ()>((move || {
+                    let mut api_that_guard = None;
+let decode_indices_ = flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(&api_that, 0, false)]);
+        for i in decode_indices_ {
+            match i {
+                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                _ => unreachable!(),
+            }
+        }
+        let api_that_guard = api_that_guard.unwrap();
+ let output_ok = Ok::<_, ()>({ crate::api::calls::ActiveCall::heartbeat(&*api_that_guard); })?;   std::result::Result::Ok(output_ok)
                 })()) })
 }
 fn wire__crate__api__calls__ActiveCall_is_direct_impl(
@@ -6015,152 +6037,152 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        3 => wire__crate__api__calls__ActiveCall_leave_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__calls__ActiveCall_watch_media_keys_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__timeline__ChatTimeline_delete_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__timeline__ChatTimeline_edit_text_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__timeline__ChatTimeline_load_older_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__timeline__ChatTimeline_load_reply_details_impl(
+        4 => wire__crate__api__calls__ActiveCall_leave_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__calls__ActiveCall_watch_media_keys_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__timeline__ChatTimeline_delete_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__timeline__ChatTimeline_edit_text_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__timeline__ChatTimeline_load_older_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__timeline__ChatTimeline_load_reply_details_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        13 => wire__crate__api__timeline__ChatTimeline_mark_read_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__timeline__ChatTimeline_packs_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__timeline__ChatTimeline_refresh_packs_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__timeline__ChatTimeline_send_file_impl(port, ptr, rust_vec_len, data_len),
-        17 => {
+        14 => wire__crate__api__timeline__ChatTimeline_mark_read_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__timeline__ChatTimeline_packs_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__timeline__ChatTimeline_refresh_packs_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__timeline__ChatTimeline_send_file_impl(port, ptr, rust_vec_len, data_len),
+        18 => {
             wire__crate__api__timeline__ChatTimeline_send_file_bytes_impl(port, ptr, rust_vec_len, data_len)
         }
-        18 => wire__crate__api__timeline__ChatTimeline_send_sticker_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__timeline__ChatTimeline_send_text_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__timeline__ChatTimeline_set_typing_impl(port, ptr, rust_vec_len, data_len),
-        21 => {
+        19 => wire__crate__api__timeline__ChatTimeline_send_sticker_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__timeline__ChatTimeline_send_text_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__timeline__ChatTimeline_set_typing_impl(port, ptr, rust_vec_len, data_len),
+        22 => {
             wire__crate__api__timeline__ChatTimeline_toggle_reaction_impl(port, ptr, rust_vec_len, data_len)
         }
-        22 => wire__crate__api__timeline__ChatTimeline_watch_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__timeline__ChatTimeline_watch_typing_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__security__SessionVerification_accept_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__security__SessionVerification_cancel_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__security__SessionVerification_confirm_impl(port, ptr, rust_vec_len, data_len),
-        27 => {
+        23 => wire__crate__api__timeline__ChatTimeline_watch_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__timeline__ChatTimeline_watch_typing_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__security__SessionVerification_accept_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__security__SessionVerification_cancel_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__security__SessionVerification_confirm_impl(port, ptr, rust_vec_len, data_len),
+        28 => {
             wire__crate__api__security__SessionVerification_mismatch_impl(port, ptr, rust_vec_len, data_len)
         }
-        29 => wire__crate__api__security__SessionVerification_watch_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__client__TesseraClient_accept_invite_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__client__TesseraClient_ban_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__client__TesseraClient_calls_available_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__client__TesseraClient_create_group_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__client__TesseraClient_decline_call_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__client__TesseraClient_decline_invite_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__client__TesseraClient_enable_recovery_impl(port, ptr, rust_vec_len, data_len),
-        37 => {
+        30 => wire__crate__api__security__SessionVerification_watch_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__client__TesseraClient_accept_invite_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__client__TesseraClient_ban_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__client__TesseraClient_calls_available_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__client__TesseraClient_create_group_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__client__TesseraClient_decline_call_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__client__TesseraClient_decline_invite_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__client__TesseraClient_enable_recovery_impl(port, ptr, rust_vec_len, data_len),
+        38 => {
             wire__crate__api__client__TesseraClient_has_other_sessions_impl(port, ptr, rust_vec_len, data_len)
         }
-        38 => wire__crate__api__client__TesseraClient_invite_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__client__TesseraClient_invite_info_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__client__TesseraClient_join_call_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__client__TesseraClient_join_room_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__client__TesseraClient_leave_room_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__client__TesseraClient_logout_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__client__TesseraClient_mark_room_read_impl(port, ptr, rust_vec_len, data_len),
-        45 => {
+        39 => wire__crate__api__client__TesseraClient_invite_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__client__TesseraClient_invite_info_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__client__TesseraClient_join_call_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__client__TesseraClient_join_room_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__client__TesseraClient_leave_room_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__client__TesseraClient_logout_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__client__TesseraClient_mark_room_read_impl(port, ptr, rust_vec_len, data_len),
+        46 => {
             wire__crate__api__client__TesseraClient_mark_room_unread_impl(port, ptr, rust_vec_len, data_len)
         }
-        46 => wire__crate__api__client__TesseraClient_media_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__client__TesseraClient_notification_for_push_impl(
+        47 => wire__crate__api__client__TesseraClient_media_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__client__TesseraClient_notification_for_push_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => {
+        49 => {
             wire__crate__api__client__TesseraClient_open_direct_chat_impl(port, ptr, rust_vec_len, data_len)
         }
-        49 => wire__crate__api__client__TesseraClient_open_timeline_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__client__TesseraClient_recover_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__client__TesseraClient_register_pusher_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__client__TesseraClient_remove_avatar_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__client__TesseraClient_remove_member_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__client__TesseraClient_rename_session_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__client__TesseraClient_room_details_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__client__TesseraClient_room_members_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__client__TesseraClient_save_media_impl(port, ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__client__TesseraClient_search_people_impl(port, ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__client__TesseraClient_sessions_impl(port, ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__client__TesseraClient_set_avatar_impl(port, ptr, rust_vec_len, data_len),
-        61 => {
+        50 => wire__crate__api__client__TesseraClient_open_timeline_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__client__TesseraClient_recover_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__client__TesseraClient_register_pusher_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__client__TesseraClient_remove_avatar_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__client__TesseraClient_remove_member_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__client__TesseraClient_rename_session_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__client__TesseraClient_room_details_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__client__TesseraClient_room_members_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__client__TesseraClient_save_media_impl(port, ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__client__TesseraClient_search_people_impl(port, ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__client__TesseraClient_sessions_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__client__TesseraClient_set_avatar_impl(port, ptr, rust_vec_len, data_len),
+        62 => {
             wire__crate__api__client__TesseraClient_set_display_name_impl(port, ptr, rust_vec_len, data_len)
         }
-        62 => wire__crate__api__client__TesseraClient_set_ignored_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__client__TesseraClient_set_notification_mode_impl(
+        63 => wire__crate__api__client__TesseraClient_set_ignored_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__client__TesseraClient_set_notification_mode_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__client__TesseraClient_set_pack_everywhere_impl(
+        65 => wire__crate__api__client__TesseraClient_set_pack_everywhere_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__client__TesseraClient_set_room_avatar_impl(port, ptr, rust_vec_len, data_len),
-        66 => {
+        66 => wire__crate__api__client__TesseraClient_set_room_avatar_impl(port, ptr, rust_vec_len, data_len),
+        67 => {
             wire__crate__api__client__TesseraClient_set_room_favourite_impl(port, ptr, rust_vec_len, data_len)
         }
-        67 => wire__crate__api__client__TesseraClient_set_room_low_priority_impl(
+        68 => wire__crate__api__client__TesseraClient_set_room_low_priority_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__client__TesseraClient_set_room_name_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__client__TesseraClient_set_room_topic_impl(port, ptr, rust_vec_len, data_len),
-        70 => {
+        69 => wire__crate__api__client__TesseraClient_set_room_name_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__client__TesseraClient_set_room_topic_impl(port, ptr, rust_vec_len, data_len),
+        71 => {
             wire__crate__api__client__TesseraClient_sign_out_session_impl(port, ptr, rust_vec_len, data_len)
         }
-        71 => wire__crate__api__client__TesseraClient_start_sync_impl(port, ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__client__TesseraClient_stop_sync_impl(port, ptr, rust_vec_len, data_len),
-        73 => {
+        72 => wire__crate__api__client__TesseraClient_start_sync_impl(port, ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__client__TesseraClient_stop_sync_impl(port, ptr, rust_vec_len, data_len),
+        74 => {
             wire__crate__api__client__TesseraClient_unregister_pusher_impl(port, ptr, rust_vec_len, data_len)
         }
-        75 => wire__crate__api__client__TesseraClient_user_profile_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__client__TesseraClient_verify_session_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__client__TesseraClient_verify_user_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
+        76 => wire__crate__api__client__TesseraClient_user_profile_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__client__TesseraClient_verify_session_impl(port, ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__client__TesseraClient_verify_user_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__client__TesseraClient_verify_with_other_session_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        79 => wire__crate__api__client__TesseraClient_watch_call_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__client__TesseraClient_watch_notifications_impl(
+        80 => wire__crate__api__client__TesseraClient_watch_call_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__client__TesseraClient_watch_notifications_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__client__TesseraClient_watch_rings_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
+        82 => wire__crate__api__client__TesseraClient_watch_rings_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__client__TesseraClient_watch_rooms_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__client__TesseraClient_watch_security_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__client__TesseraClient_watch_verification_requests_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        85 => wire__crate__api__client__TesseraClient_withdraw_verification_impl(
+        86 => wire__crate__api__client__TesseraClient_withdraw_verification_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        86 => wire__crate__api__notifications__discover_push_gateway_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__notifications__discover_push_gateway_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__client__login_impl(port, ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__client__restore_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6174,15 +6196,16 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         1 => wire__crate__api__calls__ActiveCall_encrypted_impl(ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__calls__ActiveCall_is_direct_impl(ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__calls__ActiveCall_livekit_token_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__calls__ActiveCall_livekit_url_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__calls__ActiveCall_ring_event_id_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__calls__ActiveCall_room_id_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__security__SessionVerification_other_user_id_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__calls__ActiveCall_heartbeat_impl(ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__calls__ActiveCall_is_direct_impl(ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__calls__ActiveCall_livekit_token_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__calls__ActiveCall_livekit_url_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__calls__ActiveCall_ring_event_id_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__calls__ActiveCall_room_id_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__security__SessionVerification_other_user_id_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__client__TesseraClient_user_id_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__emoji__standard_emojis_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__emoji__suggest_standard_emojis_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

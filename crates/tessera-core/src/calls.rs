@@ -47,6 +47,9 @@ pub(crate) const MEMBER_EVENT: &str = "org.matrix.msc3401.call.member";
 const MEMBERSHIP_EXPIRES: Duration = Duration::from_secs(4 * 60 * 60);
 /// Renew the membership this long before it expires.
 const RENEW_BEFORE: Duration = Duration::from_secs(10 * 60);
+/// How long the app may stay silent (no [`CallSession::heartbeat`]) before we
+/// stop keeping its membership alive.
+pub const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(20);
 /// The delayed leave fires this long after our last sign of life
 /// (Element Call's values).
 const LEAVE_DELAY: Duration = Duration::from_secs(8);
@@ -90,6 +93,8 @@ pub struct CallSession {
     keys: Option<CallKeys>,
     direct: bool,
     ring: Option<OwnedEventId>,
+    /// The app's last sign of life (see [`CallSession::heartbeat`]).
+    heartbeat: Arc<std::sync::Mutex<Option<Instant>>>,
 }
 
 struct SessionState {
@@ -110,6 +115,20 @@ impl CallSession {
     /// Element Call does).
     pub fn encrypted(&self) -> bool {
         self.keys.is_some()
+    }
+
+    /// The app is still there. Once called, it must be called again at least
+    /// every [`HEARTBEAT_TIMEOUT`]; else we stop keeping the membership alive
+    /// and the delayed leave ends it. For when the app's UI and media die but
+    /// this process doesn't (Android keeps it for the call's foreground
+    /// service when the app is swiped away).
+    pub fn heartbeat(&self) {
+        self.heartbeat_handle().beat();
+    }
+
+    /// [`CallSession::heartbeat`] without holding the session.
+    pub fn heartbeat_handle(&self) -> Heartbeat {
+        Heartbeat(self.heartbeat.clone())
     }
 
     /// A direct chat: the call is between two, and ends when one leaves.
@@ -145,6 +164,16 @@ impl CallSession {
         let (room, key) = (&self.room, member_state_key(&self.room)?);
         room.send_state_event_raw(MEMBER_EVENT, &key, json!({})).await?;
         Ok(())
+    }
+}
+
+/// See [`CallSession::heartbeat`].
+#[derive(Clone)]
+pub struct Heartbeat(Arc<std::sync::Mutex<Option<Instant>>>);
+
+impl Heartbeat {
+    pub fn beat(&self) {
+        *self.0.lock().unwrap() = Some(Instant::now());
     }
 }
 
@@ -237,8 +266,16 @@ impl Tessera {
         let ring = if starting { ring(&room, &sent.event_id, kind, direct).await } else { None };
 
         let inner = Arc::new(Mutex::new(SessionState { delay_id, left: false }));
-        let keepalive = tokio::spawn(keep_alive(room.clone(), inner.clone(), service_url, kind, joined_at));
-        Ok(CallSession { room, access, inner, keepalive, keys, direct, ring })
+        let heartbeat = Arc::new(std::sync::Mutex::new(None));
+        let keepalive = tokio::spawn(keep_alive(
+            room.clone(),
+            inner.clone(),
+            heartbeat.clone(),
+            service_url,
+            kind,
+            joined_at,
+        ));
+        Ok(CallSession { room, access, inner, keepalive, keys, direct, ring, heartbeat })
     }
 }
 
@@ -246,6 +283,7 @@ impl Tessera {
 async fn keep_alive(
     room: Room,
     state: Arc<Mutex<SessionState>>,
+    heartbeat: Arc<std::sync::Mutex<Option<Instant>>>,
     service_url: String,
     kind: CallKind,
     joined_at: MilliSecondsSinceUnixEpoch,
@@ -255,6 +293,11 @@ async fn keep_alive(
     let mut tick = tokio::time::interval(LEAVE_RESTART_EVERY);
     loop {
         tick.tick().await;
+        let last_heard = *heartbeat.lock().unwrap();
+        if last_heard.is_some_and(|t| t.elapsed() > HEARTBEAT_TIMEOUT) {
+            tracing::warn!("the app stopped answering during a call; the delayed leave ends it");
+            return;
+        }
         let state = state.lock().await;
         if state.left {
             return;

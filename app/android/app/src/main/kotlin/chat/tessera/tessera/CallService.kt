@@ -21,6 +21,15 @@ import android.os.IBinder
 class CallService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Swiped away: the call's UI and media are gone with the app, so is the
+     * call (Rust notices the missing heartbeats and lets the server end our
+     * membership). Don't keep showing "Call in progress". */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Call"
         val manager = getSystemService(NotificationManager::class.java)

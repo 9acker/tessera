@@ -224,15 +224,18 @@ async fn live_encrypted_dm_call_rings_connects_and_exchanges_keys() {
     assert_ne!(rotated.key, bob_own.key);
     println!("alice left, bob rotated his key");
 
-    // Bob's app dies (no leave): the delayed leave takes him out.
-    drop(bob_call);
-    eventually("the server ends bob's membership (delayed leave)", 30, || {
+    // Bob's app UI dies, the process doesn't (Android, swiped away): its
+    // heartbeats stop, the membership isn't kept alive, the delayed leave
+    // takes him out.
+    bob_call.heartbeat();
+    eventually("the server ends bob's membership (no more heartbeats)", 45, || {
         let p = participants(&alice, &room_id);
         async move { p.is_empty().then_some(()) }
     })
     .await;
     println!("bob's membership ended by the delayed leave");
 
+    drop(bob_call);
     ring_watch.abort();
     alice.stop_sync().await;
     bob.stop_sync().await;

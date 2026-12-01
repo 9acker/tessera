@@ -570,6 +570,10 @@ class FakeActiveCall implements ActiveCall {
   /// A direct chat; [ring] is the ring we sent starting it.
   bool direct = false;
   String? ring;
+  int heartbeats = 0;
+  @override
+  void heartbeat() => heartbeats++;
+
   @override
   bool isDirect() => direct;
   @override

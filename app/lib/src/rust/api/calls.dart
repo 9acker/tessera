@@ -14,6 +14,11 @@ abstract class ActiveCall implements RustOpaqueInterface {
   /// Whether the media must be end-to-end encrypted (keys from `watch_media_keys`).
   bool encrypted();
 
+  /// The app is still there: call every few seconds while in the call. Once
+  /// they stop for 20 s, the membership isn't kept alive any more and the
+  /// server ends it (the UI died, but not this process).
+  void heartbeat();
+
   /// A direct chat: the call ends when the other one leaves or declines.
   bool isDirect();
 
