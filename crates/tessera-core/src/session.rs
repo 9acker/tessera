@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use matrix_sdk::authentication::SessionTokens;
 use matrix_sdk::authentication::matrix::MatrixSession;
 use matrix_sdk::encryption::{BackupDownloadStrategy, EncryptionSettings};
@@ -28,6 +28,35 @@ struct SessionFile {
     #[serde(flatten)]
     meta: SessionMeta,
     secrets: SecretsAt,
+    /// The server's sliding sync, found at login: restoring then needs no
+    /// network (opening the app offline must not end in the login screen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sliding_sync: Option<SlidingSync>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SlidingSync {
+    /// MSC4186 as Synapse serves it (`org.matrix.simplified_msc3575`).
+    Unstable,
+    Stable,
+}
+
+impl SlidingSync {
+    fn of(client: &Client) -> Option<Self> {
+        match client.sliding_sync_version() {
+            matrix_sdk::sliding_sync::Version::Unstable => Some(Self::Unstable),
+            matrix_sdk::sliding_sync::Version::Stable => Some(Self::Stable),
+            matrix_sdk::sliding_sync::Version::None => None,
+        }
+    }
+
+    fn builder(self) -> VersionBuilder {
+        match self {
+            Self::Unstable => VersionBuilder::Unstable,
+            Self::Stable => VersionBuilder::Stable,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -60,6 +89,7 @@ pub struct Tessera {
     sync: Arc<SyncService>,
     data_dir: PathBuf,
     pub(crate) notifications: tokio::sync::broadcast::Sender<crate::notifications::NewNotification>,
+    pub(crate) rings: tokio::sync::broadcast::Sender<crate::calls::RingEvent>,
 }
 
 impl Tessera {
@@ -79,7 +109,8 @@ impl Tessera {
         tokio::fs::create_dir_all(&data_dir).await?;
 
         let passphrase = random_hex();
-        let client = build_client(&data_dir, &passphrase, Server::Discover(server)).await?;
+        let client =
+            build_client(&data_dir, &passphrase, Server::Discover(server), VersionBuilder::Discover).await?;
         client
             .matrix_auth()
             .login_username(user, password)
@@ -102,7 +133,12 @@ impl Tessera {
             tracing::warn!("no OS keyring available; keeping secrets in session.json");
             SecretsAt::File(secrets)
         };
-        let file = SessionFile { homeserver: client.homeserver().to_string(), meta: session.meta, secrets };
+        let file = SessionFile {
+            homeserver: client.homeserver().to_string(),
+            meta: session.meta,
+            secrets,
+            sliding_sync: SlidingSync::of(&client),
+        };
         write_session(&data_dir, &file).await?;
 
         Self::finish(client, data_dir).await
@@ -120,7 +156,7 @@ impl Tessera {
 
     async fn restore_inner(data_dir: impl AsRef<Path>) -> Result<Option<Self>> {
         let data_dir = data_dir.as_ref().to_owned();
-        let Some(file) = read_session(&data_dir).await? else { return Ok(None) };
+        let Some(mut file) = read_session(&data_dir).await? else { return Ok(None) };
         let t = std::time::Instant::now();
         let secrets = match &file.secrets {
             SecretsAt::Keyring { id } => secrets::load(id).await?,
@@ -128,11 +164,42 @@ impl Tessera {
         };
         let keyring_ms = t.elapsed().as_millis();
         let t = std::time::Instant::now();
-        let client =
-            build_client(&data_dir, &secrets.store_passphrase, Server::Url(&file.homeserver)).await?;
+        let server = Server::Url(&file.homeserver);
+        let client = match file.sliding_sync {
+            Some(known) => {
+                build_client(&data_dir, &secrets.store_passphrase, server, known.builder()).await?
+            }
+            // Logged in before the version was kept: ask the server, and when it
+            // can't be reached, go on with Synapse's (sync fixes it up later).
+            None => {
+                let asked =
+                    build_client(&data_dir, &secrets.store_passphrase, server, VersionBuilder::Discover)
+                        .await;
+                match asked {
+                    Ok(client) => {
+                        file.sliding_sync = SlidingSync::of(&client);
+                        if let Err(e) = write_session(&data_dir, &file).await {
+                            tracing::warn!("couldn't keep the sliding sync version: {e:#}");
+                        }
+                        client
+                    }
+                    Err(e) if e.downcast_ref::<NoSlidingSync>().is_some() => return Err(e),
+                    Err(e) => {
+                        tracing::warn!("server unreachable at start ({e:#}); restoring offline");
+                        build_client(
+                            &data_dir,
+                            &secrets.store_passphrase,
+                            Server::Url(&file.homeserver),
+                            VersionBuilder::Unstable,
+                        )
+                        .await?
+                    }
+                }
+            }
+        };
         let stores_ms = t.elapsed().as_millis();
         let t = std::time::Instant::now();
-        let session = MatrixSession { meta: file.meta, tokens: secrets.tokens };
+        let session = MatrixSession { meta: file.meta.clone(), tokens: secrets.tokens };
         client.restore_session(AuthSession::Matrix(session)).await?;
         let session_ms = t.elapsed().as_millis();
         let t = std::time::Instant::now();
@@ -157,7 +224,9 @@ impl Tessera {
         restart_after_errors(&sync);
         let (notifications, _) = tokio::sync::broadcast::channel(64);
         crate::notifications::register(&client, notifications.clone()).await;
-        Ok(Self { client, sync, data_dir, notifications })
+        let (rings, _) = tokio::sync::broadcast::channel(16);
+        crate::calls::register_rings(&client, rings.clone());
+        Ok(Self { client, sync, data_dir, notifications, rings })
     }
 
     pub fn client(&self) -> &Client {
@@ -234,10 +303,22 @@ enum Server<'a> {
     Url(&'a str),
 }
 
-async fn build_client(data_dir: &Path, passphrase: &str, server: Server<'_>) -> Result<Client> {
+/// The server lacks simplified sliding sync (MSC4186).
+#[derive(Debug, thiserror::Error)]
+#[error("this server does not support sliding sync, which Tessera requires")]
+struct NoSlidingSync;
+
+/// [`VersionBuilder::Discover`] asks the server (fails offline); a known
+/// version doesn't.
+async fn build_client(
+    data_dir: &Path,
+    passphrase: &str,
+    server: Server<'_>,
+    sliding_sync: VersionBuilder,
+) -> Result<Client> {
     let mut builder = Client::builder()
         .sqlite_store(data_dir.join(STORE_DIR), Some(passphrase))
-        .sliding_sync_version_builder(VersionBuilder::Discover)
+        .sliding_sync_version_builder(sliding_sync)
         .with_encryption_settings(EncryptionSettings {
             // New accounts get an identity and a backup right away.
             auto_enable_cross_signing: true,
@@ -252,9 +333,7 @@ async fn build_client(data_dir: &Path, passphrase: &str, server: Server<'_>) -> 
     };
     builder.build().await.map_err(|err| match err {
         // Discovery fails the build when /versions lacks simplified sliding sync (MSC4186).
-        ClientBuildError::SlidingSyncVersion(_) => {
-            anyhow!("this server does not support sliding sync, which Tessera requires")
-        }
+        ClientBuildError::SlidingSyncVersion(_) => anyhow::Error::new(NoSlidingSync),
         err => anyhow::Error::new(err).context("could not reach the server"),
     })
 }
@@ -276,6 +355,7 @@ async fn read_session(data_dir: &Path) -> Result<Option<SessionFile>> {
                 homeserver: legacy.homeserver,
                 meta: legacy.session.meta,
                 secrets: SecretsAt::File(secrets.clone()),
+                sliding_sync: None,
             };
             if secrets::available() {
                 let id = random_hex();

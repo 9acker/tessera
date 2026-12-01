@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
+import 'package:tessera/src/rust/api/calls.dart';
 import 'package:tessera/src/rust/api/account.dart';
 import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/src/rust/api/directory.dart';
@@ -507,6 +508,93 @@ class FakeClient implements TesseraClient {
   Future<ChatTimeline> openTimeline({required String roomId}) async =>
       timelines.putIfAbsent(roomId, () => FakeTimeline()..packList = packs);
 
+  /// Incoming rings; tests add them as sync would.
+  final rings = StreamController<CallRing>.broadcast();
+
+  @override
+  Stream<CallRing> watchRings() => rings.stream;
+
+  /// Who is in each room's call; tests add updates.
+  final callMembers = StreamController<List<String>>.broadcast();
+
+  @override
+  Stream<List<String>> watchCall({required String roomId}) =>
+      callMembers.stream;
+
+  /// Declined rings (event IDs).
+  final declinedRings = <String>[];
+
+  @override
+  Future<void> declineCall({
+    required String roomId,
+    required String eventId,
+  }) async => declinedRings.add(eventId);
+
+  /// Calls joined so far, newest last.
+  final calls = <FakeActiveCall>[];
+
+  /// Set to make joining a call fail.
+  Object? callError;
+
+  /// Calls joined from now on are end-to-end encrypted.
+  bool encryptedCalls = false;
+
+  /// Calls joined from now on are in a direct chat and ring with this ID.
+  String? directRing;
+
+  @override
+  Future<ActiveCall> joinCall({
+    required String roomId,
+    required bool video,
+  }) async {
+    if (callError case final e?) throw e;
+    final call = FakeActiveCall(roomId, video)
+      ..keys = encryptedCalls ? StreamController<CallMediaKey>() : null
+      ..direct = directRing != null
+      ..ring = directRing;
+    calls.add(call);
+    return call;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A joined call; records leaving.
+class FakeActiveCall implements ActiveCall {
+  FakeActiveCall(this.room, this.video);
+  final String room;
+  final bool video;
+  int leaves = 0;
+
+  /// A direct chat; [ring] is the ring we sent starting it.
+  bool direct = false;
+  String? ring;
+  int heartbeats = 0;
+  @override
+  void heartbeat() => heartbeats++;
+
+  @override
+  bool isDirect() => direct;
+  @override
+  String? ringEventId() => ring;
+
+  @override
+  String roomId() => room;
+  @override
+  String livekitUrl() => 'wss://sfu.example.org';
+  @override
+  String livekitToken() => 'jwt';
+  @override
+  Future<void> leave() async => leaves++;
+
+  /// Set to make the call end-to-end encrypted; tests add keys.
+  StreamController<CallMediaKey>? keys;
+  @override
+  bool encrypted() => keys != null;
+  @override
+  Stream<CallMediaKey> watchMediaKeys() => keys!.stream;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -708,6 +796,7 @@ ChatListEntry room(
   bool markedUnread = false,
   bool favourite = false,
   bool lowPriority = false,
+  int inCall = 0,
 }) => ChatListEntry(
   id: id ?? '!$name:example.org',
   name: name,
@@ -722,6 +811,7 @@ ChatListEntry room(
   lastMessage: lastMessage,
   lastMessageSender: lastSender,
   avatarUrl: avatar,
+  callParticipants: inCall,
 );
 
 FakeRust? _installed;
@@ -737,14 +827,35 @@ late FakeNotifications notificationsShown;
 
 class FakeNotifications implements NotificationPlatform {
   void Function(String roomId)? onOpen;
+  void Function(CallNotice call)? onCall;
+
+  /// Call notification ID → the call, what's showing now.
+  final calls = <int, CallNotice>{};
 
   /// Notification ID → (title, body, roomId, sound), what's showing now.
   final showing =
       <int, ({String title, String body, String roomId, bool sound})>{};
 
   @override
-  Future<void> init(void Function(String roomId) onOpen) async =>
-      this.onOpen = onOpen;
+  Future<void> init(
+    void Function(String roomId) onOpen, {
+    void Function(CallNotice call)? onCall,
+  }) async {
+    this.onOpen = onOpen;
+    this.onCall = onCall;
+    // Like the plugin: ready only once initialised (asynchronously); what's
+    // shown before is dropped.
+    await Future<void>.value();
+    ready = true;
+  }
+
+  /// [init] has finished.
+  bool ready = false;
+
+  @override
+  Future<void> showCall({required int id, required CallNotice call}) async {
+    if (ready) calls[id] = call;
+  }
 
   @override
   Future<void> show({
@@ -753,11 +864,17 @@ class FakeNotifications implements NotificationPlatform {
     required String body,
     required String roomId,
     required bool sound,
-  }) async =>
+  }) async {
+    if (ready) {
       showing[id] = (title: title, body: body, roomId: roomId, sound: sound);
+    }
+  }
 
   @override
-  Future<void> cancel(int id) async => showing.remove(id);
+  Future<void> cancel(int id) async {
+    showing.remove(id);
+    calls.remove(id);
+  }
 }
 
 /// A valid 1×1 PNG.

@@ -19,12 +19,15 @@ crates/tessera-core  all Matrix logic, plain Rust, testable on its own
  ├─ image_pack.rs    image pack model: parsing, usage rules, ordering, emote HTML
  ├─ packs.rs         loading packs for a room (global → room → canonical spaces)
  ├─ notifications.rs notifications from the push rules, while the app runs
- └─ push.rs          UnifiedPush for phones
+ ├─ push.rs          UnifiedPush for phones
+ ├─ calls.rs         MatrixRTC calls: membership, LiveKit access, ringing
+ └─ call_keys.rs     end-to-end encrypted call media: the per-participant keys
 ```
 
 Built on [matrix-rust-sdk](https://github.com/matrix-org/matrix-rust-sdk) (`matrix-sdk` +
-`matrix-sdk-ui`): E2EE, sliding sync and the timeline come from there. Calls will use
-[matrix-rust-rtc](https://github.com/element-hq/matrix-rust-rtc) with LiveKit.
+`matrix-sdk-ui`): E2EE, sliding sync and the timeline come from there. Calls speak
+MatrixRTC the way Element Call does (signalling in `tessera-core`) and carry media over
+LiveKit with [livekit_client](https://pub.dev/packages/livekit_client).
 
 Rule of thumb: if it touches Matrix, it goes in `tessera-core`. The bridge only converts
 types and hops onto the tokio runtime; Dart only renders.
@@ -48,6 +51,10 @@ scripts/run-desktop --profile                # runs the build inside the Flatpak
 scripts/build-flatpak --dist                 # shareable target/flatpak/tessera.flatpak
 scripts/build-desktop --dist                 # release build as shipped (full LTO, slow)
 scripts/build-android --install              # Android release APK (arm64, no LTO) onto the phone (adb)
+scripts/build-android --test-app --install   # … as a separate "Tessera Test" app next to the real one
+scripts/call-stack up [--lan]                # local throwaway server for calls (Synapse, LiveKit, Element Call)
+scripts/run-desktop --profile --account alice   # the app on a test account, e.g. on that server
+scripts/call-media-test [--android] [--screen]  # encrypted call media with Element Call (headless), both ways
 scripts/build-android --dist                 # Android APK as shipped (full LTO, slow)
 scripts/readme-screenshots                   # README screenshots, from widget tests with made-up chats
 cd app

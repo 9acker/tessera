@@ -43,6 +43,8 @@ dependencies:
     path: packages/tessera_media
   connectivity_plus: ^7.3.2
   package_info_plus: ^10.2.2
+  livekit_client: ^2.14.0
+  flutter_webrtc: ^1.6.3
 
 dev_dependencies:
   flutter_test:

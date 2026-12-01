@@ -1,4 +1,5 @@
 pub mod account;
+pub mod calls;
 pub mod client;
 pub mod directory;
 pub mod emoji;

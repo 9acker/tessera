@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Calls with real media, end to end and encrypted, against scripts/call-stack:
+# Element Call (headless Chromium with a fake camera and microphone, as bob)
+# starts a call in a fresh encrypted room; Tessera (integration test as alice,
+# on the Linux engine or on the phone) joins it. Tessera checks that bob's
+# video and audio decrypt and decode; the browser checks that Tessera's audio
+# does.
+#
+#   scripts/call-media-test              # Tessera on Linux, sends audio (default microphone)
+#   scripts/call-media-test --camera     # and the real webcam
+#   scripts/call-media-test --android    # Tessera on the phone (adb; first build ~15 min)
+#   scripts/call-media-test --device ID  # on that Flutter device (`flutter devices`)
+#   scripts/call-media-test --screen     # Element Call shares its screen too
+#
+# On a phone the stack runs on the LAN (`call-stack up --lan`; the phone must be
+# on the same network) and the test app installs as chat.tessera.tessera.e2e,
+# next to the real app, never replacing it; its microphone (and camera)
+# permission is granted over adb, as nobody taps the dialog.
+#
+# Output, screenshots and stats: target/e2e/media-test/.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+if [ "${TESSERA_IN_BOX:-}" != 1 ]; then
+  exec "$root/scripts/dev" env TESSERA_IN_BOX=1 "$root/scripts/call-media-test" "$@"
+fi
+
+PLAYWRIGHT_VERSION=1.55.0
+camera=false
+screen=false
+device=linux
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --camera) camera=true ;;
+    --screen) screen=true ;;
+    --android)
+      device=$(adb devices | awk 'NR > 1 && $2 == "device" { print $1; exit }')
+      [ -n "$device" ] || { echo "no phone found (adb devices)" >&2; exit 1; } ;;
+    --device) device=${2:?--device needs an ID}; shift ;;
+    *) echo "unknown option $1" >&2; exit 1 ;;
+  esac
+  shift
+done
+android=false
+[ "$device" != linux ] && android=true
+package=chat.tessera.tessera.e2e
+export TESSERA_APPLICATION_ID_SUFFIX=.e2e
+
+e2e=$root/target/e2e
+out=$e2e/media-test
+export PLAYWRIGHT_BROWSERS_PATH=$e2e/browsers
+
+# On the LAN for the phone, or when it runs there already: switching it to
+# localhost would cut off the phone and test accounts that use the LAN address.
+if $android || { [ -f "$e2e/run/host" ] && [ "$(cat "$e2e/run/host")" != localhost ]; }; then
+  "$root/scripts/call-stack" up --lan >/dev/null
+else
+  "$root/scripts/call-stack" up >/dev/null
+fi
+homeserver="http://$(cat "$e2e/run/host"):18008"
+if ! "$e2e/venv/bin/python" -c "import playwright" 2>/dev/null; then
+  "$e2e/venv/bin/pip" install -q --disable-pip-version-check "playwright==$PLAYWRIGHT_VERSION"
+fi
+ls -d "$PLAYWRIGHT_BROWSERS_PATH"/chromium_headless_shell-* >/dev/null 2>&1 ||
+  "$e2e/venv/bin/playwright" install chromium-headless-shell
+
+mkdir -p "$out"
+rm -f "$out/joined" "$out/room" "$out/stop"
+cd "$root/app"
+if $android; then
+  # Built first, so Element Call doesn't wait in the call through a long build;
+  # `flutter test` below reuses most of it.
+  echo "building the test app for the phone…"
+  flutter build apk --debug --target-platform android-arm64 \
+    -t integration_test/call_media_test.dart > "$out/build.log" 2>&1 ||
+    { tail -30 "$out/build.log" >&2; exit 1; }
+fi
+
+PEER_SHARE_SCREEN=$($screen && echo 1 || echo 0) \
+  "$e2e/venv/bin/python" "$root/scripts/e2e/element_call_peer.py" "$out" 1200 > "$out/peer.log" 2>&1 &
+peer=$!
+helpers=()
+cleanup() {
+  touch "$out/stop"
+  for p in "${helpers[@]}"; do kill "$p" 2>/dev/null || true; done
+  wait $peer 2>/dev/null || true
+}
+trap cleanup EXIT
+
+for _ in $(seq 1 240); do
+  [ -f "$out/joined" ] && break
+  kill -0 $peer 2>/dev/null || { echo "Element Call side failed:" >&2; cat "$out/peer.log" >&2; exit 1; }
+  sleep 0.5
+done
+[ -f "$out/joined" ] || { echo "Element Call didn't join the call" >&2; cat "$out/peer.log" >&2; exit 1; }
+room=$(cat "$out/room")
+echo "Element Call (bob) is in the call in $room; Tessera (alice) joins…"
+
+if $android; then
+  # The app asks for the microphone when the call starts; grant it (again after
+  # every reinstall) instead.
+  perms=(android.permission.RECORD_AUDIO android.permission.BLUETOOTH_CONNECT)
+  $camera && perms+=(android.permission.CAMERA)
+  (while :; do
+    for perm in "${perms[@]}"; do adb -s "$device" shell pm grant $package "$perm" >/dev/null 2>&1 || true; done
+    sleep 1
+  done) &
+  helpers+=($!)
+  adb -s "$device" logcat -c || true
+  adb -s "$device" logcat -v time '*:W' flutter:V > "$out/phone.log" 2>&1 &
+  helpers+=($!)
+fi
+# livekit_client checks the network with NetworkManager on the system bus; the
+# box has none of its own.
+[ -S /run/dbus/system_bus_socket ] || [ ! -S /run/host/run/dbus/system_bus_socket ] ||
+  export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/host/run/dbus/system_bus_socket
+status=0
+flutter test integration_test/call_media_test.dart -d "$device" \
+  --dart-define=ROOM_ID="$room" --dart-define=HOMESERVER="$homeserver" \
+  --dart-define=CAMERA=$camera --dart-define=SCREEN=$screen 2>&1 | tee "$out/tessera.log" |
+  grep -E "call media:|participants:|video:|screen:|audio:|e2ee:|hangs|Expected|Actual|Reason|All tests passed|Some tests failed|\+[0-9]+.*:" || true
+grep -q "All tests passed" "$out/tessera.log" || status=1
+
+touch "$out/stop"
+wait $peer || status=1
+trap - EXIT
+for p in "${helpers[@]}"; do kill "$p" 2>/dev/null || true; done
+grep "^peer:" "$out/peer.log"
+if [ $status = 0 ]; then echo "PASS: media decodes both ways"; else echo "FAIL (logs in target/e2e/media-test/)"; fi
+exit $status

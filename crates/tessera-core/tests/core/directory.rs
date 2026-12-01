@@ -102,6 +102,7 @@ async fn groups_are_private_encrypted_and_invite_people() {
             "preset": "private_chat",
             "invite": ["@alice:localhost", "@bob:localhost"],
             "initial_state": [{ "type": "m.room.encryption", "content": { "algorithm": "m.megolm.v1.aes-sha2" } }],
+            "power_level_content_override": { "events": { "org.matrix.msc3401.call.member": 0 } },
         }))
         .ok_json(json!({ "room_id": "!group:localhost" }))
         .expect(1)

@@ -92,6 +92,7 @@ class _Change {
     lastActivity: r.lastActivity,
     lastMessage: r.lastMessage,
     lastMessageSender: r.lastMessageSender,
+    callParticipants: r.callParticipants,
   );
 }
 

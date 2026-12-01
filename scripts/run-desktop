@@ -5,14 +5,18 @@
 #   scripts/run-desktop              # debug build; log goes to target/run/tessera.log
 #   scripts/run-desktop --profile    # profile build: optimised, with the Dart profiler
 #   scripts/run-desktop --release    # release build (flutter build linux --release)
+#   scripts/run-desktop --profile --account alice
+#                                    # a test account in target/run/accounts/alice
+#                                    # (e.g. on scripts/call-stack), next to the real one
 #
 # The app runs on the host, not in the dev container: a container usually has no
 # GPU driver, so Flutter falls back to Mesa's software renderer (llvmpipe) and
 # draws every frame on the CPU, which makes everything sluggish. On the host it
 # runs inside the Tessera Flatpak, which brings libmpv.
 #
-# Refuses to start a second instance: two processes on one account would share the
-# encrypted store.
+# Refuses to start a second instance on the same account: two processes on one
+# account would share the encrypted store. Different --account names can run side
+# by side.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 
@@ -24,28 +28,47 @@ elif [ -f /run/.containerenv ]; then
 fi
 
 mode=debug
-case "${1:-}" in
-  --release) mode=release ;;
-  --profile) mode=profile ;;
-esac
+account=
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --release) mode=release ;;
+    --profile) mode=profile ;;
+    --account) account=${2:?--account needs a name}; shift ;;
+    *) echo "unknown option $1" >&2; exit 1 ;;
+  esac
+  shift
+done
 bundle="$root/app/build/linux/x64/$mode/bundle"
 run="$root/target/run"
+copy="$run/bundle${account:+-$account}"
+log="$run/tessera${account:+-$account}.log"
 
-if pgrep -f '/tessera$' -a | grep -qE '(bundle|target/run)/tessera$' ||
-  flatpak ps --columns=application 2>/dev/null | grep -qx chat.tessera.tessera; then
-  echo "Tessera is already running; close it first." >&2
+# The installed Flatpak uses the default account too: it runs when there are more
+# Tessera Flatpak instances than copies started from here.
+dev_running=$(pgrep -f '/tessera$' -a | grep -cE 'target/run/bundle(-[^/]+)?/tessera$' || true)
+flatpaks=$(flatpak ps --columns=application 2>/dev/null | grep -cx chat.tessera.tessera || true)
+if pgrep -f '/tessera$' -a | grep -qE "$copy/tessera\$" ||
+  { [ -z "$account" ] && [ "$flatpaks" -gt "$dev_running" ]; }; then
+  echo "Tessera is already running${account:+ as $account}; close it first." >&2
   exit 1
 fi
 [ -x "$bundle/tessera" ] || { echo "No build at $bundle; run scripts/build-desktop (or flutter build linux --$mode)." >&2; exit 1; }
 
-rm -rf "$run/bundle"
+rm -rf "$copy"
 mkdir -p "$run"
-cp -r --reflink=auto "$bundle" "$run/bundle"
+cp -r --reflink=auto "$bundle" "$copy"
 # Inside the Flatpak (scripts/build-flatpak, once): its runtime and libmpv, with
 # this fresh build in place of the packaged one. No need to rebuild the Flatpak.
 if ! flatpak info --user chat.tessera.tessera >/dev/null 2>&1; then
   echo "The Tessera Flatpak isn't installed yet; run scripts/build-flatpak once." >&2
   exit 1
 fi
-exec flatpak run --user --filesystem="$run" --command="$run/bundle/tessera" \
-  chat.tessera.tessera >"$run/tessera.log" 2>&1
+# --device=all, NetworkManager: calls (the camera; livekit_client's connectivity
+# check), until the installed Flatpak has them too.
+env=()
+if [ -n "$account" ]; then
+  mkdir -p "$run/accounts/$account"
+  env=(--env=TESSERA_ACCOUNT_DIR="$run/accounts/$account")
+fi
+exec flatpak run --user --filesystem="$run" --device=all --system-talk-name=org.freedesktop.NetworkManager "${env[@]}" --command="$copy/tessera" \
+  chat.tessera.tessera >"$log" 2>&1

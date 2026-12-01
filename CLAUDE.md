@@ -36,7 +36,10 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   the Tessera Flatpak (its GNOME runtime + libmpv, so nothing needs installing
   outside the dev container), refuses a second instance; log in
   `target/run/tessera.log` (`perf:` / `tessera::perf` lines). Claude may close and
-  restart the app itself (kill only the PID of `target/run/bundle/tessera`).
+  restart the app itself (kill only the PID of `target/run/bundle/tessera`, or of
+  `target/run/bundle-NAME/tessera`). `--account NAME` runs a test account
+  (`TESSERA_ACCOUNT_DIR`) next to the real one; copy and log get the name as
+  suffix, and different accounts may run side by side.
 - **Flatpak** (`flatpak/chat.tessera.tessera.yml`, `scripts/build-flatpak`): needed
   once (and after changing the manifest) so `run-desktop` has its runtime;
   `--dist` makes the shareable `target/flatpak/tessera.flatpak`. libmpv/libass/
@@ -71,10 +74,34 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   need them. Timers must be cancellable (no stray `Future.delayed`); use
   `tester.runAsync` for real I/O.
 - `app/integration_test/frames_stress_test.dart` runs on the real engine (`-d linux`).
+- **Calls against a real server**: `scripts/call-stack up` starts a throwaway local
+  stack in `target/e2e/` (Synapse from pip in a venv, LiveKit, lk-jwt-service,
+  Element Call web on :18090; users alice/bob/carol, password `tessera`, homeserver
+  `http://localhost:18008`; `down`, `reset`, `up --lan` for a phone). Plain
+  native processes in the dev container, no Docker. `tests/core/live_calls.rs` is
+  `#[ignore]`d and runs against it: `scripts/dev cargo test --workspace --test core
+  live_ -- --ignored`. For media, run the app with a test account next to the real
+  one (`scripts/run-desktop --profile --account alice`, data in
+  `target/run/accounts/alice`) and call it from Element Call or a second
+  `--account bob`. Never log the default account into the local server.
+- **Call media end to end**: `scripts/call-media-test` (~1 min after the first
+  build): Element Call in headless Chromium (Playwright, fake camera/mic, as bob;
+  `scripts/e2e/element_call_peer.py`) starts a call in a fresh encrypted room,
+  `app/integration_test/call_media_test.dart` (alice, real engine in the dev container)
+  joins and checks bob's video frames and audio decode (E2EE), then hangs up and
+  checks the membership is gone; the browser checks Tessera's audio wasn't
+  concealment. `--camera` sends the real webcam too. `--android` runs Tessera's
+  side on the phone (stack on the LAN, `up --lan`; test app id
+  `chat.tessera.tessera.e2e` via `TESSERA_APPLICATION_ID_SUFFIX`, so the real app
+  and its session stay; mic permission granted over adb). Logs, screenshots,
+  `phone.log` in `target/e2e/media-test/`.
+- **Calls by hand on the phone**: `scripts/build-android --test-app --install`
+  installs "Tessera Test" (`chat.tessera.tessera.e2e`) next to the real app; log
+  it into the stack (`scripts/call-stack up --lan`, the LAN address it prints).
 
 ## Decisions and why
 
-- **From scratch, no fork**; Rust core so calls (matrix-rust-rtc + LiveKit) fit later.
+- **From scratch, no fork**; Rust core keeps the Matrix side of calls (MatrixRTC signalling) next to the rest.
 - **Sync never stays dead**: `SyncService` with offline mode, a task restarting it
   after other errors (backoff up to 60 s), and `startSync` on app resume. Before,
   a phone's background network cut left it in `Error` for good: sending still
@@ -89,6 +116,10 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   through `android::Logcat`.
 - **Sliding sync required** (MSC4186). Encryption via matrix-sdk; key backup download
   only after a decryption failure (`BackupDownloadStrategy::AfterDecryptionFailure`).
+- **Opening the app offline keeps the session**: `session.json` keeps the
+  server's sliding sync version from the login, so restoring builds the client
+  without asking `/versions` (which failed offline and sent the user to the
+  login screen); older files ask, and fall back to Synapse's version.
 - **Secrets in the OS keyring** (keyring-core per platform); `session.json` keeps
   only non-secret data, with a file fallback when no keyring exists.
 - **Security banner**: "confirm it's you" while the session isn't verified; ask for
@@ -134,6 +165,89 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   (Flutter's EGL context isn't current on the platform thread); see its
   "Tessera patch" comments, drop when upstream fixes it. Don't add plugins that link
   FFmpeg directly: the FFmpeg they'd build against isn't the one the app runs with.
+- **Calls (MatrixRTC)**: Matrix side in `tessera-core/src/calls.rs`, media in Dart
+  with `livekit_client` (flutter_webrtc ships a prebuilt libwebrtc; FrameCryptor
+  for E2EE on every platform). Wire format = Element Call's, so calls are shared
+  with Element X/Web: `org.matrix.msc3401.call.member` state per device
+  (`_@user:server_DEVICE_m.call`), focus = the oldest member's
+  `livekit_service_url`, else our homeserver's (`/rtc/transports`, well-known
+  fallback); JWT from lk-jwt-service `/sfu/get` (LiveKit identity
+  `@user:server:DEVICE`). Leaving on a crash: a delayed empty membership
+  (MSC4140) restarted every 5 s. matrix-sdk 0.20's `into_delayed` and
+  `update_delayed_event` use a newer MSC4140 revision than Synapse, so we send the
+  query-parameter variant ourselves and update via the v1 endpoint first.
+  **Why still `/sfu/get`** (checked 2026-12-01): lk-jwt-service 0.10 calls it
+  legacy, but its successor `/get_token` (MSC4195) hands out a *hashed*
+  LiveKit identity and belongs to MatrixRTC's "Matrix 2.0" mode (other
+  membership events, member IDs). Element Call 0.29's default
+  ("Compatibility") still uses `/sfu/get` with `@user:server:DEVICE`, which
+  its E2EE keys are bound to. Move together with Element Call's default,
+  membership format and identity at once, not the endpoint alone.
+  Starting a call sends `m.rtc.notification` (ring in DMs). In DMs the call
+  ends when the other one leaves (after 2 s alone, a reconnect may follow),
+  declines our ring (`m.rtc.decline` from them, `CallRing.rejected`) or doesn't
+  answer within the ring's 30 s ("No answer"); group calls go on.
+  **Heartbeat**: Dart calls `ActiveCall.heartbeat()` every 5 s; once they stop
+  for 20 s, Rust stops restarting the delayed leave, so the server ends the
+  membership. Needed on Android: swiping the app away kills the Flutter engine
+  (media, UI) but the call's foreground service keeps the process, and with it
+  the Rust keep-alive, which left a ghost membership ("Join · 1") for minutes.
+  `CallService.onTaskRemoved` leaves the calls right away through JNI
+  (`NativeInit.leaveCalls` → `api::calls::leave_all_calls`) and stops the
+  service. The other side of a direct call also ends when our Matrix membership
+  goes, not only our LiveKit connection (which may linger after the engine died).
+  **Ringing in the background / closed / locked (Android)**: a ring that
+  arrives by push (headless engine; `NotificationController(headless: true)`,
+  which never counts as "on screen") or by sync while in the background becomes
+  a call notification (`showCall`: channel `incoming_calls`, ringtone with
+  FLAG_INSISTENT, call vibration, `fullScreenIntent`, Answer/Decline, payload
+  `call|{json}` = `CallNotice`). The app, opened by it, rings in its card instead
+  (`IncomingCalls`; the notification is cancelled; in the background only the
+  notification rings). On a locked phone the card becomes an opaque full-screen
+  page *before* `overLockScreen` (setShowWhenLocked) shows the app there, so the
+  chats never show without unlocking; Answer asks to unlock
+  (requestDismissKeyguard), Decline doesn't. Android 14+ needs the user's
+  permission for full-screen intents (Settings shows a tile while it's missing).
+  **Screen sharing**: `CallController.toggleScreenShare`; Android asks the
+  system's consent first (`Helper.requestCapturePermission`), then restarts
+  `CallService` with the mediaProjection type (Android 14+ wants it before
+  capturing), desktop picks a screen/window (`ScreenPicker`, flutter_webrtc's
+  `desktopCapturer`). **Linux lists screens only**: windows come from X11,
+  which a Flatpak on Wayland doesn't get, and libwebrtc then calls its missing
+  window capturer (SIGSEGV in `RTCDesktopMediaListImpl`); screens go through
+  the desktop portal (PipeWire), whose dialog picks screen or window, so with
+  one source our picker steps aside. **Android "stop sharing"**: flutter_webrtc
+  ignores `MediaProjection.Callback.onStop` (the call kept a black screen);
+  `MainActivity.watchScreenCapture` reaches the capturer by reflection (its
+  classes are kept from R8) and reports it (`CallPlatform.screenCaptureStopped`).
+  Windows/macOS: enabled, untried. Received screens are a tile of their own (`CallTile.screen`,
+  shown large and whole). `scripts/call-media-test --screen` has Element Call
+  share a fake screen that Tessera must decode.
+  Group calls don't ring; their start notifies only through the
+  standard push rules (`m.mentions.room`: only if the starter may notify the
+  room, moderators by default). The user chose to keep that standard
+  (2026-12-01), not to notify every group call start. While the app is open, a
+  ringing call gets no system
+  notification (the card rings; `NewNotification.isCall`); Android vibrates
+  like a call (ringtone vibration, not in silent mode). One call at a time
+  (`CallController.current`); closing the call screen keeps it (`OngoingCallBar`).
+  Camera in the Flatpak needs `--device=all` (V4L2, no portal in libwebrtc).
+  E2EE (in encrypted chats, like Element Call): `call_keys.rs` sends each device's
+  random 16-byte key as an Olm-encrypted to-device `io.element.call.encryption_keys`
+  (`member.claimed_device_id` must match the Olm sender device), sends the current
+  key to newcomers, rotates on leave and uses the new key after 5 s. Dart builds
+  the key provider itself (livekit_client doesn't expose it): HKDF, no ratchet,
+  key ring 256, keys per identity `@user:server:DEVICE`. Keys sent as room events
+  (older Element Call) are not read.
+  Incoming: `m.rtc.notification` with `notification_type: ring` from others, still
+  within its lifetime, rings (`IncomingCalls`, a card above the navigator, so no
+  tooltips there); it stops on our own `m.rtc.decline`, when our user shows up
+  in the call (answered elsewhere), when the caller's membership goes, or at
+  expiry. System notifications say "📞 Incoming call". Ringtone (`Ringtone`):
+  Android plays the user's ringtone (`MainActivity`, channel
+  `tessera/call_service`), Linux/macOS a chime synthesized in Dart (no sound file
+  to license), Windows none. Android keeps calls alive in the background with
+  `CallService` (foreground service, types microphone|camera as granted).
 - **Android native init**: `TesseraApplication` (not `MainActivity`, so a headless
   push start gets it too) hands the context to Rust before Dart starts it:
   `Keyring.initializeNdkContext` (android-native-keyring-store) and
@@ -173,6 +287,16 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   symbol lookup, so every Rust panic and every error capturing a backtrace (anyhow,
   with frb's `RUST_BACKTRACE=1`) crashed the app with SIGSEGV. Showed up in CI, where
   no keyring exists and `use_platform_store` returns an error at start.
+- **livekit_client asks NetworkManager** (connectivity_plus, system D-Bus) before
+  connecting: the Flatpak has `--system-talk-name=org.freedesktop.NetworkManager`;
+  the dev container has no system bus of its own, so the media test uses the
+  host's.
+- **Groups let members join calls**: `create_group` sets the power level of
+  `org.matrix.msc3401.call.member` to 0 (like Element); otherwise only moderators
+  could send the membership (Element Call got 403 in such a room).
+- **Leaving a call must not wait for the key stream**: cancelling the Dart
+  subscription to `watchMediaKeys` only completes once Rust ends the stream, which
+  happens when the call is left; awaiting it first meant hanging up never left.
 - Linux runner exits with `_exit` after flushing (avoids an NVIDIA EGL crash on exit);
   sync is stopped before exit.
 
@@ -194,9 +318,23 @@ the closing animation).
 
 Chat list: mark read/unread, pin, low priority (2026-11-30).
 
-Android: runs on a real phone (login, sync, chat list; 2026-11-30). Not yet
-verified there: the rest of the app, UnifiedPush end to end.
+Android: runs on a real phone (login, sync, chat list; 2026-11-30); UnifiedPush
+end to end (messages and calls to a closed app) verified 2026-12-01.
 
-Open / next ideas: bring window to front on notification click, then **milestone 2:
-calls**. Postponed by the user: own pack creation/editing, drag & drop / paste of
+Calls (2026-12-01): join/start/leave, call screen (grid, mic, camera, screen
+share, hang up), call indicator in list and header, E2EE media keys, incoming
+calls ring (answer/decline) with a ringtone, also with the app closed and over
+the Android lock screen, Android foreground service. Encrypted media both ways
+with Element Call 0.29 verified on the local stack, from Linux and from an
+Android phone (`scripts/call-media-test`). Tried by hand on an Android phone
+against the desktop and Element Call: DM video
+calls both ways, mic/camera toggles, background with the service, ringing with
+ringtone and vibration, decline, no answer, hang-up ending both sides, swiping
+the app away, a group call of three; then (same day) ringing in the background,
+over the lock screen and with the app closed (push), messages to a closed app,
+and screen sharing from the phone (incl. Android's "stop sharing") and from
+Linux (desktop portal). Not tried (user's choice): Element X, a real server.
+Screen sharing on Windows/macOS is untried.
+
+Open / next ideas: bring window to front on notification click. Postponed by the user: own pack creation/editing, drag & drop / paste of
 files, OIDC login.

@@ -18,6 +18,8 @@ matrix-sdk = { version = "0.20.0", default-features = false, features = [
     "rustls-aws-lc-rs",
     "markdown",
     "qrcode",
+    # Calls: media keys go to each device as encrypted custom to-device events.
+    "experimental-send-custom-to-device",
 ] }
 matrix-sdk-ui = { version = "0.20.0", default-features = false, features = ["rustls-aws-lc-rs"] }
 anyhow = "1.0.105"

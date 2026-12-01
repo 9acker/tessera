@@ -26,6 +26,12 @@ pub(crate) async fn on_runtime<T: Send + 'static>(
     RUNTIME.spawn(fut).await?
 }
 
+/// Runs `fut` on the bridge's runtime from a thread outside it (JNI hooks).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // JNI hooks only
+pub(crate) fn block_on_runtime(fut: impl std::future::Future<Output = ()>) {
+    RUNTIME.block_on(fut)
+}
+
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
@@ -215,6 +221,8 @@ pub struct ChatListEntry {
     pub last_message: Option<String>,
     /// Who sent it: a display name, or empty when it was the user.
     pub last_message_sender: Option<String>,
+    /// People in the chat's call right now (0 = no call).
+    pub call_participants: u32,
 }
 
 impl From<RoomSummary> for ChatListEntry {
@@ -239,6 +247,7 @@ impl From<RoomSummary> for ChatListEntry {
                 }
             }),
             last_message: r.last_message.map(|m| m.text),
+            call_participants: r.call_participants,
         }
     }
 }

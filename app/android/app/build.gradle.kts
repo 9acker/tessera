@@ -27,6 +27,11 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Test runs (scripts/call-media-test) install as a separate app, so they
+        // never replace the real one and its session on the phone.
+        val testApp = System.getenv("TESSERA_APPLICATION_ID_SUFFIX")
+        testApp?.let { applicationIdSuffix = it }
+        manifestPlaceholders["appLabel"] = if (testApp == null) "tessera" else "Tessera Test"
     }
 
     // The release key comes from the environment (CI: repository secrets, see

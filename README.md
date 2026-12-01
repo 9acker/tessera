@@ -49,6 +49,11 @@ scrolling, and what people expect from a messenger today, the fun parts included
 - **Photos, videos and files**: send them straight from the chat. Location and other
   hidden details are removed from photos before they leave your device. Videos and
   voice messages play right in the chat.
+- **Calls**: voice and video, one-to-one and in groups, end-to-end encrypted, with
+  screen sharing. They use Matrix's own calling standard (MatrixRTC), so they work
+  with other Matrix apps. Calls ring even when the app is closed, on Android over
+  the lock screen too. Your server needs a call service (a LiveKit server with
+  its Matrix authorisation service).
 - **Groups and direct chats**: start a chat with anyone, create groups, join by address
   or link, accept invitations, invite and remove people.
 - **Security without the jargon**: confirm a new login from your other device, get your
@@ -84,8 +89,6 @@ and password.
 
 ## Coming next
 
-- **Calls**: voice and video, one-to-one and in groups, over Matrix's own calling
-  standard (MatrixRTC), so they work with other Matrix apps.
 - Making and editing your own emoji and sticker packs.
 - Logging in through your server's web page (OIDC).
 - Dropping or pasting files into a chat.

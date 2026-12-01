@@ -106,6 +106,11 @@ impl Tessera {
         request.topic = topic.map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
         request.invite = invite;
         request.preset = Some(RoomPreset::PrivateChat);
+        // Everyone may join calls: a call membership is a state event, which
+        // only moderators could send otherwise (Element does the same).
+        request.power_level_content_override = Some(
+            Raw::new(&serde_json::json!({ "events": { crate::calls::MEMBER_EVENT: 0 } }))?.cast_unchecked(),
+        );
         if encrypted {
             let event = InitialStateEvent::<RoomEncryptionEventContent>::new(
                 EmptyStateKey,

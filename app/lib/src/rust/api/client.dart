@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import 'account.dart';
+import 'calls.dart';
 import 'directory.dart';
 import 'members.dart';
 import 'notifications.dart';
@@ -14,7 +15,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'security.dart';
 import 'timeline.dart';
 
-// These functions are ignored because they are not marked as `pub`: `on_runtime`
+// These functions are ignored because they are not marked as `pub`: `block_on_runtime`, `on_runtime`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
 
 /// Logs in with a password. `server` is a server name or homeserver URL.
@@ -44,6 +45,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
     String? reason,
   });
 
+  /// Whether the homeserver offers calls (a LiveKit service).
+  Future<bool> callsAvailable();
+
   /// Creates a private group inviting `people`; returns its room ID.
   Future<String> createGroup({
     required String name,
@@ -51,6 +55,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required List<String> people,
     required bool encrypted,
   });
+
+  /// Declines an incoming call.
+  Future<void> declineCall({required String roomId, required String eventId});
 
   Future<void> declineInvite({required String roomId});
 
@@ -62,6 +69,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
   Future<void> invite({required String roomId, required String userId});
 
   Future<InviteInfo> inviteInfo({required String roomId});
+
+  /// Joins the chat's call, or starts one (which rings the others).
+  Future<ActiveCall> joinCall({required String roomId, required bool video});
 
   /// Joins by `#alias:server`, `!id:server` or a matrix.to / matrix: link.
   Future<String> joinRoom({required String address});
@@ -201,9 +211,17 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// Asks the user's other sessions to confirm this one.
   Future<SessionVerification> verifyWithOtherSession();
 
+  /// Emits who is in the chat's call (user IDs, first joined first) now and on
+  /// every change. Stops when the Dart stream is cancelled.
+  Stream<List<String>> watchCall({required String roomId});
+
   /// Emits messages the user's push rules say to notify about, as they arrive.
   /// Ones from before the app started are skipped.
   Stream<NewNotification> watchNotifications();
+
+  /// Emits incoming calls (and declines from our other devices) until the
+  /// Dart stream is cancelled.
+  Stream<CallRing> watchRings();
 
   /// Emits the full chat list whenever it changes. Stops when the Dart stream is
   /// cancelled.
@@ -248,6 +266,9 @@ class ChatListEntry {
   /// Who sent it: a display name, or empty when it was the user.
   final String? lastMessageSender;
 
+  /// People in the chat's call right now (0 = no call).
+  final int callParticipants;
+
   const ChatListEntry({
     required this.id,
     required this.name,
@@ -262,6 +283,7 @@ class ChatListEntry {
     this.lastActivity,
     this.lastMessage,
     this.lastMessageSender,
+    required this.callParticipants,
   });
 
   @override
@@ -278,7 +300,8 @@ class ChatListEntry {
       isLowPriority.hashCode ^
       lastActivity.hashCode ^
       lastMessage.hashCode ^
-      lastMessageSender.hashCode;
+      lastMessageSender.hashCode ^
+      callParticipants.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -297,5 +320,6 @@ class ChatListEntry {
           isLowPriority == other.isLowPriority &&
           lastActivity == other.lastActivity &&
           lastMessage == other.lastMessage &&
-          lastMessageSender == other.lastMessageSender;
+          lastMessageSender == other.lastMessageSender &&
+          callParticipants == other.callParticipants;
 }

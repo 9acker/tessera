@@ -914,25 +914,40 @@ class _ChatTile extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            if (unread)
-              Badge(
-                key: const ValueKey('unread-badge'),
-                // Marked unread without new messages: just a dot.
-                label: count == null ? null : Text(count),
-                smallSize: 10,
-                backgroundColor: room.unreadMentions > 0
-                    ? scheme.error
-                    : quiet
-                    ? scheme.outline
-                    : scheme.primary,
-              )
-            else if (room.isFavourite)
-              Icon(
-                Icons.push_pin,
-                key: const ValueKey('pinned'),
-                size: 16,
-                color: scheme.onSurfaceVariant,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (room.callParticipants > 0)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 6),
+                    child: Icon(
+                      Icons.call,
+                      key: ValueKey('in-call'),
+                      size: 16,
+                      color: Color(0xFF2E7D32),
+                    ),
+                  ),
+                if (unread)
+                  Badge(
+                    key: const ValueKey('unread-badge'),
+                    // Marked unread without new messages: just a dot.
+                    label: count == null ? null : Text(count),
+                    smallSize: 10,
+                    backgroundColor: room.unreadMentions > 0
+                        ? scheme.error
+                        : quiet
+                        ? scheme.outline
+                        : scheme.primary,
+                  )
+                else if (room.isFavourite)
+                  Icon(
+                    Icons.push_pin,
+                    key: const ValueKey('pinned'),
+                    size: 16,
+                    color: scheme.onSurfaceVariant,
+                  ),
+              ],
+            ),
           ],
         ),
         onTap: onTap,

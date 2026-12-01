@@ -41,6 +41,7 @@ NewNotification note(
   bool direct = false,
   bool invite = false,
   bool mention = false,
+  bool call = false,
 }) => NewNotification(
   roomId: roomId,
   eventId: invite ? null : 'event-${_events++}', // each one new
@@ -52,6 +53,11 @@ NewNotification note(
   isMention: mention,
   isNoisy: false,
   isInvite: invite,
+  isCall: call,
+  callVideo: false,
+  callExpiresAt: call
+      ? BigInt.from(DateTime.now().millisecondsSinceEpoch + 30000)
+      : BigInt.zero,
   timestamp: BigInt.zero,
 );
 
@@ -128,6 +134,66 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settle(tester);
     expect(shownFor('!family:example.org'), isNull, reason: 'seen on return');
+  });
+
+  testWidgets('calls ring as a call notification, not while the app is open', (
+    tester,
+  ) async {
+    await home(tester);
+    await arrives(
+      tester,
+      note('!family:example.org', '📞 Incoming call', call: true),
+    );
+    expect(notificationsShown.calls, isEmpty, reason: 'the card rings');
+    expect(shownFor('!family:example.org'), isNull);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await arrives(
+      tester,
+      note('!family:example.org', '📞 Incoming call', call: true),
+    );
+    final call = notificationsShown
+        .calls[NotificationController.callIdFor('!family:example.org')]!;
+    expect((call.roomId, call.senderName), ('!family:example.org', 'Bob'));
+    expect(
+      shownFor('!family:example.org'),
+      isNull,
+      reason: 'apart from the chat\'s messages',
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+  });
+
+  testWidgets('a push for a call rings even with no UI running', (
+    tester,
+  ) async {
+    // Started headless for the push: nothing is "on screen" there.
+    final controller = NotificationController(rust.client, headless: true);
+    addTearDown(controller.dispose);
+    // At once: the push is why the engine started, before anything is set up.
+    controller.showPush(
+      note('!family:example.org', '📞 Incoming call', call: true),
+    );
+    await settle(tester);
+    expect(notificationsShown.calls, hasLength(1));
+  });
+
+  test('a call notification keeps the call in its payload', () {
+    const call = CallNotice(
+      roomId: '!r:x',
+      eventId: r'$e',
+      roomName: 'Family',
+      senderId: '@bob:x',
+      senderName: 'Bob',
+      video: true,
+      expiresAt: 42,
+    );
+    final back = CallNotice.fromPayload(call.toPayload(), 'decline')!;
+    expect(
+      (back.roomId, back.eventId, back.video, back.expiresAt, back.action),
+      ('!r:x', r'$e', true, 42, CallNoticeAction.decline),
+    );
+    expect(CallNotice.fromPayload('!r:x', null), isNull, reason: 'a chat');
   });
 
   testWidgets('clicking a notification opens its chat', (tester) async {

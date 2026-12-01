@@ -133,15 +133,15 @@ impl Tessera {
             _ => return Ok(None),
         };
         let own = self.client().user_id().context("not logged in")?;
-        let (body, is_invite) = match &item.event {
+        let (body, is_invite, ring) = match &item.event {
             NotificationEvent::Timeline(event) => {
                 if event.sender() == own {
                     return Ok(None);
                 }
                 let Some(text) = message_text(event) else { return Ok(None) };
-                (text, false)
+                (text, false, crate::notifications::ring_info(event))
             }
-            NotificationEvent::Invite(_) => ("invited you".to_owned(), true),
+            NotificationEvent::Invite(_) => ("invited you".to_owned(), true, None),
         };
         let sender = item.event.sender().to_string();
         Ok(Some(NewNotification {
@@ -157,6 +157,9 @@ impl Tessera {
             is_mention: item.has_mention.unwrap_or(false),
             is_noisy: item.is_noisy.unwrap_or(false),
             is_invite,
+            is_call: ring.is_some(),
+            call_video: ring.is_some_and(|r| r.video),
+            call_expires_at: ring.map_or(0, |r| r.expires_at),
             timestamp: match &item.event {
                 NotificationEvent::Timeline(e) => e.origin_server_ts().0.into(),
                 NotificationEvent::Invite(_) => matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now().0.into(),

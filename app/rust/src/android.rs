@@ -19,6 +19,14 @@ pub fn init_tls<'caller>(
         .resolve::<ThrowRuntimeExAndDefault>();
 }
 
+/// Leaves the calls this process is in (`CallService`, when the app is swiped
+/// away during a call: the Flutter engine with the call's media is gone, the
+/// process isn't).
+#[jni_mangle("chat.tessera.tessera.NativeInit")]
+pub fn leave_calls<'caller>(_unowned_env: EnvUnowned<'caller>, _class: JClass<'caller>) {
+    crate::api::calls::leave_all_calls();
+}
+
 /// Sends tracing's formatted lines to logcat (through the `android_logger`
 /// flutter_rust_bridge sets up), one record per event, at the event's level.
 pub(crate) struct Logcat;

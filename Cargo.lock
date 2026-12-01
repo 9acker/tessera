@@ -4500,6 +4500,7 @@ dependencies = [
  "android-native-keyring-store",
  "anyhow",
  "apple-native-keyring-store",
+ "base64 0.22.1",
  "emojis",
  "eyeball-im",
  "futures-util",

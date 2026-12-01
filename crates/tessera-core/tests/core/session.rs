@@ -35,6 +35,35 @@ async fn login_persists_a_private_session_that_restores() {
     assert_eq!(restored.client().device_id().map(|d| d.as_str()), Some("MYD3V1C31D"));
 }
 
+/// Points the stored session at a server nobody answers at.
+fn server_gone(dir: &std::path::Path, keep_version: bool) {
+    let mut stored = read_session(dir);
+    stored["homeserver"] = "http://127.0.0.1:9".into();
+    if !keep_version {
+        stored.as_object_mut().unwrap().remove("sliding_sync");
+    }
+    std::fs::write(dir.join("session.json"), serde_json::to_vec(&stored).unwrap()).unwrap();
+}
+
+#[tokio::test]
+async fn a_session_restores_while_the_server_is_unreachable() {
+    let server = server_with_sliding_sync().await;
+    server.mock_login().ok().mount().await;
+    let dir = tempfile::tempdir().unwrap();
+    drop(Tessera::login_password(dir.path(), &server.uri(), "example", "pw").await.unwrap());
+    assert!(read_session(dir.path())["sliding_sync"].is_string(), "the version is kept at login");
+
+    // Opening the app offline: the session (and its chats) stay, sync waits.
+    server_gone(dir.path(), true);
+    let restored = Tessera::restore(dir.path()).await.unwrap().expect("restores offline");
+    assert_eq!(restored.user_id(), "@example:localhost");
+    drop(restored);
+
+    // Logged in before the version was kept: still restores, on Synapse's.
+    server_gone(dir.path(), false);
+    assert!(Tessera::restore(dir.path()).await.unwrap().is_some());
+}
+
 #[tokio::test]
 async fn restore_without_session_is_none() {
     let dir = tempfile::tempdir().unwrap();
