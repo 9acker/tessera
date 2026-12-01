@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../src/rust/api/timeline.dart';
 import '../state/files.dart';
 import 'avatar.dart';
+import 'data_saver.dart';
 import 'media_players.dart';
 import 'mxc_image.dart';
 import 'reaction_picker.dart';
@@ -547,6 +548,7 @@ class FileCard extends StatelessWidget {
     final handle = message.media;
     if (handle == null) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    if (!await allowDownload(context, downloads, message)) return;
     try {
       await downloads.open(handle, message.text);
     } catch (e) {
@@ -713,11 +715,21 @@ class _Media extends StatelessWidget {
   }
 }
 
-/// Full-screen photo with pinch/scroll zoom; loads the original, not a thumbnail.
-void openImageViewer(BuildContext context, ChatMessage m) {
-  final handle = m.media;
-  if (handle == null) return;
-  Navigator.of(context).push(
+/// Full-screen photo with pinch/scroll zoom; loads the original, not a
+/// thumbnail (a big one on mobile data only if the user agrees; else the
+/// largest thumbnail).
+Future<void> openImageViewer(BuildContext context, ChatMessage m) async {
+  final media = m.media;
+  if (media == null) return;
+  final navigator = Navigator.of(context);
+  final original = await allowOnMobileData(
+    context,
+    bytes: m.size?.toInt(),
+    sending: false,
+    name: m.text,
+  );
+  final handle = original ? media : (m.thumbnail ?? media);
+  navigator.push(
     PageRouteBuilder<void>(
       opaque: false,
       barrierColor: Colors.black,
@@ -737,6 +749,7 @@ void openImageViewer(BuildContext context, ChatMessage m) {
             child: Center(
               child: MxcImage(
                 handle: handle,
+                maxSize: original ? null : 800,
                 fit: BoxFit.contain,
                 semanticLabel: m.text,
                 placeholder: const Center(child: CircularProgressIndicator()),

@@ -362,8 +362,8 @@ impl RoomTimeline {
         Ok(())
     }
 
-    /// Sends the file at `path`: photos as images (metadata removed, with a
-    /// thumbnail), videos and audio as such, anything else as a file. Shows up in
+    /// Sends the file at `path`: photos as images (metadata removed, smaller
+    /// unless `quality` says original, with a thumbnail), videos and audio as such, anything else as a file. Shows up in
     /// the timeline right away and uploads in the background.
     pub async fn send_file(
         &self,
@@ -371,12 +371,13 @@ impl RoomTimeline {
         caption: Option<&str>,
         reply_to: Option<&str>,
         preview: Option<attachments::MediaPreview>,
+        quality: attachments::Quality,
     ) -> Result<()> {
         let bytes =
             tokio::fs::read(path).await.with_context(|| format!("could not read {}", path.display()))?;
         let filename =
             path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-        self.send_prepared(bytes, &filename, caption, reply_to, preview).await
+        self.send_prepared(bytes, &filename, caption, reply_to, preview, quality).await
     }
 
     /// [`Self::send_file`] for data that isn't in a file (pasted, or from a picker
@@ -387,8 +388,9 @@ impl RoomTimeline {
         filename: &str,
         caption: Option<&str>,
         reply_to: Option<&str>,
+        quality: attachments::Quality,
     ) -> Result<()> {
-        self.send_prepared(bytes, filename, caption, reply_to, None).await
+        self.send_prepared(bytes, filename, caption, reply_to, None, quality).await
     }
 
     async fn send_prepared(
@@ -398,12 +400,13 @@ impl RoomTimeline {
         caption: Option<&str>,
         reply_to: Option<&str>,
         preview: Option<attachments::MediaPreview>,
+        quality: attachments::Quality,
     ) -> Result<()> {
         let in_reply_to = reply_to.map(event_id_of).transpose()?;
         let started = std::time::Instant::now();
         let filename = filename.to_owned();
         let p = tokio::task::spawn_blocking(move || {
-            let p = attachments::prepare(bytes, &filename)?;
+            let p = attachments::prepare(bytes, &filename, quality)?;
             anyhow::Ok(match preview {
                 Some(preview) => p.with_preview(preview),
                 None => p,

@@ -77,7 +77,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -979412751;
+  int get rustContentHash => -753505381;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -148,6 +148,7 @@ abstract class RustLibApi extends BaseApi {
     String? caption,
     String? replyTo,
     MediaPreview? preview,
+    required bool originalQuality,
   });
 
   Future<void> crateApiTimelineChatTimelineSendFileBytes({
@@ -510,6 +511,16 @@ abstract class RustLibApi extends BaseApi {
 
   Future<String> crateApiNotificationsDiscoverPushGateway({
     required String endpoint,
+  });
+
+  Future<String> crateApiTimelineEditImage({
+    required String path,
+    required String dir,
+    required int quarterTurns,
+    required double left,
+    required double top,
+    required double width,
+    required double height,
   });
 
   Future<void> crateApiClientInitApp();
@@ -1111,6 +1122,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     String? caption,
     String? replyTo,
     MediaPreview? preview,
+    required bool originalQuality,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -1124,6 +1136,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(caption, serializer);
           sse_encode_opt_String(replyTo, serializer);
           sse_encode_opt_box_autoadd_media_preview(preview, serializer);
+          sse_encode_bool(originalQuality, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -1136,7 +1149,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiTimelineChatTimelineSendFileConstMeta,
-        argValues: [that, path, caption, replyTo, preview],
+        argValues: [that, path, caption, replyTo, preview, originalQuality],
         apiImpl: this,
       ),
     );
@@ -1145,7 +1158,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiTimelineChatTimelineSendFileConstMeta =>
       const TaskConstMeta(
         debugName: "ChatTimeline_send_file",
-        argNames: ["that", "path", "caption", "replyTo", "preview"],
+        argNames: [
+          "that",
+          "path",
+          "caption",
+          "replyTo",
+          "preview",
+          "originalQuality",
+        ],
       );
 
   @override
@@ -3887,6 +3907,50 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<String> crateApiTimelineEditImage({
+    required String path,
+    required String dir,
+    required int quarterTurns,
+    required double left,
+    required double top,
+    required double width,
+    required double height,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_String(dir, serializer);
+          sse_encode_u_8(quarterTurns, serializer);
+          sse_encode_f_64(left, serializer);
+          sse_encode_f_64(top, serializer);
+          sse_encode_f_64(width, serializer);
+          sse_encode_f_64(height, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 88,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiTimelineEditImageConstMeta,
+        argValues: [path, dir, quarterTurns, left, top, width, height],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTimelineEditImageConstMeta => const TaskConstMeta(
+    debugName: "edit_image",
+    argNames: ["path", "dir", "quarterTurns", "left", "top", "width", "height"],
+  );
+
+  @override
   Future<void> crateApiClientInitApp() {
     return handler.executeNormal(
       NormalTask(
@@ -3895,7 +3959,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 88,
+            funcId: 89,
             port: port_,
           );
         },
@@ -3931,7 +3995,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 89,
+            funcId: 90,
             port: port_,
           );
         },
@@ -3962,7 +4026,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 90,
+            funcId: 91,
             port: port_,
           );
         },
@@ -3987,7 +4051,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 91)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_unicode_emoji,
@@ -4014,7 +4078,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(query, serializer);
           sse_encode_u_32(limit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_emoji_match,
@@ -4461,6 +4525,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       emoji: dco_decode_String(arr[0]),
       shortcode: dco_decode_String(arr[1]),
     );
+  }
+
+  @protected
+  double dco_decode_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
   }
 
   @protected
@@ -5540,6 +5610,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_emoji = sse_decode_String(deserializer);
     var var_shortcode = sse_decode_String(deserializer);
     return EmojiMatch(emoji: var_emoji, shortcode: var_shortcode);
+  }
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat64();
   }
 
   @protected
@@ -6887,6 +6963,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_f_64(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat64(self);
+  }
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
@@ -7666,17 +7748,20 @@ class ChatTimelineImpl extends RustOpaque implements ChatTimeline {
   /// thumbnail. Appears in the timeline at once; the upload continues in the
   /// background (watch its delivery state).
   /// `preview`: for videos and audio, what the app's player found out.
+  /// Photos are made smaller (at most 2048 px, JPEG) unless `original_quality`.
   Future<void> sendFile({
     required String path,
     String? caption,
     String? replyTo,
     MediaPreview? preview,
+    required bool originalQuality,
   }) => RustLib.instance.api.crateApiTimelineChatTimelineSendFile(
     that: this,
     path: path,
     caption: caption,
     replyTo: replyTo,
     preview: preview,
+    originalQuality: originalQuality,
   );
 
   /// [`Self::send_file`] for data without a file (pasted images).

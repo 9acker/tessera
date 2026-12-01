@@ -101,8 +101,57 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
+    /** Pictures shared from another app (see [ShareActivity]), until Dart takes them. */
+    private var sharedPaths: List<String>? = null
+    private var shareChannel: MethodChannel? = null
+
+    private fun takeShare(intent: Intent?) {
+        val paths = intent?.getStringArrayExtra(ShareActivity.EXTRA_PATHS) ?: return
+        intent.removeExtra(ShareActivity.EXTRA_PATHS) // not again after a restart
+        sharedPaths = paths.toList()
+        shareChannel?.invokeMethod("shared", null)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeShare(intent)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        shareChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tessera/share").apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "take" -> {
+                        result.success(sharedPaths)
+                        sharedPaths = null
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+        takeShare(intent)
+        // Standard quality: videos are made smaller before they're sent.
+        val video = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tessera/video")
+        video.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "compress" -> {
+                    val path = call.argument<String>("path")!!
+                    VideoCompressor.compress(
+                        this,
+                        path,
+                        onProgress = { video.invokeMethod("progress", mapOf("path" to path, "percent" to it)) },
+                        done = { r ->
+                            r.fold(
+                                { result.success(it) },
+                                { result.error("compress", it.toString(), null) },
+                            )
+                        },
+                    )
+                }
+                else -> result.notImplemented()
+            }
+        }
         // Calls keep running in the background (see CallService).
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tessera/call_service")
         channel.setMethodCallHandler { call, result ->

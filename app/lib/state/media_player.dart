@@ -235,6 +235,11 @@ class NetworkPlatform {
   /// over Wi-Fi or Ethernet, not mobile data. Desktops always.
   static Future<bool> Function() autoDownloadAllowed = _allowed;
 
+  /// Whether big transfers should be asked about first: on phones when not on
+  /// Wi-Fi or Ethernet (or when that can't be told). Desktops never.
+  static Future<bool> Function() onMobileData = () async =>
+      Platform.isAndroid && !await _allowed();
+
   static Future<bool> _allowed() async {
     if (!Platform.isAndroid) return true;
     try {

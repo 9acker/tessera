@@ -5,6 +5,7 @@ import '../perf.dart';
 import '../src/rust/api/client.dart';
 import '../state/chat_list_changes.dart';
 import '../state/security.dart';
+import '../state/share.dart';
 import '../state/session.dart';
 import '../widgets/avatar.dart';
 import '../widgets/time_format.dart';
@@ -12,6 +13,7 @@ import 'chat_view.dart';
 import 'new_chat_screen.dart';
 import 'security_screens.dart';
 import 'settings_screen.dart';
+import 'share_screen.dart';
 
 /// Wide windows show the chat list and the open chat side by side.
 const twoPaneMinWidth = 720.0;
@@ -66,6 +68,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// Changes made from the list, shown before the server confirms them.
   final _changes = ChatListChanges();
 
+  /// Files shared from another app, for the chat the user chose.
+  ShareRequest? _share;
+
+  /// The chat picker for shared files is open.
+  bool _choosingShareTarget = false;
+
   @override
   void initState() {
     super.initState();
@@ -73,7 +81,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
     widget.session.notifications?.openRequests.addListener(
       _openFromNotification,
     );
+    SharedFiles.pending.addListener(_onShared);
   }
+
+  /// Files were shared from another app: choose a chat once the list is there.
+  void _onShared() => setState(() {});
 
   /// A notification was clicked: show its chat (once it's listed).
   void _openFromNotification() {
@@ -98,6 +110,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     widget.session.notifications?.openRequests.removeListener(
       _openFromNotification,
     );
+    SharedFiles.pending.removeListener(_onShared);
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -144,6 +157,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
             null => null,
           };
           _openPendingWhenListed(context, rooms, wide: wide);
+          if (rooms != null &&
+              SharedFiles.pending.value != null &&
+              !_choosingShareTarget) {
+            _choosingShareTarget = true;
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _chooseShareTarget(rooms, wide: wide),
+            );
+          }
           widget.session.notifications?.visibleRoom = wide
               ? _openId
               : _pushedId;
@@ -195,6 +216,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                 room: open,
                                 onOpenRoom: _openRoom,
                                 onLeft: _left,
+                                shared: _share,
                               ),
                       ),
               ),
@@ -278,6 +300,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               room: room,
               onOpenRoom: _openRoom,
               onLeft: _left,
+              shared: _share,
             ),
           ),
         )
@@ -286,6 +309,47 @@ class _ChatListScreenState extends State<ChatListScreen> {
             setState(() => _pushedId = null);
           }
         });
+  }
+
+  /// Asks which chat the shared files go to, then opens it; the chat's composer
+  /// shows them for confirming (with a caption) and sends them.
+  Future<void> _chooseShareTarget(
+    List<ChatListEntry> rooms, {
+    required bool wide,
+  }) async {
+    if (!mounted) return;
+    final paths = SharedFiles.take();
+    if (paths == null) {
+      _choosingShareTarget = false;
+      return;
+    }
+    final navigator = Navigator.of(context);
+    navigator.popUntil((r) => r.isFirst);
+    final room = await navigator.push<ChatListEntry>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => ShareTargetScreen(
+          rooms: [
+            for (final r in rooms)
+              if (!r.isInvite) r,
+          ],
+          paths: paths,
+        ),
+      ),
+    );
+    _choosingShareTarget = false;
+    if (room == null || !mounted) {
+      // Shared again meanwhile: ask for that one.
+      if (mounted) setState(() {});
+      return;
+    }
+    setState(() => _share = ShareRequest(room.id, paths));
+    if (wide) {
+      setState(() => _openId = room.id);
+    } else {
+      _push(context, room);
+    }
+    if (SharedFiles.pending.value != null) setState(() {});
   }
 
   /// Opens [roomId] from a screen on top (a profile, chat info): back to the
