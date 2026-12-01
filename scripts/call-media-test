@@ -49,7 +49,9 @@ e2e=$root/target/e2e
 out=$e2e/media-test
 export PLAYWRIGHT_BROWSERS_PATH=$e2e/browsers
 
-if $android; then
+# On the LAN for the phone, or when it runs there already: switching it to
+# localhost would cut off the phone and test accounts that use the LAN address.
+if $android || { [ -f "$e2e/run/host" ] && [ "$(cat "$e2e/run/host")" != localhost ]; }; then
   "$root/scripts/call-stack" up --lan >/dev/null
 else
   "$root/scripts/call-stack" up >/dev/null

@@ -113,6 +113,10 @@ README.md has setup and the roadmap; this file has the decisions and how to work
   through `android::Logcat`.
 - **Sliding sync required** (MSC4186). Encryption via matrix-sdk; key backup download
   only after a decryption failure (`BackupDownloadStrategy::AfterDecryptionFailure`).
+- **Opening the app offline keeps the session**: `session.json` keeps the
+  server's sliding sync version from the login, so restoring builds the client
+  without asking `/versions` (which failed offline and sent the user to the
+  login screen); older files ask, and fall back to Synapse's version.
 - **Secrets in the OS keyring** (keyring-core per platform); `session.json` keeps
   only non-secret data, with a file fallback when no keyring exists.
 - **Security banner**: "confirm it's you" while the session isn't verified; ask for
