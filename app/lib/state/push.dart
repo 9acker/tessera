@@ -239,7 +239,10 @@ class PushService {
       if (n == null) return;
       final notifications =
           _session.notifications ??
-          (_headlessNotifications ??= NotificationController(client));
+          (_headlessNotifications ??= NotificationController(
+            client,
+            headless: true,
+          ));
       notifications.showPush(n);
     } catch (e) {
       debugPrint('push: could not show: $e');

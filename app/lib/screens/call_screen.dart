@@ -355,11 +355,13 @@ class IncomingCallCard extends StatelessWidget {
   final IncomingCalls calls;
   final GlobalKey<NavigatorState> navigator;
 
-  void _accept({required bool video}) {
-    final call = calls.accept(video: video);
+  Future<void> _accept({required bool video}) async {
+    final call = await calls.accept(video: video);
     final nav = navigator.currentState;
     if (call == null || nav == null) return;
-    nav.push(MaterialPageRoute<void>(builder: (_) => CallScreen(call: call)));
+    await nav.push(
+      MaterialPageRoute<void>(builder: (_) => CallScreen(call: call)),
+    );
   }
 
   @override
@@ -369,10 +371,85 @@ class IncomingCallCard extends StatelessWidget {
       builder: (context, _) {
         final r = calls.ringing;
         if (r == null) return const SizedBox.shrink();
+        if (calls.answerNow) {
+          // Answer tapped in the notification.
+          calls.answerNow = false;
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _accept(video: r.video),
+          );
+        }
         final what = r.video ? 'Video call' : 'Voice call';
         final where = r.roomName.isEmpty || r.roomName == r.senderName
             ? what
             : '$what · ${r.roomName}';
+        final avatar = InitialsAvatar(
+          name: r.senderName,
+          seed: r.senderId,
+          size: calls.overLockScreen ? 120 : 48,
+          image: r.senderAvatar,
+        );
+        final name = Text(
+          r.senderName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: calls.overLockScreen ? 28 : 16,
+          ),
+        );
+        final subtitle = Text(
+          where,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white70),
+        );
+        final decline = _RoundButton(
+          key: const ValueKey('decline-call'),
+          icon: Icons.call_end,
+          label: 'Decline',
+          color: const Color(0xFFE53935),
+          active: true,
+          onPressed: calls.decline,
+        );
+        final answer = _RoundButton(
+          key: const ValueKey('accept-call'),
+          icon: r.video ? Icons.videocam : Icons.call,
+          label: 'Answer',
+          color: const Color(0xFF2E7D32),
+          active: true,
+          onPressed: () => _accept(video: r.video),
+        );
+        if (calls.overLockScreen) {
+          // Over the lock screen: opaque, all of the screen, nothing behind
+          // it shows (the chats stay private until unlocked).
+          return SizedBox.expand(
+            key: const ValueKey('incoming-call'),
+            child: Material(
+              color: const Color(0xFF101214),
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    const Spacer(),
+                    avatar,
+                    const SizedBox(height: 24),
+                    name,
+                    const SizedBox(height: 8),
+                    subtitle,
+                    const Spacer(flex: 2),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 48),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [decline, answer],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
         return SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
@@ -387,54 +464,18 @@ class IncomingCallCard extends StatelessWidget {
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      InitialsAvatar(
-                        name: r.senderName,
-                        seed: r.senderId,
-                        size: 48,
-                        image: r.senderAvatar,
-                      ),
+                      avatar,
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              r.senderName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 16,
-                              ),
-                            ),
-                            Text(
-                              where,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white70),
-                            ),
-                          ],
+                          children: [name, subtitle],
                         ),
                       ),
-                      _RoundButton(
-                        key: const ValueKey('decline-call'),
-                        icon: Icons.call_end,
-                        label: 'Decline',
-                        color: const Color(0xFFE53935),
-                        active: true,
-                        onPressed: calls.decline,
-                      ),
+                      decline,
                       const SizedBox(width: 12),
-                      _RoundButton(
-                        key: const ValueKey('accept-call'),
-                        icon: r.video ? Icons.videocam : Icons.call,
-                        label: 'Answer',
-                        color: const Color(0xFF2E7D32),
-                        active: true,
-                        onPressed: () => _accept(video: r.video),
-                      ),
+                      answer,
                     ],
                   ),
                 ),

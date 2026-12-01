@@ -113,10 +113,11 @@ class SessionController extends ChangeNotifier {
     client = null;
     media = null;
     downloads = null;
-    notifications?.dispose();
-    notifications = null;
+    // Calls first: they listen to the notifications.
     incomingCalls?.dispose();
     incomingCalls = null;
+    notifications?.dispose();
+    notifications = null;
     await CallController.current.value?.hangUp();
     packUsage?.close();
     packUsage = null;
@@ -149,7 +150,7 @@ class SessionController extends ChangeNotifier {
       cacheDir: _savePackUsage ? () async => mediaDir : null,
     );
     notifications = NotificationController(c, settings: settings);
-    incomingCalls = IncomingCalls(c);
+    incomingCalls = IncomingCalls(c, notifications: notifications);
     security = SecurityController(c);
     status = SessionStatus.loggedIn;
     notifyListeners();

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,12 +10,99 @@ import '../src/rust/api/client.dart';
 import '../src/rust/api/notifications.dart';
 import 'settings.dart';
 
+/// An incoming call's notification, or what the user did with it.
+@immutable
+class CallNotice {
+  const CallNotice({
+    required this.roomId,
+    required this.eventId,
+    required this.roomName,
+    required this.senderId,
+    required this.senderName,
+    required this.video,
+    required this.expiresAt,
+    this.action = CallNoticeAction.open,
+  });
+
+  final String roomId;
+
+  /// The ring (`m.rtc.notification`), what a decline refers to.
+  final String eventId;
+  final String roomName;
+  final String senderId;
+  final String senderName;
+  final bool video;
+
+  /// Stops ringing then (ms since the epoch).
+  final int expiresAt;
+  final CallNoticeAction action;
+
+  CallNotice withAction(CallNoticeAction a) => CallNotice(
+    roomId: roomId,
+    eventId: eventId,
+    roomName: roomName,
+    senderId: senderId,
+    senderName: senderName,
+    video: video,
+    expiresAt: expiresAt,
+    action: a,
+  );
+
+  static const _prefix = 'call|';
+
+  /// As a notification payload (the Android side only looks at the prefix).
+  String toPayload() =>
+      _prefix +
+      jsonEncode({
+        'room': roomId,
+        'event': eventId,
+        'roomName': roomName,
+        'sender': senderId,
+        'senderName': senderName,
+        'video': video,
+        'expires': expiresAt,
+      });
+
+  static CallNotice? fromPayload(String? payload, String? actionId) {
+    if (payload == null || !payload.startsWith(_prefix)) return null;
+    try {
+      final m = jsonDecode(payload.substring(_prefix.length)) as Map;
+      return CallNotice(
+        roomId: m['room'] as String,
+        eventId: m['event'] as String,
+        roomName: m['roomName'] as String,
+        senderId: m['sender'] as String,
+        senderName: m['senderName'] as String,
+        video: m['video'] as bool,
+        expiresAt: m['expires'] as int,
+        action: switch (actionId) {
+          'answer' => CallNoticeAction.answer,
+          'decline' => CallNoticeAction.decline,
+          _ => CallNoticeAction.open,
+        },
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+enum CallNoticeAction { open, answer, decline }
+
 /// Shows and removes system notifications. Tests replace [instance].
 abstract class NotificationPlatform {
   static NotificationPlatform instance = SystemNotifications();
 
-  /// [onOpen] gets the room ID of a clicked notification.
-  Future<void> init(void Function(String roomId) onOpen);
+  /// [onOpen] gets the room ID of a clicked notification, [onCall] what the
+  /// user did with a call's (also when that started the app).
+  Future<void> init(
+    void Function(String roomId) onOpen, {
+    void Function(CallNotice call)? onCall,
+  });
+
+  /// An incoming call: rings (on Android with the ringtone until answered,
+  /// over the lock screen) with Answer and Decline.
+  Future<void> showCall({required int id, required CallNotice call});
 
   Future<void> show({
     required int id,
@@ -33,7 +122,20 @@ class SystemNotifications implements NotificationPlatform {
   bool _ready = false;
 
   @override
-  Future<void> init(void Function(String roomId) onOpen) async {
+  Future<void> init(
+    void Function(String roomId) onOpen, {
+    void Function(CallNotice call)? onCall,
+  }) async {
+    void respond(NotificationResponse r) {
+      final call = CallNotice.fromPayload(r.payload, r.actionId);
+      if (call != null) {
+        onCall?.call(call);
+        return;
+      }
+      final room = r.payload;
+      if (room != null && room.isNotEmpty) onOpen(room);
+    }
+
     try {
       _ready =
           await _plugin.initialize(
@@ -48,12 +150,15 @@ class SystemNotifications implements NotificationPlatform {
                 guid: '6f2b9d4e-2a7c-4c1e-9b8a-3d5e7f1a2c4b',
               ),
             ),
-            onDidReceiveNotificationResponse: (r) {
-              final room = r.payload;
-              if (room != null && room.isNotEmpty) onOpen(room);
-            },
+            onDidReceiveNotificationResponse: respond,
           ) ??
           false;
+      // Started by tapping a notification (or by a call's full-screen intent).
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      final response = launch?.notificationResponse;
+      if (launch?.didNotificationLaunchApp == true && response != null) {
+        respond(response);
+      }
       if (Platform.isAndroid) {
         await _plugin
             .resolvePlatformSpecificImplementation<
@@ -108,6 +213,68 @@ class SystemNotifications implements NotificationPlatform {
   }
 
   @override
+  Future<void> showCall({required int id, required CallNotice call}) async {
+    if (!_ready) return;
+    final what = call.video ? 'Video call' : 'Voice call';
+    final body = call.roomName.isEmpty || call.roomName == call.senderName
+        ? what
+        : '$what · ${call.roomName}';
+    final left = call.expiresAt - DateTime.now().millisecondsSinceEpoch;
+    if (left <= 0) return;
+    await _plugin.show(
+      id: id,
+      title: call.senderName,
+      body: body,
+      payload: call.toPayload(),
+      notificationDetails: NotificationDetails(
+        linux: const LinuxNotificationDetails(
+          category: LinuxNotificationCategory.imReceived,
+          urgency: LinuxNotificationUrgency.critical,
+          defaultActionName: 'Open',
+        ),
+        macOS: DarwinNotificationDetails(threadIdentifier: call.roomId),
+        iOS: DarwinNotificationDetails(threadIdentifier: call.roomId),
+        android: AndroidNotificationDetails(
+          'incoming_calls',
+          'Incoming calls',
+          channelDescription: 'Rings with your ringtone when someone calls',
+          importance: Importance.max,
+          priority: Priority.max,
+          category: AndroidNotificationCategory.call,
+          // Over the lock screen, waking it; the app then shows its own
+          // ringing page (never the chats) before it appears there.
+          fullScreenIntent: true,
+          ongoing: true,
+          autoCancel: false,
+          timeoutAfter: left,
+          sound: const UriAndroidNotificationSound(
+            'content://settings/system/ringtone',
+          ),
+          audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+          enableVibration: true,
+          vibrationPattern: Int64List.fromList([0, 1000, 1000]),
+          // FLAG_INSISTENT: the sound repeats until answered or cancelled.
+          additionalFlags: Int32List.fromList([4]),
+          actions: const [
+            AndroidNotificationAction(
+              'decline',
+              'Decline',
+              showsUserInterface: true,
+              cancelNotification: true,
+            ),
+            AndroidNotificationAction(
+              'answer',
+              'Answer',
+              showsUserInterface: true,
+              cancelNotification: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
   Future<void> cancel(int id) async {
     if (_ready) await _plugin.cancel(id: id);
   }
@@ -120,9 +287,13 @@ class NotificationController {
     this._client, {
     NotificationPlatform? platform,
     this.settings,
+    this.headless = false,
   }) : _platform = platform ?? NotificationPlatform.instance {
     _start();
   }
+
+  /// Running for a push without UI: nothing is on screen.
+  final bool headless;
 
   final TesseraClient _client;
   final NotificationPlatform _platform;
@@ -134,6 +305,9 @@ class NotificationController {
 
   /// A clicked notification's room; the chat list opens it.
   final openRequests = ValueNotifier<String?>(null);
+
+  /// What the user did with a call's notification; incoming calls handle it.
+  final callRequests = ValueNotifier<CallNotice?>(null);
 
   /// Lines shown per chat (newest last), until the chat is opened.
   final _lines = <String, List<String>>{};
@@ -159,9 +333,14 @@ class NotificationController {
       },
     );
     _focused =
-        WidgetsBinding.instance.lifecycleState == null ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    await _platform.init((room) => openRequests.value = room);
+        !headless &&
+        (WidgetsBinding.instance.lifecycleState == null ||
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed);
+    await _platform.init(
+      (room) => openRequests.value = room,
+      onCall: (call) => callRequests.value = call,
+    );
     _sub = _client.watchNotifications().listen(
       _show,
       onError: (Object e) => debugPrint('notifications: $e'),
@@ -177,6 +356,9 @@ class NotificationController {
     return h;
   }
 
+  /// The call notification's ID per chat (apart from its messages').
+  static int callIdFor(String roomId) => idFor('call:$roomId');
+
   /// Event IDs shown already: a message can come both by sync and by push.
   final _seen = <String>{};
 
@@ -186,12 +368,27 @@ class NotificationController {
   void _show(NewNotification n) {
     if (settings?.notifications == false) return;
     if (_focused && n.roomId == _visibleRoom) return;
-    // A call ringing while the app is open: its card rings, no second alert.
-    if (_focused && n.isCall) return;
     final id = n.eventId;
     if (id != null) {
       if (!_seen.add(id)) return;
       if (_seen.length > 500) _seen.remove(_seen.first);
+    }
+    if (n.isCall) {
+      // While the app is open its card rings; no second alert.
+      if (_focused || id == null) return;
+      _platform.showCall(
+        id: callIdFor(n.roomId),
+        call: CallNotice(
+          roomId: n.roomId,
+          eventId: id,
+          roomName: n.roomName,
+          senderId: n.senderId,
+          senderName: n.senderName,
+          video: n.callVideo,
+          expiresAt: n.callExpiresAt.toInt(),
+        ),
+      );
+      return;
     }
     final String title;
     final String line;
@@ -218,6 +415,10 @@ class NotificationController {
     );
   }
 
+  /// Removes the chat's call notification (the ring is over, or rings in the
+  /// app now).
+  void clearCall(String roomId) => _platform.cancel(callIdFor(roomId));
+
   /// Removes the chat's notification (it was opened or read).
   void clear(String roomId) {
     if (_lines.remove(roomId) != null) _platform.cancel(idFor(roomId));
@@ -231,5 +432,6 @@ class NotificationController {
     }
     _lines.clear();
     openRequests.dispose();
+    callRequests.dispose();
   }
 }

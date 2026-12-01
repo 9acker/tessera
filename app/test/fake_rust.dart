@@ -827,14 +827,27 @@ late FakeNotifications notificationsShown;
 
 class FakeNotifications implements NotificationPlatform {
   void Function(String roomId)? onOpen;
+  void Function(CallNotice call)? onCall;
+
+  /// Call notification ID → the call, what's showing now.
+  final calls = <int, CallNotice>{};
 
   /// Notification ID → (title, body, roomId, sound), what's showing now.
   final showing =
       <int, ({String title, String body, String roomId, bool sound})>{};
 
   @override
-  Future<void> init(void Function(String roomId) onOpen) async =>
-      this.onOpen = onOpen;
+  Future<void> init(
+    void Function(String roomId) onOpen, {
+    void Function(CallNotice call)? onCall,
+  }) async {
+    this.onOpen = onOpen;
+    this.onCall = onCall;
+  }
+
+  @override
+  Future<void> showCall({required int id, required CallNotice call}) async =>
+      calls[id] = call;
 
   @override
   Future<void> show({
@@ -847,7 +860,10 @@ class FakeNotifications implements NotificationPlatform {
       showing[id] = (title: title, body: body, roomId: roomId, sound: sound);
 
   @override
-  Future<void> cancel(int id) async => showing.remove(id);
+  Future<void> cancel(int id) async {
+    showing.remove(id);
+    calls.remove(id);
+  }
 }
 
 /// A valid 1×1 PNG.

@@ -66,6 +66,45 @@ class CallPlatform {
 
   static const _service = MethodChannel('tessera/call_service');
 
+  /// Android: the phone is locked (the app may only show a call page over it).
+  static Future<bool> Function() isLocked = () => _ask<bool>('isLocked', false);
+
+  /// Android: shows the app over the lock screen (and wakes the screen), or
+  /// not any more. Only while a call rings or runs, with nothing else visible.
+  static Future<void> Function(bool on) showOverLockScreen = (on) =>
+      _ask<void>('overLockScreen', null, {'on': on});
+
+  /// Android: asks the user to unlock (fingerprint, PIN); true once unlocked.
+  static Future<bool> Function() unlock = () => _ask<bool>('unlock', true);
+
+  /// Android: moves the app to the background (after declining from the lock
+  /// screen or a notification).
+  static Future<void> Function() toBackground = () =>
+      _ask<void>('toBackground', null);
+
+  /// Android 14+: whether calls may ring over the lock screen (full-screen
+  /// intents need the user's permission there).
+  static Future<bool> Function() canRingWhenLocked = () =>
+      _ask<bool>('canRingWhenLocked', true);
+
+  /// Opens the system setting for [canRingWhenLocked].
+  static Future<void> Function() allowRingWhenLocked = () =>
+      _ask<void>('allowRingWhenLocked', null);
+
+  static Future<T> _ask<T>(
+    String method,
+    T otherwise, [
+    Map<String, Object?>? args,
+  ]) async {
+    if (!Platform.isAndroid) return otherwise;
+    try {
+      return (await _service.invokeMethod<T>(method, args)) ?? otherwise;
+    } catch (e) {
+      debugPrint('call: $method failed: $e');
+      return otherwise;
+    }
+  }
+
   static Future<void> _keepAlive(bool on, String title) async {
     if (!Platform.isAndroid) return;
     try {

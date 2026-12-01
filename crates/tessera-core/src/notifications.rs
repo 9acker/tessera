@@ -45,6 +45,10 @@ pub struct NewNotification {
     pub is_invite: bool,
     /// Someone calls: the app shows its own ringing card instead while open.
     pub is_call: bool,
+    /// For a call: with video.
+    pub call_video: bool,
+    /// For a call: ring until then (ms since the Unix epoch), else 0.
+    pub call_expires_at: u64,
     /// Milliseconds since the Unix epoch.
     pub timestamp: u64,
 }
@@ -98,7 +102,7 @@ async fn describe(
         return None;
     }
     let own = client.user_id()?;
-    let (sender, event_id, timestamp, body, is_invite, is_call) = match &notification.event {
+    let (sender, event_id, timestamp, body, is_invite, ring) = match &notification.event {
         RawAnySyncOrStrippedTimelineEvent::Sync(raw) => {
             let event = raw.deserialize().ok()?;
             if event.sender() == own || event.origin_server_ts() < since {
@@ -111,7 +115,7 @@ async fn describe(
                 event.origin_server_ts(),
                 body,
                 false,
-                is_ring(&event),
+                ring_info(&event),
             )
         }
         RawAnySyncOrStrippedTimelineEvent::Stripped(raw) => match raw.deserialize().ok()? {
@@ -119,7 +123,7 @@ async fn describe(
                 if m.content.membership == MembershipState::Invite && m.state_key == *own =>
             {
                 // Stripped events carry no timestamp: invitations always notify.
-                (m.sender, None, MilliSecondsSinceUnixEpoch::now(), "invited you".to_owned(), true, false)
+                (m.sender, None, MilliSecondsSinceUnixEpoch::now(), "invited you".to_owned(), true, None)
             }
             _ => return None,
         },
@@ -145,7 +149,9 @@ async fn describe(
         is_mention: notification.actions.iter().any(Action::is_highlight),
         is_noisy: tweak(|t| matches!(t, Tweak::Sound(_))),
         is_invite,
-        is_call,
+        is_call: ring.is_some(),
+        call_video: ring.is_some_and(|r| r.video),
+        call_expires_at: ring.map_or(0, |r| r.expires_at),
         timestamp: timestamp.0.into(),
     })
 }
@@ -175,13 +181,25 @@ async fn sender_profile(room: &Room, sender: &UserId, invite: bool) -> (String, 
 /// The text to show for an event, or `None` if it isn't worth a notification
 /// (edits, reactions, state changes).
 /// A call that rings (not just "started a call").
-pub(crate) fn is_ring(event: &AnySyncTimelineEvent) -> bool {
-    use matrix_sdk::ruma::events::rtc::notification::NotificationType;
-    matches!(
-        event,
-        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RtcNotification(SyncMessageLikeEvent::Original(n)))
-            if n.content.notification_type == NotificationType::Ring
-    )
+#[derive(Clone, Copy)]
+pub(crate) struct Ring {
+    pub video: bool,
+    /// ms since the Unix epoch.
+    pub expires_at: u64,
+}
+
+pub(crate) fn ring_info(event: &AnySyncTimelineEvent) -> Option<Ring> {
+    use matrix_sdk::ruma::events::rtc::notification::{CallIntent, NotificationType};
+    let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RtcNotification(
+        SyncMessageLikeEvent::Original(n),
+    )) = event
+    else {
+        return None;
+    };
+    (n.content.notification_type == NotificationType::Ring).then(|| Ring {
+        video: n.content.call_intent != Some(CallIntent::Audio),
+        expires_at: n.content.expiration_ts(n.origin_server_ts, None).get().into(),
+    })
 }
 
 pub(crate) fn message_text(event: &AnySyncTimelineEvent) -> Option<String> {

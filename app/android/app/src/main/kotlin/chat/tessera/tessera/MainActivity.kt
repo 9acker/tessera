@@ -1,6 +1,11 @@
 package chat.tessera.tessera
 
+import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
@@ -68,6 +73,50 @@ class MainActivity : FlutterActivity() {
                         }
                         vibrator?.cancel()
                         vibrateForCall()
+                        result.success(null)
+                    }
+                    "isLocked" -> {
+                        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                        result.success(keyguard.isKeyguardLocked)
+                    }
+                    "overLockScreen" -> {
+                        val on = call.argument<Boolean>("on") ?: false
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                            setShowWhenLocked(on)
+                            setTurnScreenOn(on)
+                        }
+                        result.success(null)
+                    }
+                    "unlock" -> {
+                        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                        if (!keyguard.isKeyguardLocked || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                            result.success(!keyguard.isKeyguardLocked)
+                        } else {
+                            keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+                                override fun onDismissSucceeded() = result.success(true)
+                                override fun onDismissCancelled() = result.success(false)
+                                override fun onDismissError() = result.success(false)
+                            })
+                        }
+                    }
+                    "toBackground" -> {
+                        moveTaskToBack(true)
+                        result.success(null)
+                    }
+                    "canRingWhenLocked" -> {
+                        val notifications = getSystemService(NotificationManager::class.java)
+                        result.success(
+                            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                                notifications.canUseFullScreenIntent(),
+                        )
+                    }
+                    "allowRingWhenLocked" -> {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            startActivity(
+                                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                                    .setData(Uri.parse("package:$packageName")),
+                            )
+                        }
                         result.success(null)
                     }
                     "silence" -> {

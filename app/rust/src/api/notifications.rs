@@ -24,6 +24,10 @@ pub struct NewNotification {
     pub is_invite: bool,
     /// Someone calls: while the app is open, its ringing card is enough.
     pub is_call: bool,
+    /// For a call: with video.
+    pub call_video: bool,
+    /// For a call: ring until then (ms since the Unix epoch), else 0.
+    pub call_expires_at: u64,
     /// Milliseconds since the Unix epoch.
     pub timestamp: u64,
 }
@@ -44,6 +48,8 @@ impl From<tessera_core::notifications::NewNotification> for NewNotification {
             is_noisy: n.is_noisy,
             is_invite: n.is_invite,
             is_call: n.is_call,
+            call_video: n.call_video,
+            call_expires_at: n.call_expires_at,
             timestamp: n.timestamp,
         }
     }

@@ -5483,6 +5483,8 @@ impl SseDecode for crate::api::notifications::NewNotification {
         let mut var_isNoisy = <bool>::sse_decode(deserializer);
         let mut var_isInvite = <bool>::sse_decode(deserializer);
         let mut var_isCall = <bool>::sse_decode(deserializer);
+        let mut var_callVideo = <bool>::sse_decode(deserializer);
+        let mut var_callExpiresAt = <u64>::sse_decode(deserializer);
         let mut var_timestamp = <u64>::sse_decode(deserializer);
         return crate::api::notifications::NewNotification {
             room_id: var_roomId,
@@ -5498,6 +5500,8 @@ impl SseDecode for crate::api::notifications::NewNotification {
             is_noisy: var_isNoisy,
             is_invite: var_isInvite,
             is_call: var_isCall,
+            call_video: var_callVideo,
+            call_expires_at: var_callExpiresAt,
             timestamp: var_timestamp,
         };
     }
@@ -6611,6 +6615,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::notifications::NewNotificatio
             self.is_noisy.into_into_dart().into_dart(),
             self.is_invite.into_into_dart().into_dart(),
             self.is_call.into_into_dart().into_dart(),
+            self.call_video.into_into_dart().into_dart(),
+            self.call_expires_at.into_into_dart().into_dart(),
             self.timestamp.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -7673,6 +7679,8 @@ impl SseEncode for crate::api::notifications::NewNotification {
         <bool>::sse_encode(self.is_noisy, serializer);
         <bool>::sse_encode(self.is_invite, serializer);
         <bool>::sse_encode(self.is_call, serializer);
+        <bool>::sse_encode(self.call_video, serializer);
+        <u64>::sse_encode(self.call_expires_at, serializer);
         <u64>::sse_encode(self.timestamp, serializer);
     }
 }

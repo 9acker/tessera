@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/calls.dart';
 import 'package:tessera/state/call.dart';
+import 'package:tessera/state/notifications.dart';
 import 'package:tessera/state/ringtone.dart';
 import 'package:tessera/state/session.dart';
 
@@ -83,6 +84,10 @@ void main() {
 
   late List<bool> keptAlive;
   late int ringing;
+  late bool locked;
+  late bool unlocks;
+  late List<bool> overLock;
+  late int toBackground;
 
   setUp(() {
     rust = installFakeRust();
@@ -90,6 +95,14 @@ void main() {
     keptAlive = [];
     CallPlatform.keepAlive = (on, title) async => keptAlive.add(on);
     ringing = 0;
+    locked = false;
+    unlocks = true;
+    overLock = [];
+    toBackground = 0;
+    CallPlatform.isLocked = () async => locked;
+    CallPlatform.unlock = () async => unlocks;
+    CallPlatform.showOverLockScreen = (on) async => overLock.add(on);
+    CallPlatform.toBackground = () async => toBackground++;
     Ringtone.start = () async => ringing++;
     Ringtone.stop = () async => ringing--;
     CallPlatform.connect =
@@ -369,6 +382,96 @@ void main() {
       expiresAt: BigInt.from(DateTime.now().millisecondsSinceEpoch + inMs),
     );
     final card = find.byKey(const ValueKey('incoming-call'));
+
+    CallNotice notice(CallNoticeAction action, {String id = r'$ring'}) =>
+        CallNotice(
+          roomId: '!family:example.org',
+          eventId: id,
+          roomName: 'Family',
+          senderId: '@bob:example.org',
+          senderName: 'Bob',
+          video: true,
+          expiresAt: DateTime.now().millisecondsSinceEpoch + 30000,
+          action: action,
+        );
+
+    testWidgets('tapping the call notification shows the ringing card', (
+      tester,
+    ) async {
+      await home(tester);
+      notificationsShown.onCall!(notice(CallNoticeAction.open));
+      await settle(tester);
+      expect(card, findsOneWidget);
+      expect(ringing, 1);
+
+      rust.client.rings.add(ring());
+      await settle(tester);
+      expect(ringing, 1, reason: 'by sync too, it rings once');
+      await tester.tap(find.byKey(const ValueKey('decline-call')));
+      await settle(tester);
+    });
+
+    testWidgets('Answer in the notification joins at once', (tester) async {
+      await home(tester);
+      notificationsShown.onCall!(notice(CallNoticeAction.answer));
+      await settle(tester);
+      await settle(tester);
+      expect(card, findsNothing);
+      expect(rust.client.calls.single.video, isTrue);
+      expect(find.text('You'), findsOneWidget, reason: 'the call screen');
+      await hangUp(tester);
+    });
+
+    testWidgets('Decline in the notification declines, back to before', (
+      tester,
+    ) async {
+      await home(tester);
+      notificationsShown.onCall!(notice(CallNoticeAction.decline));
+      await settle(tester);
+      expect(card, findsNothing);
+      expect(rust.client.declinedRings, [r'$ring']);
+      expect(toBackground, 1);
+    });
+
+    testWidgets('over the lock screen: the whole screen, unlock to answer', (
+      tester,
+    ) async {
+      locked = true;
+      await home(tester);
+      rust.client.rings.add(ring(video: true));
+      await settle(tester);
+      expect(
+        tester.getSize(card),
+        tester.view.physicalSize / tester.view.devicePixelRatio,
+        reason: 'nothing of the chats shows',
+      );
+      expect(overLock, [true]);
+
+      unlocks = false;
+      await tester.tap(find.byKey(const ValueKey('accept-call')));
+      await settle(tester);
+      expect(card, findsOneWidget, reason: 'not unlocked: still ringing');
+      expect(rust.client.calls, isEmpty);
+
+      unlocks = true;
+      await tester.tap(find.byKey(const ValueKey('accept-call')));
+      await settle(tester);
+      expect(rust.client.calls, hasLength(1));
+      expect(overLock, [true, false]);
+      await hangUp(tester);
+    });
+
+    testWidgets('a ring that ends lets go of the lock screen', (tester) async {
+      locked = true;
+      await home(tester);
+      rust.client.rings.add(ring(inMs: 1000));
+      await settle(tester);
+      expect(overLock, [true]);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      expect(card, findsNothing);
+      expect(overLock, [true, false]);
+    });
 
     testWidgets('answering joins the call', (tester) async {
       await home(tester);

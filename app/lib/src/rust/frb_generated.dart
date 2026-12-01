@@ -4654,8 +4654,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   NewNotification dco_decode_new_notification(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return NewNotification(
       roomId: dco_decode_String(arr[0]),
       eventId: dco_decode_opt_String(arr[1]),
@@ -4670,7 +4670,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isNoisy: dco_decode_bool(arr[10]),
       isInvite: dco_decode_bool(arr[11]),
       isCall: dco_decode_bool(arr[12]),
-      timestamp: dco_decode_u_64(arr[13]),
+      callVideo: dco_decode_bool(arr[13]),
+      callExpiresAt: dco_decode_u_64(arr[14]),
+      timestamp: dco_decode_u_64(arr[15]),
     );
   }
 
@@ -5863,6 +5865,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_isNoisy = sse_decode_bool(deserializer);
     var var_isInvite = sse_decode_bool(deserializer);
     var var_isCall = sse_decode_bool(deserializer);
+    var var_callVideo = sse_decode_bool(deserializer);
+    var var_callExpiresAt = sse_decode_u_64(deserializer);
     var var_timestamp = sse_decode_u_64(deserializer);
     return NewNotification(
       roomId: var_roomId,
@@ -5878,6 +5882,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       isNoisy: var_isNoisy,
       isInvite: var_isInvite,
       isCall: var_isCall,
+      callVideo: var_callVideo,
+      callExpiresAt: var_callExpiresAt,
       timestamp: var_timestamp,
     );
   }
@@ -7160,6 +7166,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.isNoisy, serializer);
     sse_encode_bool(self.isInvite, serializer);
     sse_encode_bool(self.isCall, serializer);
+    sse_encode_bool(self.callVideo, serializer);
+    sse_encode_u_64(self.callExpiresAt, serializer);
     sse_encode_u_64(self.timestamp, serializer);
   }
 

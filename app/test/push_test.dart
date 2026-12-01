@@ -94,6 +94,8 @@ NewNotification note(String body) => NewNotification(
   isNoisy: false,
   isInvite: false,
   isCall: false,
+  callVideo: false,
+  callExpiresAt: BigInt.zero,
   timestamp: BigInt.zero,
 );
 

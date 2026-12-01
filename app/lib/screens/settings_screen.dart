@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/account.dart';
 import '../src/rust/api/members.dart';
+import '../state/call.dart' show CallPlatform;
 import '../state/files.dart';
 import '../state/session.dart';
 import '../widgets/about.dart';
@@ -239,6 +240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           if (_session.push != null) _PushTile(session: _session),
+          const _LockScreenCallsTile(),
           const Divider(height: 24),
           ListTile(
             leading: Icon(Icons.logout, color: scheme.error),
@@ -268,6 +270,53 @@ class _Section extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       ),
+    );
+  }
+}
+
+/// Android 14+: calls ring over the lock screen only once the user allows
+/// full-screen notifications. Shown while that's missing.
+class _LockScreenCallsTile extends StatefulWidget {
+  const _LockScreenCallsTile();
+
+  @override
+  State<_LockScreenCallsTile> createState() => _LockScreenCallsTileState();
+}
+
+class _LockScreenCallsTileState extends State<_LockScreenCallsTile> {
+  bool _allowed = true;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Checked again on return from the system setting.
+    _lifecycle = AppLifecycleListener(onResume: _check);
+    _check();
+  }
+
+  Future<void> _check() async {
+    final allowed = await CallPlatform.canRingWhenLocked();
+    if (mounted && allowed != _allowed) setState(() => _allowed = allowed);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_allowed) return const SizedBox.shrink();
+    return ListTile(
+      key: const ValueKey('allow-lock-screen-calls'),
+      leading: const Icon(Icons.ring_volume_outlined),
+      title: const Text('Calls on the lock screen'),
+      subtitle: const Text(
+        'Off: calls only show as a notification. Tap to allow.',
+      ),
+      onTap: CallPlatform.allowRingWhenLocked,
     );
   }
 }

@@ -5,8 +5,9 @@
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
-    <!-- Incoming calls vibrate like calls. -->
+    <!-- Incoming calls vibrate like calls, and ring over the lock screen. -->
     <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <!-- CallService: microphone and camera keep working in the background. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
