@@ -179,7 +179,8 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   the next share.
 - **Attachment confirmation**: phones (< 600 dp wide) get a full-screen page
   (preview takes what the keyboard leaves, caption + round send button at the
-  bottom, "HD" toggle for original quality in the app bar), wider screens a
+  bottom, keyboard up at once, "HD" toggle for original quality in the app
+  bar), wider screens a
   dialog. A dialog had no room above a phone's keyboard. Filled buttons are
   full width by theme (login and the like); dialogs use `dialogFilledButton`.
 - **Cropping photos before sending**: the attachment dialog (also for shares)

@@ -123,7 +123,7 @@ class _AttachmentDialogState extends State<_AttachmentDialog> {
   Widget _captionField({InputDecoration? decoration}) => TextField(
     key: const ValueKey('caption'),
     controller: _caption,
-    autofocus: !widget.fullScreen,
+    autofocus: true,
     minLines: 1,
     maxLines: 4,
     textCapitalization: TextCapitalization.sentences,
