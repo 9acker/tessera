@@ -11,7 +11,7 @@ import android.webkit.MimeTypeMap
 import java.io.File
 
 /**
- * Receives pictures shared from other apps ("Share" → Tessera). Dart can't read
+ * Receives photos and videos shared from other apps ("Share" → Tessera). Dart can't read
  * `content://` URIs and our read permission only lasts as long as this activity, so
  * the files are copied into the cache first; then [MainActivity] gets their paths
  * (one instance: shares must not start a second app with its own engine).

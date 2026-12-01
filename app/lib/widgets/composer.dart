@@ -255,10 +255,14 @@ class _ComposerState extends State<Composer> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final typed = _text.text;
-      final caption = await confirmAttachments(context, paths, caption: typed);
-      if (caption == null) return;
+      final confirmed = await confirmAttachments(
+        context,
+        paths,
+        caption: typed,
+      );
+      if (confirmed == null) return;
       if (_text.text == typed) _text.clear();
-      await c.sendFiles(paths, caption: caption);
+      await c.sendFiles(confirmed.paths, caption: confirmed.caption);
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(content: Text('Could not send the file: $e')),

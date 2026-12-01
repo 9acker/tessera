@@ -9,6 +9,27 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`
 
+/// Turns and crops the photo at `path` (as chosen in the editor) into a new file
+/// in `dir`; returns its path. `quarter_turns` clockwise first, then the kept
+/// area as fractions of the turned photo.
+Future<String> editImage({
+  required String path,
+  required String dir,
+  required int quarterTurns,
+  required double left,
+  required double top,
+  required double width,
+  required double height,
+}) => RustLib.instance.api.crateApiTimelineEditImage(
+  path: path,
+  dir: dir,
+  quarterTurns: quarterTurns,
+  left: left,
+  top: top,
+  width: width,
+  height: height,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ChatTimeline>>
 abstract class ChatTimeline implements RustOpaqueInterface {
   Future<void> delete({required String key});

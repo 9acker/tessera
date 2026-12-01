@@ -307,6 +307,33 @@ pub struct ChatMessage {
     pub read_by: Vec<Reader>,
 }
 
+/// Turns and crops the photo at `path` (as chosen in the editor) into a new file
+/// in `dir`; returns its path. `quarter_turns` clockwise first, then the kept
+/// area as fractions of the turned photo.
+pub async fn edit_image(
+    path: String,
+    dir: String,
+    quarter_turns: u8,
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+) -> Result<String> {
+    let edit = tessera_core::attachments::ImageEdit { quarter_turns, left, top, width, height };
+    on_runtime(async move {
+        let out = tokio::task::spawn_blocking(move || {
+            tessera_core::attachments::edit_image_file(
+                std::path::Path::new(&path),
+                std::path::Path::new(&dir),
+                edit,
+            )
+        })
+        .await??;
+        Ok(out.to_string_lossy().into_owned())
+    })
+    .await
+}
+
 /// What the app's player found out about a video or audio file to send.
 pub struct MediaPreview {
     /// A frame of the video (JPEG).

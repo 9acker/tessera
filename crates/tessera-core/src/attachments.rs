@@ -174,6 +174,61 @@ fn prepare_image(bytes: &[u8], format: ImageFormat) -> Result<(Vec<u8>, u32, u32
     Ok((cleaned, width, height, thumbnail))
 }
 
+/// A crop (and turn) chosen in the app's editor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ImageEdit {
+    /// Quarter turns clockwise, applied to the upright photo before cropping.
+    pub quarter_turns: u8,
+    /// The kept area as fractions (0..1) of the turned photo.
+    pub left: f64,
+    pub top: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// Applies `edit` to the photo at `src` and writes the result into `dir` under
+/// the same name (`.png` unless it was a JPEG); returns its path. JPEGs stay JPEG (quality 95),
+/// everything else becomes PNG (lossless). Animated GIFs would lose their
+/// animation: the app doesn't offer editing for them.
+pub fn edit_image_file(src: &Path, dir: &Path, edit: ImageEdit) -> Result<PathBuf> {
+    let bytes = std::fs::read(src).with_context(|| format!("could not read {}", src.display()))?;
+    let format = image_format(&bytes).context("not a photo")?;
+    let mut decoder = ImageReader::with_format(Cursor::new(&bytes), format).into_decoder()?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    image = match edit.quarter_turns % 4 {
+        1 => image.rotate90(),
+        2 => image.rotate180(),
+        3 => image.rotate270(),
+        _ => image,
+    };
+    let fraction = |v: f64| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+    // Start and length in pixels along one side, at least one pixel, inside it.
+    let span = |start: f64, len: f64, side: u32| {
+        let (start, len) = (fraction(start), fraction(len));
+        let first = ((start * f64::from(side)).round() as u32).min(side - 1);
+        let len = ((len.min(1.0 - start) * f64::from(side)).round() as u32).clamp(1, side - first);
+        (first, len)
+    };
+    let (x, cw) = span(edit.left, edit.width, image.width());
+    let (y, ch) = span(edit.top, edit.height, image.height());
+    let image = image.crop_imm(x, y, cw, ch);
+
+    let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "photo".into());
+    let (data, ext) = if format == ImageFormat::Jpeg {
+        (encode_jpeg(&image, 95)?, "jpg")
+    } else {
+        let mut out = Vec::new();
+        image.write_to(&mut Cursor::new(&mut out), ImageFormat::Png)?;
+        (out, "png")
+    };
+    std::fs::create_dir_all(dir)?;
+    let target = unused_path(dir, &safe_filename(&format!("{stem}.{ext}")));
+    std::fs::write(&target, data).with_context(|| format!("could not write {}", target.display()))?;
+    Ok(target)
+}
+
 fn encode_jpeg(image: &DynamicImage, quality: u8) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     JpegEncoder::new_with_quality(&mut out, quality).encode_image(&image.to_rgb8())?;
@@ -376,6 +431,28 @@ mod tests {
         let p = prepare(png, "clear.png").unwrap();
         assert_eq!(p.mime, mime::IMAGE_PNG);
         assert_eq!(p.thumbnail.unwrap().content_type, mime::IMAGE_PNG, "transparency is kept");
+    }
+
+    #[test]
+    fn edited_photos_are_turned_and_cropped() {
+        let dir = std::env::temp_dir().join(format!("tessera-edit-{}", std::process::id()));
+        let src = dir.join("photo.jpg");
+        std::fs::create_dir_all(&dir).unwrap();
+        // 400×200 stored, EXIF "rotate 90° clockwise": upright 200×400.
+        std::fs::write(&src, with_exif(jpeg(400, 200), 6)).unwrap();
+        let edit = ImageEdit { quarter_turns: 1, left: 0.25, top: 0.0, width: 0.5, height: 0.5 };
+        let out = edit_image_file(&src, &dir.join("out"), edit).unwrap();
+        assert_eq!(out.file_name().unwrap(), "photo.jpg", "the name stays");
+        let bytes = std::fs::read(&out).unwrap();
+        assert!(!has_exif(&bytes));
+        // Turned once more: 400×200; a quarter-wide, half-high window of it.
+        let image = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((image.width(), image.height()), (200, 100));
+        // Out-of-range values stay inside the photo.
+        let edit = ImageEdit { quarter_turns: 0, left: 0.9, top: -1.0, width: 5.0, height: f64::NAN };
+        let image = image::open(edit_image_file(&src, &dir, edit).unwrap()).unwrap();
+        assert_eq!((image.width(), image.height()), (20, 1));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

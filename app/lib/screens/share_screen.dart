@@ -33,21 +33,13 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
     super.dispose();
   }
 
-  String get _what {
-    final n = widget.paths.length;
-    final photos = widget.paths.every(looksLikePhoto);
-    return photos
-        ? (n == 1 ? 'photo' : '$n photos')
-        : (n == 1 ? 'file' : '$n files');
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         leading: const CloseButton(),
-        title: Text('Send $_what to…'),
+        title: Text('Send ${describeAttachments(widget.paths)} to…'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
           child: Padding(
