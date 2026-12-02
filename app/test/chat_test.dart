@@ -246,6 +246,23 @@ void main() {
       await tester.pump(const Duration(seconds: 60));
       expect(t.olderLoads, 3, reason: 'no more retries once it worked');
     });
+
+    testWidgets('a failed load of older messages says so, with a retry', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      rust.client.timelines['!family:example.org'] = FakeTimeline()
+        ..olderFailures = 1;
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      expect(find.text('Couldn’t load older messages'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await settle(tester);
+      expect(t.olderLoads, 2);
+      expect(find.text('Couldn’t load older messages'), findsNothing);
+      await tester.pump(const Duration(seconds: 60));
+      expect(t.olderLoads, 2, reason: 'the pending retry was dropped');
+    });
   });
 
   group('composer', () {

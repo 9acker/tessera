@@ -79,6 +79,11 @@ class FakeRust implements RustLibApi {
   }) => that.watchRooms();
 
   @override
+  Stream<bool> crateApiClientTesseraClientWatchOnline({
+    required TesseraClient that,
+  }) => that.watchOnline();
+
+  @override
   List<UnicodeEmoji> crateApiEmojiStandardEmojis() => fakeStandardEmoji;
 
   @override
@@ -134,6 +139,12 @@ class FakeClient implements TesseraClient {
 
   @override
   String userId() => '@alice:example.org';
+
+  /// Whether the server is reachable, as the sync reports it.
+  final online = StreamController<bool>.broadcast();
+
+  @override
+  Stream<bool> watchOnline() => online.stream;
 
   @override
   Stream<List<ChatListEntry>> watchRooms() {

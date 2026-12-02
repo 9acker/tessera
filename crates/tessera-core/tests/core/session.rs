@@ -191,3 +191,33 @@ async fn legacy_session_files_are_migrated() {
     assert!(stored.get("session").is_none(), "old layout must be gone: {stored}");
     assert_eq!(stored["secrets"]["file"]["access_token"], "legacy-token");
 }
+
+#[tokio::test]
+async fn reports_when_the_server_cannot_be_reached() {
+    let server = server_with_sliding_sync().await;
+    server.mock_login().ok().mount().await;
+    let dir = tempfile::tempdir().unwrap();
+    let tessera = Tessera::login_password(dir.path(), &server.uri(), "example", "pw").await.unwrap();
+
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let watcher = std::sync::Arc::new(tessera);
+    let watching = tokio::spawn({
+        let watcher = watcher.clone();
+        async move {
+            watcher
+                .watch_online(|online| match tx.send(online) {
+                    Ok(()) => std::ops::ControlFlow::Continue(()),
+                    Err(_) => std::ops::ControlFlow::Break(()),
+                })
+                .await
+        }
+    });
+    assert_eq!(rx.recv().await, Some(true), "not syncing yet: nothing to report");
+
+    drop(server); // the connection is refused from now on
+    watcher.start_sync().await;
+    let next = tokio::time::timeout(std::time::Duration::from_secs(20), rx.recv()).await;
+    assert_eq!(next.expect("offline in time"), Some(false));
+    watcher.stop_sync().await;
+    watching.abort();
+}

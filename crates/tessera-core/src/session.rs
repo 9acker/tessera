@@ -251,6 +251,30 @@ impl Tessera {
         self.sync.stop().await;
     }
 
+    /// Calls `on_change` with whether the server is reachable, as far as the
+    /// sync knows (it retries by itself while not), first with the current
+    /// value, then on every change, until it returns [`ControlFlow::Break`].
+    /// A paused sync (app in the background) counts as reachable.
+    pub async fn watch_online(&self, mut on_change: impl FnMut(bool) -> std::ops::ControlFlow<()>) {
+        use matrix_sdk_ui::sync_service::State;
+        let mut states = self.sync.state();
+        let mut state = states.get();
+        let mut last = None;
+        loop {
+            let online = !matches!(state, State::Offline | State::Error(_));
+            if last != Some(online) {
+                last = Some(online);
+                if on_change(online).is_break() {
+                    return;
+                }
+            }
+            match states.next().await {
+                Some(next) => state = next,
+                None => return,
+            }
+        }
+    }
+
     /// Logs out on the server and deletes all local data of this account.
     ///
     /// The instance must not be used afterwards.

@@ -59,6 +59,9 @@ class TimelineController extends ChangeNotifier {
   final List<TimelineRow> rows = [];
   bool loaded = false;
   bool loadingOlder = false;
+
+  /// The last try to load older messages failed (it's retried by itself).
+  bool olderFailed = false;
   bool reachedStart = false;
   String? error;
   ComposerMode mode = const Composing();
@@ -261,8 +264,10 @@ class TimelineController extends ChangeNotifier {
     try {
       reachedStart = await t.loadOlder(count: 30);
       _olderFailures = 0;
+      olderFailed = false;
     } catch (e) {
       debugPrint('load older failed: $e');
+      olderFailed = true;
       if (!_disposed) {
         // 2, 4, 8, 16, then every 30 s while the chat is open.
         final wait = Duration(seconds: min(30, 2 << _olderFailures));

@@ -120,6 +120,11 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   every request (older messages, receipts, sync) sat on the dead connection
   until its 30 s timeout. Loading older messages retries by itself (2 s … 30 s),
   since a chat too short to scroll never asks again.
+- **"No connection" bar** (`ConnectionController`, `OfflineBar`): from the
+  sync's state (`watch_online`: offline or failed), shown after 3 s so a sync
+  restarting after an error doesn't flash it; above everything, like the
+  ongoing-call bar (only the topmost bar pads for the status bar). A failed
+  load of older messages says so in the chat, with "Try again".
 - **Sliding sync required** (MSC4186). Encryption via matrix-sdk; key backup download
   only after a decryption failure (`BackupDownloadStrategy::AfterDecryptionFailure`).
 - **Opening the app offline keeps the session**: `session.json` keeps the

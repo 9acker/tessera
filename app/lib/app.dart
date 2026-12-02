@@ -6,6 +6,8 @@ import 'screens/call_screen.dart';
 import 'screens/chat_list_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/security_screens.dart';
+import 'state/call.dart';
+import 'state/connection.dart';
 import 'state/files.dart';
 import 'state/pack_usage.dart';
 import 'state/security.dart';
@@ -77,10 +79,23 @@ class _TesseraAppState extends State<TesseraApp> {
               child: content,
             );
           }
+          final connection = session.connection;
+          final below = content;
           content = Column(
             children: [
-              OngoingCallBar(navigator: _navigator),
-              Expanded(child: content),
+              if (connection != null) OfflineBar(connection: connection),
+              // Only the topmost bar pads for the status bar.
+              _BelowBar(
+                connection: connection,
+                child: OngoingCallBar(navigator: _navigator),
+              ),
+              Expanded(
+                child: _BelowBar(
+                  connection: connection,
+                  call: true,
+                  child: below,
+                ),
+              ),
             ],
           );
           final incoming = session.incomingCalls;
@@ -177,4 +192,43 @@ class _Splash extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       const Scaffold(body: Center(child: CircularProgressIndicator()));
+}
+
+/// [child] without the status bar's padding while a bar above it (offline,
+/// ongoing call when [call]) already covers the status bar.
+class _BelowBar extends StatelessWidget {
+  const _BelowBar({
+    required this.connection,
+    required this.child,
+    this.call = false,
+  });
+
+  final ConnectionController? connection;
+  final bool call;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final connection = this.connection;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ?connection,
+        if (call) CallController.current,
+        if (call) CallScreen.shown,
+      ]),
+      builder: (context, _) {
+        final covered =
+            (connection?.offline ?? false) ||
+            (call &&
+                CallController.current.value != null &&
+                CallScreen.shown.value == 0);
+        if (!covered) return child;
+        return MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: child,
+        );
+      },
+    );
+  }
 }
