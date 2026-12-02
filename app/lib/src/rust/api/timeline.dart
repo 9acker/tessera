@@ -33,6 +33,9 @@ Future<String> editImage({
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ChatTimeline>>
 abstract class ChatTimeline implements RustOpaqueInterface {
+  /// The chat was closed: ends [`ChatTimeline::watch_packs`].
+  void close();
+
   Future<void> delete({required String key});
 
   Future<void> editText({required String key, required String body});
@@ -89,6 +92,10 @@ abstract class ChatTimeline implements RustOpaqueInterface {
   /// First emits a `reset` with the current items, then every change. Stops when
   /// the Dart stream is cancelled.
   Stream<List<TimelineChange>> watch();
+
+  /// Emits the reloaded packs whenever they may have changed (a pack added
+  /// or edited while the chat is open). Ends with [`ChatTimeline::close`].
+  Stream<List<ImagePack>> watchPacks();
 
   /// Emits the names of people typing in this chat (not the user).
   Stream<List<String>> watchTyping();

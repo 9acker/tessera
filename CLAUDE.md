@@ -147,7 +147,10 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   Own pack creation/editing is postponed. Sending never waits for packs to
   load (legacy packs come from the server): cached packs are used, a refresh
   keeps the old ones meanwhile, and with none loaded only a message with `:`
-  waits, at most 2 s.
+  waits, at most 2 s. An open chat reloads its packs when a pack event arrives
+  for it, a space or a room whose pack it offers, or the enabled-everywhere
+  list changes (`RoomTimeline::watch_packs`, ended by `close`). Copies of a
+  pack (same images, or same name and shortcodes) show once (`merge_packs`).
 - **Sticker/animation performance**: `FrameCache` decodes once at display size
   (boxes rounded up to 16 px; a decode up to 1.5× larger, or at the image's own
   size, serves smaller boxes), at most 2 decodes at a time, stills (pack tabs)

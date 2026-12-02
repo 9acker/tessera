@@ -497,6 +497,27 @@ void main() {
     expect(find.byTooltip(':parrot:'), findsOneWidget);
   });
 
+  testWidgets('a pack added while the picker is open shows up', (
+    tester,
+  ) async {
+    final t = await chat(tester, [msg(r'$1', 'hello')], packs: []);
+    await tester.tap(find.byTooltip('Emoji and stickers'));
+    await settle(tester);
+    await tester.tap(find.text('Stickers'));
+    await settle(tester);
+    expect(find.byTooltip(':parrot:'), findsNothing);
+    t.packChanges.add([catPack]);
+    await settle(tester);
+    expect(find.byTooltip(':parrot:'), findsOneWidget);
+  });
+
+  testWidgets('closing the chat ends the pack watch', (tester) async {
+    final t = await chat(tester, [msg(r'$1', 'hello')]);
+    expect(t.closed, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    expect(t.closed, isTrue);
+  });
+
   group('sticker packs as tabs', () {
     final dogs = ImagePack(
       name: 'Dogs',
