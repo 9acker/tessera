@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
@@ -11,6 +14,7 @@ import '../widgets/composer.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/time_format.dart';
 import 'call_screen.dart';
+import 'forward.dart';
 import 'profile_screen.dart';
 import 'room_info_screen.dart';
 
@@ -28,10 +32,14 @@ class ChatView extends StatefulWidget {
     this.onOpenRoom,
     this.onLeft,
     this.shared,
+    this.chats,
   });
 
   final TesseraClient client;
   final ChatListEntry room;
+
+  /// The chats to forward messages to (the chat list as it is now).
+  final List<ChatListEntry> Function()? chats;
 
   /// Files shared from another app, sent here after the user confirms them.
   final ShareRequest? shared;
@@ -55,6 +63,52 @@ class _ChatViewState extends State<ChatView> {
   final _scroll = ScrollController();
   String? _lastNewestKey;
 
+  /// The messages on screen (built), by key: where a jump can scroll to.
+  final _anchors = <String, BuildContext>{};
+
+  /// A message just jumped to, lit up for a moment.
+  String? _highlighted;
+  Timer? _highlightTimer;
+  bool _jumping = false;
+
+  /// Keys of the selected messages (to forward, share or copy them together).
+  final _selected = <String>{};
+
+  /// Selects [messages], or unselects them if they all are (a gallery
+  /// comes as one unit).
+  void _toggleSelected(List<ChatMessage> messages) => setState(() {
+    final keys = [for (final m in messages) m.key];
+    if (keys.every(_selected.contains)) {
+      _selected.removeAll(keys);
+    } else {
+      _selected.addAll(keys);
+    }
+  });
+
+  /// The selected messages still in the chat, oldest first.
+  List<ChatMessage> get _selectedMessages => [
+    for (final r in _c.rows)
+      if (r.message case final m? when _selected.contains(m.key)) m,
+  ];
+
+  void _forward(List<ChatMessage> messages) {
+    final chats = widget.chats;
+    if (chats == null) return;
+    setState(_selected.clear);
+    forwardMessages(
+      context,
+      controller: _c,
+      messages: messages,
+      rooms: chats(),
+      onOpenRoom: widget.onOpenRoom,
+    );
+  }
+
+  void _share(List<ChatMessage> messages) {
+    setState(_selected.clear);
+    shareMessages(context, messages);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -66,6 +120,7 @@ class _ChatViewState extends State<ChatView> {
     _c = TimelineController(client: widget.client, roomId: widget.room.id)
       ..addListener(_onChange);
     _lastNewestKey = null;
+    _selected.clear();
   }
 
   @override
@@ -87,7 +142,82 @@ class _ChatViewState extends State<ChatView> {
       ..removeListener(_onChange)
       ..dispose();
     _scroll.dispose();
+    _highlightTimer?.cancel();
     super.dispose();
+  }
+
+  /// At most this many pages of older messages are loaded looking for a
+  /// quoted message (30 each).
+  static const _jumpPages = 30;
+
+  /// Scrolls to the message [key] (a reply's original) and lights it up,
+  /// loading older messages until it's there.
+  Future<void> _jumpTo(String key) async {
+    if (_jumping) return;
+    _jumping = true;
+    try {
+      var pages = 0;
+      for (var step = 0; step < 400 && mounted; step++) {
+        final anchor = _anchors[key];
+        if (anchor != null && anchor.mounted) {
+          await Scrollable.ensureVisible(
+            anchor,
+            alignment: 0.5,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          );
+          _highlight(key);
+          return;
+        }
+        if (!_scroll.hasClients) return;
+        final pos = _scroll.position;
+        final rows = _c.rows;
+        final index = rows.indexWhere((r) => r.message?.key == key);
+        // The list is reversed: older messages are at higher offsets.
+        final bool older;
+        if (index < 0) {
+          older = true;
+        } else {
+          final shown = [
+            for (final k in _anchors.keys)
+              rows.indexWhere((r) => r.message?.key == k),
+          ].where((i) => i >= 0);
+          older = shown.isEmpty || index < shown.reduce(min);
+        }
+        if (older && pos.pixels >= pos.maxScrollExtent) {
+          if (index >= 0 || _c.reachedStart || pages >= _jumpPages) break;
+          pages++;
+          await _c.loadOlder();
+          if (_c.olderFailed) break;
+        } else {
+          final by = pos.viewportDimension * 0.8;
+          _scroll.jumpTo(
+            (older ? pos.pixels + by : pos.pixels - by).clamp(
+              pos.minScrollExtent,
+              pos.maxScrollExtent,
+            ),
+          );
+        }
+        if (!mounted) return;
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t find the original message')),
+        );
+      }
+    } finally {
+      _jumping = false;
+    }
+  }
+
+  void _highlight(String key) {
+    if (!mounted) return;
+    setState(() => _highlighted = key);
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _highlighted = null);
+    });
   }
 
   void _onChange() {
@@ -147,80 +277,139 @@ class _ChatViewState extends State<ChatView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final room = widget.room;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: widget.showBack,
-        titleSpacing: widget.showBack ? 0 : 16,
-        title: InkWell(
-          key: const ValueKey('chat-header'),
-          onTap: _openInfo,
-          borderRadius: BorderRadius.circular(8),
-          child: Row(
-            children: [
-              InitialsAvatar(
-                name: room.name,
-                seed: room.id,
-                size: 36,
-                image: room.avatarUrl,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  room.name.isEmpty ? 'Unnamed chat' : room.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+    final selecting = _selected.isNotEmpty;
+    return PopScope(
+      // Back ends the selection first.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_selected.clear);
+      },
+      child: Scaffold(
+        appBar: selecting
+            ? _selectionBar(context)
+            : AppBar(
+                automaticallyImplyLeading: widget.showBack,
+                titleSpacing: widget.showBack ? 0 : 16,
+                title: InkWell(
+                  key: const ValueKey('chat-header'),
+                  onTap: _openInfo,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Row(
+                    children: [
+                      InitialsAvatar(
+                        name: room.name,
+                        seed: room.id,
+                        size: 36,
+                        image: room.avatarUrl,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          room.name.isEmpty ? 'Unnamed chat' : room.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  if (room.callParticipants > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilledButton.icon(
+                        key: const ValueKey('join-call'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF2E7D32),
+                          // The theme's buttons are full width.
+                          minimumSize: const Size(0, 40),
+                        ),
+                        onPressed: () => _call(video: true),
+                        icon: const Icon(Icons.call),
+                        label: Text('Join · ${room.callParticipants}'),
+                      ),
+                    )
+                  else if (!room.isInvite) ...[
+                    IconButton(
+                      key: const ValueKey('voice-call'),
+                      tooltip: 'Voice call',
+                      onPressed: () => _call(video: false),
+                      icon: const Icon(Icons.call_outlined),
+                    ),
+                    IconButton(
+                      key: const ValueKey('video-call'),
+                      tooltip: 'Video call',
+                      onPressed: () => _call(video: true),
+                      icon: const Icon(Icons.videocam_outlined),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                ],
+                shape: Border(
+                  bottom: BorderSide(
+                    color: theme.dividerColor.withValues(alpha: 0.4),
+                  ),
                 ),
               ),
-            ],
-          ),
-        ),
-        actions: [
-          if (room.callParticipants > 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilledButton.icon(
-                key: const ValueKey('join-call'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF2E7D32),
-                  // The theme's buttons are full width.
-                  minimumSize: const Size(0, 40),
-                ),
-                onPressed: () => _call(video: true),
-                icon: const Icon(Icons.call),
-                label: Text('Join · ${room.callParticipants}'),
-              ),
-            )
-          else if (!room.isInvite) ...[
-            IconButton(
-              key: const ValueKey('voice-call'),
-              tooltip: 'Voice call',
-              onPressed: () => _call(video: false),
-              icon: const Icon(Icons.call_outlined),
+        body: Column(
+          children: [
+            Expanded(child: _messages(context)),
+            Composer(
+              controller: _c,
+              shared: widget.shared?.roomId == widget.room.id
+                  ? widget.shared
+                  : null,
             ),
-            IconButton(
-              key: const ValueKey('video-call'),
-              tooltip: 'Video call',
-              onPressed: () => _call(video: true),
-              icon: const Icon(Icons.videocam_outlined),
-            ),
-            const SizedBox(width: 4),
           ],
-        ],
-        shape: Border(
-          bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
         ),
       ),
-      body: Column(
-        children: [
-          Expanded(child: _messages(context)),
-          Composer(
-            controller: _c,
-            shared: widget.shared?.roomId == widget.room.id
-                ? widget.shared
+    );
+  }
+
+  /// The app bar while messages are selected: how many, and what to do with
+  /// them.
+  PreferredSizeWidget _selectionBar(BuildContext context) {
+    final messages = _selectedMessages;
+    final theme = Theme.of(context);
+    return AppBar(
+      leading: IconButton(
+        tooltip: 'Cancel selection',
+        onPressed: () => setState(_selected.clear),
+        icon: const Icon(Icons.close),
+      ),
+      title: Text('${messages.length} selected'),
+      actions: [
+        IconButton(
+          tooltip: 'Copy',
+          onPressed: messages.isEmpty
+              ? null
+              : () {
+                  copyMessages(context, messages);
+                  setState(_selected.clear);
+                },
+          icon: const Icon(Icons.copy_outlined),
+        ),
+        if (ShareOut.available)
+          IconButton(
+            tooltip: 'Share',
+            onPressed: messages.isNotEmpty && messages.every(canShare)
+                ? () => _share(messages)
                 : null,
+            icon: const Icon(Icons.share_outlined),
           ),
-        ],
+        if (widget.chats != null)
+          IconButton(
+            tooltip: 'Forward',
+            onPressed: messages.isNotEmpty && messages.every(canForward)
+                ? () => _forward(messages)
+                : null,
+            icon: const Icon(Icons.shortcut_outlined),
+          ),
+        const SizedBox(width: 4),
+      ],
+      shape: Border(
+        bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
       ),
     );
   }
@@ -248,9 +437,15 @@ class _ChatViewState extends State<ChatView> {
       onEdit: _c.edit,
       onDelete: (m) => _confirmDelete(context, m),
       onOpenUser: _openUser,
+      onOpenReply: _jumpTo,
+      onForward: widget.chats == null ? null : (m) => _forward([m]),
+      onShare: ShareOut.available ? (m) => _share([m]) : null,
+      onSelect: _toggleSelected,
+      selecting: _selected.isNotEmpty,
     );
     final showSender = !widget.room.isDirect;
     final read = _readByOthers(rows);
+    final galleries = _galleries(rows);
     // +1 for the "loading older" / "start of chat" footer at the top.
     return ListView.builder(
       controller: _scroll,
@@ -276,23 +471,98 @@ class _ChatViewState extends State<ChatView> {
             ),
             RowKind.readMarker => const SizedBox.shrink(),
             RowKind.timelineStart => const SizedBox.shrink(),
-            RowKind.message => MessageBubble(
-              message: row.message!,
-              timestamp: DateTime.fromMillisecondsSinceEpoch(
-                row.timestamp.toInt(),
-              ),
-              first: !_sameRun(rows, index - 1, index),
-              last: !_sameRun(rows, index, index + 1),
-              showSender: showSender,
+            RowKind.message => _message(
+              rows,
+              index,
+              galleries[index],
               actions: actions,
-              ownUserId: _ownUserId,
-              readByOthers: read[index],
-              showReaders: showSender,
+              showSender: showSender,
+              read: read,
             ),
           },
         );
       },
     );
+  }
+
+  /// The bubble for the message in row [index]; a gallery shows in the row of
+  /// its newest message ([span] = its first and last row), its other rows
+  /// stay empty.
+  Widget _message(
+    List<TimelineRow> rows,
+    int index,
+    (int, int)? span, {
+    required MessageActions actions,
+    required bool showSender,
+    required List<bool> read,
+  }) {
+    final (start, end) = span ?? (index, index);
+    if (index != end) return const SizedBox.shrink();
+    final items = [for (var k = start; k <= end; k++) rows[k].message!];
+    final keys = [for (final m in items) m.key];
+    return _Anchor(
+      keys: keys,
+      anchors: _anchors,
+      highlighted: keys.contains(_highlighted),
+      child: MessageBubble(
+        message: items.last,
+        gallery: span == null ? null : items,
+        timestamp: DateTime.fromMillisecondsSinceEpoch(
+          rows[end].timestamp.toInt(),
+        ),
+        first: !_sameRun(rows, start - 1, start),
+        last: !_sameRun(rows, end, end + 1),
+        showSender: showSender,
+        actions: actions,
+        ownUserId: _ownUserId,
+        readByOthers: read[end],
+        showReaders: showSender,
+        selected: keys.every(_selected.contains),
+      ),
+    );
+  }
+
+  /// Photos and videos from one sender within this time of the first are
+  /// shown together, as a gallery.
+  static const _galleryGap = Duration(minutes: 2);
+
+  /// For each row in a gallery: the gallery's first and last row. Only
+  /// photos and videos next to each other join, and only the first may have
+  /// a caption or be a reply (as Tessera sends several files).
+  static List<(int, int)?> _galleries(List<TimelineRow> rows) {
+    final spans = List<(int, int)?>.filled(rows.length, null);
+    bool media(ChatMessage? m) =>
+        m != null &&
+        m.media != null &&
+        (m.kind == MessageKind.image || m.kind == MessageKind.video);
+    var i = 0;
+    while (i < rows.length) {
+      final first = rows[i].message;
+      if (!media(first)) {
+        i++;
+        continue;
+      }
+      var end = i;
+      while (end + 1 < rows.length) {
+        final next = rows[end + 1].message;
+        if (!media(next) ||
+            next!.senderId != first!.senderId ||
+            next.caption != null ||
+            next.reply != null ||
+            (rows[end + 1].timestamp - rows[i].timestamp).toInt() >
+                _galleryGap.inMilliseconds) {
+          break;
+        }
+        end++;
+      }
+      if (end > i) {
+        for (var k = i; k <= end; k++) {
+          spans[k] = (i, end);
+        }
+      }
+      i = end + 1;
+    }
+    return spans;
   }
 
   /// For each row: whether someone else has read up to it. A receipt on a later
@@ -359,12 +629,14 @@ class ChatScreen extends StatelessWidget {
     this.onOpenRoom,
     this.onLeft,
     this.shared,
+    this.chats,
   });
   final TesseraClient client;
   final ChatListEntry room;
   final void Function(String roomId)? onOpenRoom;
   final VoidCallback? onLeft;
   final ShareRequest? shared;
+  final List<ChatListEntry> Function()? chats;
 
   @override
   Widget build(BuildContext context) => ChatView(
@@ -374,7 +646,76 @@ class ChatScreen extends StatelessWidget {
     onOpenRoom: onOpenRoom,
     onLeft: onLeft,
     shared: shared,
+    chats: chats,
   );
+}
+
+/// Registers a message's place on screen (for jumping to it) and lights it
+/// up when it was jumped to.
+class _Anchor extends StatefulWidget {
+  const _Anchor({
+    required this.keys,
+    required this.anchors,
+    required this.highlighted,
+    required this.child,
+  });
+
+  /// The messages shown here (several for a gallery).
+  final List<String> keys;
+  final Map<String, BuildContext> anchors;
+  final bool highlighted;
+  final Widget child;
+
+  @override
+  State<_Anchor> createState() => _AnchorState();
+}
+
+class _AnchorState extends State<_Anchor> {
+  @override
+  void initState() {
+    super.initState();
+    _add(widget.keys);
+  }
+
+  @override
+  void didUpdateWidget(_Anchor old) {
+    super.didUpdateWidget(old);
+    _remove(old.keys);
+    _add(widget.keys);
+  }
+
+  @override
+  void dispose() {
+    _remove(widget.keys);
+    super.dispose();
+  }
+
+  void _add(List<String> keys) {
+    for (final key in keys) {
+      widget.anchors[key] = context;
+    }
+  }
+
+  void _remove(List<String> keys) {
+    for (final key in keys) {
+      if (identical(widget.anchors[key], context)) widget.anchors.remove(key);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    // A ColoredBox paints nothing while transparent.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: widget.highlighted ? 0.15 : 0),
+      duration: const Duration(milliseconds: 400),
+      builder: (context, alpha, child) => ColoredBox(
+        color: color.withValues(alpha: alpha),
+        child: child,
+      ),
+      child: widget.child,
+    );
+  }
 }
 
 class _DayDivider extends StatelessWidget {

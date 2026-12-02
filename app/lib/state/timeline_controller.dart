@@ -267,9 +267,24 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
-  Future<void> loadOlder() async {
+  /// Sends copies of [messages] to the chat [roomId]; how many went.
+  Future<int> forward(List<ChatMessage> messages, String roomId) async {
     final t = _timeline;
-    if (t == null || loadingOlder || reachedStart) return;
+    if (t == null) return 0;
+    return t.forward(keys: [for (final m in messages) m.key], roomId: roomId);
+  }
+
+  /// Loads a page of older messages; while one is loading, waits for it.
+  Future<void> loadOlder() {
+    if (loadingOlder) return _olderLoad ?? Future.value();
+    return _olderLoad = _loadOlder();
+  }
+
+  Future<void>? _olderLoad;
+
+  Future<void> _loadOlder() async {
+    final t = _timeline;
+    if (t == null || reachedStart) return;
     loadingOlder = true;
     _notify();
     _olderRetry?.cancel();

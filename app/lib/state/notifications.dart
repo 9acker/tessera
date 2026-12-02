@@ -309,6 +309,7 @@ class NotificationController {
   /// Notifications can be switched off for this device.
   final DeviceSettings? settings;
   StreamSubscription<NewNotification>? _sub;
+  StreamSubscription<String>? _readsSub;
   late final AppLifecycleListener _lifecycle;
 
   /// A clicked notification's room; the chat list opens it.
@@ -351,6 +352,11 @@ class NotificationController {
     );
     _sub = _client.watchNotifications().listen(
       _show,
+      onError: (Object e) => debugPrint('notifications: $e'),
+    );
+    // Read on another device (or answered): the notification goes.
+    _readsSub = _client.watchReads().listen(
+      clear,
       onError: (Object e) => debugPrint('notifications: $e'),
     );
   }
@@ -436,13 +442,16 @@ class NotificationController {
   /// app now).
   void clearCall(String roomId) => _platform.cancel(callIdFor(roomId));
 
-  /// Removes the chat's notification (it was opened or read).
+  /// Removes the chat's notification (it was opened or read). Also one this
+  /// controller didn't show itself (a push while the app was closed).
   void clear(String roomId) {
-    if (_lines.remove(roomId) != null) _platform.cancel(idFor(roomId));
+    _lines.remove(roomId);
+    _platform.cancel(idFor(roomId));
   }
 
   void dispose() {
     _sub?.cancel();
+    _readsSub?.cancel();
     _lifecycle.dispose();
     for (final room in _lines.keys) {
       _platform.cancel(idFor(room));

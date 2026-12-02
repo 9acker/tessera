@@ -497,9 +497,7 @@ void main() {
     expect(find.byTooltip(':parrot:'), findsOneWidget);
   });
 
-  testWidgets('a pack added while the picker is open shows up', (
-    tester,
-  ) async {
+  testWidgets('a pack added while the picker is open shows up', (tester) async {
     final t = await chat(tester, [msg(r'$1', 'hello')], packs: []);
     await tester.tap(find.byTooltip('Emoji and stickers'));
     await settle(tester);

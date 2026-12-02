@@ -206,6 +206,9 @@ class FakeClient implements TesseraClient {
 
   final notifications = StreamController<NewNotification>.broadcast();
 
+  /// Chats read now (their notification is taken back).
+  final reads = StreamController<String>.broadcast();
+
   /// Pushers registered: (endpoint, gateway); removed ones: endpoints.
   final pushers = <(String, String)>[];
   final removedPushers = <String>[];
@@ -235,6 +238,9 @@ class FakeClient implements TesseraClient {
 
   @override
   Stream<NewNotification> watchNotifications() => notifications.stream;
+
+  @override
+  Stream<String> watchReads() => reads.stream;
 
   /// Media saved to disk: (handle, dir, filename).
   final saved = <(String, String, String)>[];
@@ -668,6 +674,9 @@ class FakeTimeline implements ChatTimeline {
   @override
   Future<void> markRead() async => markReads++;
 
+  /// Called by [loadOlder]: tests add the older messages here.
+  void Function()? onLoadOlder;
+
   @override
   Future<bool> loadOlder({required int count}) async {
     olderLoads++;
@@ -675,6 +684,7 @@ class FakeTimeline implements ChatTimeline {
       olderFailures--;
       throw Exception('operation timed out');
     }
+    onLoadOlder?.call();
     return startReached;
   }
 
@@ -683,6 +693,17 @@ class FakeTimeline implements ChatTimeline {
       replyDetailsLoaded.add(key);
 
   final replyDetailsLoaded = <String>[];
+
+  final forwarded = <({List<String> keys, String roomId})>[];
+
+  @override
+  Future<int> forward({
+    required List<String> keys,
+    required String roomId,
+  }) async {
+    forwarded.add((keys: keys, roomId: roomId));
+    return keys.length;
+  }
 
   final typingNames = StreamController<List<String>>.broadcast();
   final typingSent = <bool>[];

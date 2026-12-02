@@ -265,6 +265,96 @@ void main() {
     });
   });
 
+  group('jump to a reply\'s original', () {
+    /// Lets the jump scroll and load, frame by frame.
+    Future<void> frames(WidgetTester tester) async {
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await settle(tester);
+    }
+
+    bool onScreen(WidgetTester tester, String text) {
+      final found = find.text(text);
+      if (found.evaluate().isEmpty) return false;
+      final r = tester.getRect(found);
+      return r.top >= 0 && r.bottom <= 800;
+    }
+
+    List<TimelineRow> filler(int n, {int from = 0}) => [
+      for (var i = from; i < from + n; i++)
+        msg('\$f$i', 'filler $i', ts: today(10, i % 60)),
+    ];
+
+    final answer = msg(
+      r'$answer',
+      'my answer',
+      ts: today(13),
+      reply: const ReplyQuote(
+        key: r'$orig',
+        senderName: 'Bob',
+        text: 'the original',
+      ),
+    );
+
+    testWidgets('scrolls up to a loaded message and lights it up', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      await openFamily(tester, [
+        msg(r'$orig', 'first words', ts: today(9)),
+        ...filler(40),
+        answer,
+      ]);
+      expect(onScreen(tester, 'first words'), isFalse);
+      await tester.tap(find.byKey(const ValueKey(r'quote-$orig')));
+      await frames(tester);
+      expect(onScreen(tester, 'first words'), isTrue);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('loads older messages until the original is there', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      rust.client.timelines['!family:example.org'] = FakeTimeline();
+      final newer = [...filler(30, from: 100), answer];
+      final t = await openFamily(tester, newer);
+      var pages = 0;
+      t.onLoadOlder = () {
+        pages++;
+        // Older pages go on top; the original comes with the second one.
+        t.reset([
+          for (var p = pages; p > 0; p--) ...[
+            ...filler(30, from: p * 1000),
+            if (p == 2) msg(r'$orig', 'first words', ts: today(8)),
+          ],
+          ...newer,
+        ]);
+      };
+      await tester.tap(find.byKey(const ValueKey(r'quote-$orig')));
+      await frames(tester);
+      await frames(tester);
+      expect(pages, greaterThanOrEqualTo(2));
+      expect(onScreen(tester, 'first words'), isTrue);
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('says so when the original is not in the chat', (tester) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      rust.client.timelines['!family:example.org'] = FakeTimeline()
+        ..startReached = true;
+      await openFamily(tester, [...filler(5), answer]);
+      await tester.tap(find.byKey(const ValueKey(r'quote-$orig')));
+      await frames(tester);
+      expect(find.text('Couldn’t find the original message'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
   group('composer', () {
     testWidgets('Enter sends, Shift+Enter does not', (tester) async {
       setWindow(tester, const Size(1200, 800));

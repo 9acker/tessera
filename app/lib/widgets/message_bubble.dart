@@ -24,10 +24,31 @@ class MessageActions {
     this.packs,
     this.imageNames = const {},
     this.onOpenUser,
+    this.onOpenReply,
+    this.onForward,
+    this.onShare,
+    this.onSelect,
+    this.selecting = false,
   });
+
+  /// Forward the message to another chat.
+  final void Function(ChatMessage)? onForward;
+
+  /// Share the message with another app (Android's share sheet).
+  final void Function(ChatMessage)? onShare;
+
+  /// Select messages, or unselect them (several can be forwarded at once).
+  /// A gallery's messages come together, as one unit.
+  final void Function(List<ChatMessage>)? onSelect;
+
+  /// Messages are being selected: a tap selects instead of acting.
+  final bool selecting;
 
   /// A sender's name or avatar, or a mention, was tapped.
   final void Function(String userId)? onOpenUser;
+
+  /// A reply's quote was tapped: show the quoted message (by its key).
+  final void Function(String key)? onOpenReply;
 
   final void Function(ChatMessage) onReply;
 
@@ -44,6 +65,35 @@ class MessageActions {
   final Map<String, String> imageNames;
 }
 
+/// Whether [m] can be selected: anything that can be copied, shared or
+/// forwarded.
+bool canSelect(ChatMessage m) => canForward(m) || canShare(m);
+
+/// Sent messages with content: text, media, stickers, locations.
+bool canForward(ChatMessage m) =>
+    m.key.startsWith(r'$') &&
+    const {
+      MessageKind.text,
+      MessageKind.emote,
+      MessageKind.notice,
+      MessageKind.image,
+      MessageKind.sticker,
+      MessageKind.file,
+      MessageKind.video,
+      MessageKind.audio,
+      MessageKind.location,
+    }.contains(m.kind);
+
+/// What another app can take: text, or a file (photos, videos, audio, files).
+bool canShare(ChatMessage m) => switch (m.kind) {
+  MessageKind.text || MessageKind.emote || MessageKind.notice => true,
+  MessageKind.image ||
+  MessageKind.video ||
+  MessageKind.audio ||
+  MessageKind.file => m.media != null,
+  _ => false,
+};
+
 /// One message. [first] / [last] say where it sits in a run of messages from the
 /// same sender, which decides the name, avatar and corner rounding.
 class MessageBubble extends StatelessWidget {
@@ -58,7 +108,16 @@ class MessageBubble extends StatelessWidget {
     this.ownUserId,
     this.readByOthers = false,
     this.showReaders = false,
+    this.selected = false,
+    this.gallery,
   });
+
+  /// Photos and videos sent together (oldest first, [message] is the
+  /// newest), shown as one bubble with a grid.
+  final List<ChatMessage>? gallery;
+
+  /// Selected (to forward, share or copy several messages).
+  final bool selected;
 
   /// Own messages: someone else has read up to here (double tick).
   final bool readByOthers;
@@ -101,6 +160,8 @@ class MessageBubble extends StatelessWidget {
     );
     // Stickers and big-emoji messages stand on their own, without a bubble.
     final isMedia = m.kind == MessageKind.sticker || m.jumbo;
+    // A gallery's reply and caption are on its first message.
+    final head = gallery?.first ?? m;
 
     final bubble = Container(
       constraints: const BoxConstraints(maxWidth: 520),
@@ -129,13 +190,24 @@ class MessageBubble extends StatelessWidget {
                 ),
               ),
             ),
-          if (m.reply != null) _Quote(m.reply!, own: own),
-          _Body(
-            message: m,
-            color: onBubble,
-            ownUserId: ownUserId,
-            openUser: actions.onOpenUser,
-          ),
+          if (head.reply != null)
+            _Quote(head.reply!, own: own, onTap: actions.onOpenReply),
+          if (gallery case final items?)
+            _Captioned(
+              caption: head.caption,
+              style: TextStyle(color: onBubble, fontSize: 15, height: 1.35),
+              child: _Gallery(
+                items: items,
+                onMenu: (item, at) => _showMenu(context, at, item),
+              ),
+            )
+          else
+            _Body(
+              message: m,
+              color: onBubble,
+              ownUserId: ownUserId,
+              openUser: actions.onOpenUser,
+            ),
           const SizedBox(height: 2),
           _Meta(
             message: m,
@@ -146,6 +218,8 @@ class MessageBubble extends StatelessWidget {
         ],
       ),
     );
+
+    final reactions = gallery == null ? m.reactions : _mergedReactions();
 
     final avatarSlot = showSender && !own
         ? SizedBox(
@@ -165,7 +239,7 @@ class MessageBubble extends StatelessWidget {
           )
         : const SizedBox.shrink();
 
-    return Padding(
+    final row = Padding(
       padding: EdgeInsets.only(
         left: 12,
         right: 12,
@@ -189,14 +263,14 @@ class MessageBubble extends StatelessWidget {
                   onLongPress: () => _showMenu(context, null),
                   onSecondaryTapDown: (d) =>
                       _showMenu(context, d.globalPosition),
-                  onDoubleTap: () => actions.onReact(m, '❤️'),
+                  onDoubleTap: () => actions.onReact(head, '❤️'),
                   child: bubble,
                 ),
-                if (m.reactions.isNotEmpty)
+                if (reactions.isNotEmpty)
                   _Reactions(
-                    message: m,
+                    reactions: reactions,
                     names: actions.imageNames,
-                    onTap: (r) => actions.onReact(m, r),
+                    onTap: (r) => actions.onReact(_reactionTarget(r), r),
                   ),
                 if (showReaders && m.readBy.isNotEmpty) _Readers(m.readBy),
               ],
@@ -205,10 +279,76 @@ class MessageBubble extends StatelessWidget {
         ],
       ),
     );
+    final select = actions.onSelect;
+    if (!actions.selecting || select == null) return row;
+    // Selecting: the whole row toggles, nothing inside reacts.
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: ValueKey('select-${head.key}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: canSelect(m) ? () => select(gallery ?? [m]) : null,
+        child: ColoredBox(
+          color: selected
+              ? scheme.primary.withValues(alpha: 0.12)
+              : Colors.transparent,
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Icon(
+                  selected ? Icons.check_circle : Icons.circle_outlined,
+                  size: 22,
+                  color: !canSelect(m)
+                      ? Colors.transparent
+                      : selected
+                      ? scheme.primary
+                      : scheme.outline,
+                ),
+              ),
+              Expanded(child: IgnorePointer(child: row)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-  Future<void> _showMenu(BuildContext context, Offset? at) async {
-    final m = message;
+  /// A gallery's reactions together: counts added up, own if any is.
+  List<ReactionCount> _mergedReactions() {
+    final merged = <String, ReactionCount>{};
+    for (final item in gallery!) {
+      for (final r in item.reactions) {
+        final had = merged[r.key];
+        merged[r.key] = had == null
+            ? r
+            : ReactionCount(
+                key: r.key,
+                count: had.count + r.count,
+                own: had.own || r.own,
+              );
+      }
+    }
+    return merged.values.toList();
+  }
+
+  /// Which message a tap on reaction [r] toggles: in a gallery, the one with
+  /// the user's own [r] (to take it back), else the first.
+  ChatMessage _reactionTarget(String r) {
+    final items = gallery;
+    if (items == null) return message;
+    return items.firstWhere(
+      (m) => m.reactions.any((x) => x.key == r && x.own),
+      orElse: () => items.first,
+    );
+  }
+
+  Future<void> _showMenu(
+    BuildContext context,
+    Offset? at, [
+    ChatMessage? of,
+  ]) async {
+    final m = of ?? gallery?.first ?? message;
     if (m.kind == MessageKind.deleted) return;
     final items =
         <({String label, IconData icon, VoidCallback run, bool danger})>[
@@ -226,6 +366,20 @@ class MessageBubble extends StatelessWidget {
               run: () => Clipboard.setData(ClipboardData(text: m.text)),
               danger: false,
             ),
+          if (actions.onForward != null && canForward(m))
+            (
+              label: 'Forward',
+              icon: Icons.shortcut_outlined,
+              run: () => actions.onForward!(m),
+              danger: false,
+            ),
+          if (actions.onShare != null && canShare(m))
+            (
+              label: 'Share',
+              icon: Icons.share_outlined,
+              run: () => actions.onShare!(m),
+              danger: false,
+            ),
           if (m.media != null &&
               const {
                 MessageKind.image,
@@ -237,6 +391,13 @@ class MessageBubble extends StatelessWidget {
               label: 'Save',
               icon: Icons.download_outlined,
               run: () => saveMedia(context, m),
+              danger: false,
+            ),
+          if (actions.onSelect != null && canSelect(m))
+            (
+              label: 'Select',
+              icon: Icons.check_circle_outline,
+              run: () => actions.onSelect!(gallery ?? [m]),
               danger: false,
             ),
           if (m.canEdit)
@@ -306,24 +467,31 @@ class MessageBubble extends StatelessWidget {
       await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
+        // As tall as the actions need; they scroll on a small screen.
+        isScrollControlled: true,
         builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (m.isOwn || m.kind != MessageKind.roomEvent) reactBar,
-              for (final i in items)
-                ListTile(
-                  leading: Icon(i.icon, color: i.danger ? scheme.error : null),
-                  title: Text(
-                    i.label,
-                    style: TextStyle(color: i.danger ? scheme.error : null),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (m.isOwn || m.kind != MessageKind.roomEvent) reactBar,
+                for (final i in items)
+                  ListTile(
+                    leading: Icon(
+                      i.icon,
+                      color: i.danger ? scheme.error : null,
+                    ),
+                    title: Text(
+                      i.label,
+                      style: TextStyle(color: i.danger ? scheme.error : null),
+                    ),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      i.run();
+                    },
                   ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    i.run();
-                  },
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -663,12 +831,19 @@ class _Media extends StatelessWidget {
     required this.maxBox,
     this.animated = false,
     this.onTap,
+    this.box,
+    this.radius = 12,
   });
 
   final ChatMessage message;
   final double maxBox;
   final bool animated;
   final VoidCallback? onTap;
+
+  /// A fixed size (a gallery tile), filled and cropped; else the picture's
+  /// own shape, at most [maxBox].
+  final Size? box;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -679,6 +854,10 @@ class _Media extends StatelessWidget {
     final scale = [1.0, maxBox / w, maxBox / h].reduce((a, b) => a < b ? a : b);
     w = (w * scale).clamp(80, maxBox);
     h = (h * scale).clamp(80, maxBox);
+    if (box case final box?) {
+      w = box.width;
+      h = box.height;
+    }
     final placeholder = Container(
       color: animated ? null : scheme.surfaceContainerHighest,
       alignment: Alignment.center,
@@ -707,10 +886,77 @@ class _Media extends StatelessWidget {
             semanticLabel: m.text,
           );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(radius),
       child: onTap == null
           ? image
           : GestureDetector(onTap: onTap, child: image),
+    );
+  }
+}
+
+/// Photos and videos sent together, as a grid: up to four in two columns,
+/// more in three; a remainder fills the first row. Each tile opens its photo
+/// or video; a long press (right click) opens that message's menu.
+class _Gallery extends StatelessWidget {
+  const _Gallery({required this.items, required this.onMenu});
+  final List<ChatMessage> items;
+  final void Function(ChatMessage item, Offset? at) onMenu;
+
+  static const width = 280.0;
+  static const gap = 3.0;
+
+  /// Tiles per row, top to bottom.
+  static List<int> rows(int n) {
+    final columns = n <= 4 ? 2 : 3;
+    final rest = n % columns;
+    return [if (rest > 0) rest, for (var i = 0; i < n ~/ columns; i++) columns];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    var i = 0;
+    for (final count in rows(items.length)) {
+      final w = (width - gap * (count - 1)) / count;
+      final h = count == 1 ? 180.0 : w;
+      children.add(
+        Padding(
+          padding: EdgeInsets.only(top: children.isEmpty ? 0 : gap),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var k = 0; k < count; k++, i++)
+                Padding(
+                  padding: EdgeInsets.only(left: k == 0 ? 0 : gap),
+                  child: _tile(context, items[i], Size(w, h)),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return ClipRRect(
+      key: const ValueKey('gallery'),
+      borderRadius: BorderRadius.circular(12),
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    );
+  }
+
+  Widget _tile(BuildContext context, ChatMessage m, Size box) {
+    final tile = m.kind == MessageKind.video
+        ? VideoTile(message: m, box: box, radius: 0)
+        : _Media(
+            message: m,
+            maxBox: width,
+            box: box,
+            radius: 0,
+            onTap: () => openImageViewer(context, m),
+          );
+    return GestureDetector(
+      key: ValueKey('tile-${m.key}'),
+      onLongPress: () => onMenu(m, null),
+      onSecondaryTapDown: (d) => onMenu(m, d.globalPosition),
+      child: tile,
     );
   }
 }
@@ -765,15 +1011,16 @@ Future<void> openImageViewer(BuildContext context, ChatMessage m) async {
 }
 
 class _Quote extends StatelessWidget {
-  const _Quote(this.reply, {required this.own});
+  const _Quote(this.reply, {required this.own, this.onTap});
   final ReplyQuote reply;
   final bool own;
+  final void Function(String key)? onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final accent = own ? scheme.primary : scheme.tertiary;
-    return Container(
+    final quote = Container(
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
       decoration: BoxDecoration(
@@ -800,6 +1047,17 @@ class _Quote extends StatelessWidget {
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),
         ],
+      ),
+    );
+    final tap = onTap;
+    if (tap == null) return quote;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: ValueKey('quote-${reply.key}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => tap(reply.key),
+        child: quote,
       ),
     );
   }
@@ -924,11 +1182,11 @@ class _Meta extends StatelessWidget {
 
 class _Reactions extends StatelessWidget {
   const _Reactions({
-    required this.message,
+    required this.reactions,
     required this.names,
     required this.onTap,
   });
-  final ChatMessage message;
+  final List<ReactionCount> reactions;
   final Map<String, String> names;
   final void Function(String) onTap;
 
@@ -943,7 +1201,7 @@ class _Reactions extends StatelessWidget {
         spacing: 4,
         runSpacing: 4,
         children: [
-          for (final r in message.reactions)
+          for (final r in reactions)
             Material(
               color: r.own
                   ? scheme.primaryContainer

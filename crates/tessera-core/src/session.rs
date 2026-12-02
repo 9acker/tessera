@@ -89,6 +89,7 @@ pub struct Tessera {
     sync: Arc<SyncService>,
     data_dir: PathBuf,
     pub(crate) notifications: tokio::sync::broadcast::Sender<crate::notifications::NewNotification>,
+    pub(crate) reads: Arc<crate::notifications::Reads>,
     pub(crate) rings: tokio::sync::broadcast::Sender<crate::calls::RingEvent>,
 }
 
@@ -223,10 +224,11 @@ impl Tessera {
         let sync = Arc::new(SyncService::builder(client.clone()).with_offline_mode().build().await?);
         restart_after_errors(&sync);
         let (notifications, _) = tokio::sync::broadcast::channel(64);
-        crate::notifications::register(&client, notifications.clone()).await;
+        let reads = crate::notifications::Reads::new();
+        crate::notifications::register(&client, notifications.clone(), reads.clone()).await;
         let (rings, _) = tokio::sync::broadcast::channel(16);
         crate::calls::register_rings(&client, rings.clone());
-        Ok(Self { client, sync, data_dir, notifications, rings })
+        Ok(Self { client, sync, data_dir, notifications, reads, rings })
     }
 
     pub fn client(&self) -> &Client {
