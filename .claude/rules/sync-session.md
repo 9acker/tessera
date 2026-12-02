@@ -1,0 +1,56 @@
+---
+paths:
+  - crates/tessera-core/src/session.rs
+  - crates/tessera-core/src/rooms.rs
+  - crates/tessera-core/src/timeline.rs
+  - crates/tessera-core/src/secrets.rs
+  - crates/tessera-core/src/security.rs
+  - crates/tessera-core/tests/core/session.rs
+  - crates/tessera-core/tests/core/rooms.rs
+  - crates/tessera-core/tests/core/timeline.rs
+  - crates/tessera-core/tests/core/recovery.rs
+  - crates/tessera-core/tests/core/verification.rs
+  - app/rust/src/api/client.rs
+  - app/lib/state/session.dart
+  - app/lib/state/connection.dart
+  - app/lib/state/security.dart
+  - app/lib/state/timeline_controller.dart
+  - app/lib/state/chat_list_changes.dart
+  - app/lib/screens/chat_list_screen.dart
+  - app/lib/screens/chat_view.dart
+  - app/lib/screens/login_screen.dart
+  - app/lib/screens/security_screens.dart
+---
+
+# Sync, session, network, chat list
+
+- **Sync never stays dead**: `SyncService` with offline mode, a task restarting it
+  after other errors (backoff up to 60 s), and `startSync` on app resume. Before, a
+  phone's background network cut left it in `Error` for good: sending still worked
+  (send queue), the chat list froze.
+- **Our own HTTP client** (`session::http_client`): the SDK's settings plus a 10 s
+  connect timeout and HTTP/2 pings (10 s, 5 s timeout). A phone's connections die
+  silently (Wi-Fi hiccup, waking from doze), and without pings every request (older
+  messages, receipts, sync) sat on the dead connection until its 30 s timeout.
+  Loading older messages retries by itself (2 s … 30 s), since a chat too short to
+  scroll never asks again.
+- **"No connection" bar** (`ConnectionController`, `OfflineBar`): from the sync's
+  state (`watch_online`: offline or failed), shown after 3 s so a sync restarting
+  after an error doesn't flash it; above everything, like the ongoing-call bar
+  (only the topmost bar pads for the status bar). A failed load of older messages
+  says so in the chat, with "Try again".
+- **Opening the app offline keeps the session**: `session.json` keeps the server's
+  sliding sync version from the login, so restoring builds the client without
+  asking `/versions` (which failed offline and sent the user to the login screen);
+  older files ask, and fall back to Synapse's version.
+- **Secrets in the OS keyring** (keyring-core per platform); `session.json` keeps
+  only non-secret data, with a file fallback when no keyring exists.
+- **Encryption** via matrix-sdk; key backup download only after a decryption
+  failure (`BackupDownloadStrategy::AfterDecryptionFailure`).
+- **Security banner**: "confirm it's you" while the session isn't verified; ask for
+  the recovery key only if verified but keys are missing and there's no backup.
+- **Chat list organisation** uses the standard tags so other clients agree:
+  `m.favourite` = pinned on top, `m.lowpriority` = "Low priority" row (names of
+  chats with news, no counts; mentions still red), `m.marked_unread`. Long press /
+  right click opens the actions; `ChatListChanges` shows them before the sync
+  confirms (dropped when confirmed or after 15 s).
