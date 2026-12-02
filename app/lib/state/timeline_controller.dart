@@ -79,6 +79,11 @@ class TimelineController extends ChangeNotifier {
   Timer? _olderRetry;
   int _olderFailures = 0;
 
+  // Quoted messages not in the loaded timeline come from the server, once per
+  // reply; after a failure again with the next change, but not within a minute.
+  final _repliesAsked = <String, DateTime>{};
+  static const _replyRetry = Duration(minutes: 1);
+
   Future<void> _open() async {
     try {
       final t = await client.openTimeline(roomId: roomId);
@@ -132,6 +137,7 @@ class TimelineController extends ChangeNotifier {
       }
     }
     if (rows.any((r) => r.kind == RowKind.timelineStart)) reachedStart = true;
+    _loadQuotes();
     if (!loaded) {
       loaded = true;
       Perf.mark('chat shown', _opened, extra: ' (${rows.length} rows)');
@@ -139,6 +145,25 @@ class TimelineController extends ChangeNotifier {
       if (_messageCount < 20) loadOlder();
     }
     _notify();
+  }
+
+  void _loadQuotes() {
+    final t = _timeline;
+    if (t == null) return;
+    final now = DateTime.now();
+    for (final r in rows) {
+      final m = r.message;
+      if (m == null || m.reply == null || m.reply!.text != null) continue;
+      final asked = _repliesAsked[m.key];
+      if (asked != null && now.difference(asked) < _replyRetry) continue;
+      _repliesAsked[m.key] = now;
+      // The quote arrives as a change of this row.
+      t
+          .loadReplyDetails(key: m.key)
+          .catchError(
+            (Object e) => debugPrint('loading quoted message failed: $e'),
+          );
+    }
   }
 
   int get _messageCount => rows.where((r) => r.kind == RowKind.message).length;

@@ -668,7 +668,10 @@ class FakeTimeline implements ChatTimeline {
   }
 
   @override
-  Future<void> loadReplyDetails({required String key}) async {}
+  Future<void> loadReplyDetails({required String key}) async =>
+      replyDetailsLoaded.add(key);
+
+  final replyDetailsLoaded = <String>[];
 
   final typingNames = StreamController<List<String>>.broadcast();
   final typingSent = <bool>[];

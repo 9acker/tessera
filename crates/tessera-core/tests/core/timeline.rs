@@ -808,3 +808,37 @@ async fn sending_does_not_wait_for_packs_from_a_slow_server() {
         .expect("sending waited for packs it doesn't need")
         .unwrap();
 }
+
+#[tokio::test]
+async fn quoted_messages_missing_from_the_timeline_are_fetched() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id()).add_timeline_event(
+                f.text_msg("answer").sender(alice()).event_id(ev("$a")).reply_to(ev("$q")),
+            ),
+        )
+        .await;
+    server
+        .mock_room_event()
+        .match_event_id()
+        .ok(f.text_msg("long ago").sender(alice()).event_id(ev("$q")).room(room_id()).into_event())
+        .expect(1)
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    let events = watched.until("reply", |e| e.iter().any(|e| body(e) == "answer")).await;
+    let quote = events.iter().find(|e| body(e) == "answer").unwrap().reply_to.clone().unwrap();
+    assert_eq!(quote.text, None, "not in the timeline yet");
+
+    timeline.load_reply_details("$a").await.unwrap();
+    watched
+        .until("quote loaded", |e| {
+            e.iter().any(|e| e.reply_to.as_ref().is_some_and(|r| r.text.as_deref() == Some("long ago")))
+        })
+        .await;
+}

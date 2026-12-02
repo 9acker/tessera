@@ -205,6 +205,29 @@ void main() {
       expect(t.olderLoads, 1);
     });
 
+    testWidgets('quoted messages not loaded yet are fetched once', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [
+        msg(r'$1', 'answer', reply: const ReplyQuote(key: r'$old')),
+        msg(
+          r'$2',
+          'other',
+          reply: const ReplyQuote(
+            key: r'$1',
+            senderName: 'Bob',
+            text: 'answer',
+          ),
+        ),
+      ]);
+      expect(t.replyDetailsLoaded, [r'$1']);
+      t.push(msg(r'$3', 'new'));
+      await settle(tester);
+      expect(t.replyDetailsLoaded, [r'$1'], reason: 'asked only once');
+    });
+
     testWidgets('loading older messages is retried after it failed', (
       tester,
     ) async {
