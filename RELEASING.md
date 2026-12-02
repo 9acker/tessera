@@ -4,14 +4,16 @@ All in `.github/workflows/`:
 
 | Workflow      | When                    | What                                                         |
 |---------------|-------------------------|--------------------------------------------------------------|
-| `pr.yml`      | every pull request      | checks + quick builds of all packages (no LTO), downloadable from the run page for 14 days |
+| `pr.yml`      | every pull request      | checks + builds of all packages (like a release, from main's caches), downloadable from the run page for 14 days |
 | `release.yml` | every push/merge to main (not docs-only) | checks + shipping builds, then tag `vX.Y.Z` and a GitHub release |
 | `checks.yml`  | called by both          | `cargo fmt`, clippy, Rust tests, frb bindings up to date, `flutter analyze`, Flutter tests, integration test on Linux |
 | `build.yml`   | called by both          | Flatpak (x86_64), Android APK (arm64), Windows zip (x64)     |
 
 A release only happens when checks and all three builds pass. Rust caches are
 saved by runs on main only: a PR's cache serves no other PR, and they pushed
-the repository over GitHub's 10 GB, which evicted main's. Build logs show
+the repository over GitHub's 10 GB, which evicted main's. PRs build Rust the
+same way as releases, so main's caches serve them. Windows links with
+`rust-lld` (`.cargo/config.toml`). Build logs show
 cargo's output (`CARGOKIT_VERBOSE`) and Gradle's/MSBuild's steps (`-v`).
 Rust is most of each build (cold: ~10 min on Linux and Android, ~21 min on
 Windows), so it must run alongside the rest: Gradle with

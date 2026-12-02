@@ -1,5 +1,5 @@
 # Builds the packages: Flatpak (Linux), APK (Android, arm64) and a zip (Windows).
-# Called by pr.yml (quick builds to try a PR) and release.yml (shipping builds).
+# Called by pr.yml (builds to try a PR) and release.yml (shipping builds).
 # Each package is uploaded as a workflow artifact named `package-<platform>`.
 name: Build
 
@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       dist:
-        description: "Shipping build: Rust with LTO, Android must be signed with the release key"
+        description: "Shipping build: Android must be signed with the release key"
         required: true
         type: boolean
     secrets:
@@ -31,10 +31,10 @@ on:
 env:
   CARGO_TERM_COLOR: always
   FLUTTER_VERSION: "3.50.1"
-  # Like scripts/build-desktop: without --dist, no LTO and parallel codegen, so a
-  # PR build takes minutes less. Shipping builds use Cargo's release profile.
-  CARGO_PROFILE_RELEASE_LTO: ${{ inputs.dist && 'thin' || 'false' }}
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.dist && '1' || '16' }}
+  # PRs build Rust like releases (Cargo's release profile, thin LTO), so they
+  # start from main's caches (only main saves them). Without LTO they had
+  # caches of their own, which no other PR could use: every PR built
+  # matrix-sdk from scratch (Windows: 21 min).
   BUILD_ARGS: --release --build-name=${{ inputs.version }} --build-number=${{ inputs.build_number }}
   # Show cargo's output (cargokit hides it) and Gradle's/MSBuild's steps, so the
   # log tells where a build's minutes go.
@@ -52,7 +52,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> app/build/linux/x64/release/plugins/tessera_bridge/cargokit_build"
-          key: ${{ inputs.dist && 'dist' || 'quick' }}
+          key: release
           # Only main saves: a PR's cache serves no other PR, and they pushed the
           # repo over GitHub's 10 GB, so main's caches were evicted.
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -137,7 +137,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> app/build/tessera_bridge/build"
-          key: ${{ inputs.dist && 'dist' || 'quick' }}
+          key: release
           # Only main saves: a PR's cache serves no other PR, and they pushed the
           # repo over GitHub's 10 GB, so main's caches were evicted.
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -193,7 +193,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> app/build/windows/x64/plugins/tessera_bridge/cargokit_build"
-          key: ${{ inputs.dist && 'dist' || 'quick' }}
+          key: release
           # Only main saves: a PR's cache serves no other PR, and they pushed the
           # repo over GitHub's 10 GB, so main's caches were evicted.
           save-if: ${{ github.ref == 'refs/heads/main' }}
