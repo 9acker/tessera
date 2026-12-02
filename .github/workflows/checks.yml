@@ -19,6 +19,9 @@ jobs:
         with:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main saves (PR caches serve no other PR; see build.yml).
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: sudo apt-get update && sudo apt-get install -y lld # see .cargo/config.toml
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -47,6 +50,7 @@ jobs:
           # `cargo expand`, run by the codegen, builds into the workspace's target.
           workspaces: ". -> target"
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -90,6 +94,7 @@ jobs:
           workspaces: ". -> app/build/linux/x64/debug/plugins/tessera_bridge/cargokit_build"
           # Else a red run leaves the next one to build matrix-sdk from scratch.
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}

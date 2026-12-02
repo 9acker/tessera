@@ -32,6 +32,20 @@ android {
         val testApp = System.getenv("TESSERA_APPLICATION_ID_SUFFIX")
         testApp?.let { applicationIdSuffix = it }
         manifestPlaceholders["appLabel"] = if (testApp == null) "tessera" else "Tessera Test"
+
+        // Only the ABIs Flutter builds for (`--target-platform`; our APKs are
+        // arm64 only). Plugins like flutter_webrtc ship x86_64 and 32-bit ARM
+        // libraries too, 23 MB of the APK that no phone running it could use.
+        val abis = mapOf(
+            "android-arm64" to "arm64-v8a",
+            "android-arm" to "armeabi-v7a",
+            "android-x64" to "x86_64",
+        )
+        (project.findProperty("target-platform") as String?)
+            ?.split(',')
+            ?.mapNotNull { abis[it.trim()] }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { ndk { abiFilters += it } }
     }
 
     // The release key comes from the environment (CI: repository secrets, see

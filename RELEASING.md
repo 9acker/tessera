@@ -9,7 +9,11 @@ All in `.github/workflows/`:
 | `checks.yml`  | called by both          | `cargo fmt`, clippy, Rust tests, frb bindings up to date, `flutter analyze`, Flutter tests, integration test on Linux |
 | `build.yml`   | called by both          | Flatpak (x86_64), Android APK (arm64), Windows zip (x64)     |
 
-A release only happens when checks and all three builds pass. Its files:
+A release only happens when checks and all three builds pass. Rust caches are
+saved by runs on main only: a PR's cache serves no other PR, and they pushed
+the repository over GitHub's 10 GB, which evicted main's. Build logs show
+cargo's output (`CARGOKIT_VERBOSE`) and Gradle's/MSBuild's steps (`-v`).
+Its files:
 `tessera-X.Y.Z-x86_64.flatpak`, `tessera-X.Y.Z-android-arm64.apk`,
 `tessera-X.Y.Z-windows-x64.zip`, `tessera-X.Y.Z-third-party-sources.tar.gz`
 (the exact sources of libmpv, libplacebo and libass the Flatpak ships, as the

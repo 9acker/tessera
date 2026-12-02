@@ -36,6 +36,9 @@ env:
   CARGO_PROFILE_RELEASE_LTO: ${{ inputs.dist && 'thin' || 'false' }}
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.dist && '1' || '16' }}
   BUILD_ARGS: --release --build-name=${{ inputs.version }} --build-number=${{ inputs.build_number }}
+  # Show cargo's output (cargokit hides it) and Gradle's/MSBuild's steps, so the
+  # log tells where a build's minutes go.
+  CARGOKIT_VERBOSE: "1"
 
 jobs:
   linux-bundle:
@@ -50,6 +53,9 @@ jobs:
         with:
           workspaces: ". -> app/build/linux/x64/release/plugins/tessera_bridge/cargokit_build"
           key: ${{ inputs.dist && 'dist' || 'quick' }}
+          # Only main saves: a PR's cache serves no other PR, and they pushed the
+          # repo over GitHub's 10 GB, so main's caches were evicted.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -60,7 +66,7 @@ jobs:
         run: >-
           sudo apt-get update && sudo apt-get install -y lld clang cmake ninja-build
           pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libepoxy-dev
-      - run: flutter build linux $BUILD_ARGS
+      - run: flutter build linux $BUILD_ARGS -v
       - uses: actions/upload-artifact@v7
         with:
           name: linux-bundle
@@ -121,6 +127,9 @@ jobs:
         with:
           workspaces: ". -> app/build/tessera_bridge/build"
           key: ${{ inputs.dist && 'dist' || 'quick' }}
+          # Only main saves: a PR's cache serves no other PR, and they pushed the
+          # repo over GitHub's 10 GB, so main's caches were evicted.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -145,7 +154,9 @@ jobs:
           TESSERA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           TESSERA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           TESSERA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: flutter build apk $BUILD_ARGS --target-platform android-arm64
+          # Small Rust code (see Cargo.toml's release profile).
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: s
+        run: flutter build apk $BUILD_ARGS --target-platform android-arm64 -v
       - run: |
           mkdir -p ../out
           mv build/app/outputs/flutter-apk/app-release.apk \
@@ -172,12 +183,15 @@ jobs:
         with:
           workspaces: ". -> app/build/windows/x64/plugins/tessera_bridge/cargokit_build"
           key: ${{ inputs.dist && 'dist' || 'quick' }}
+          # Only main saves: a PR's cache serves no other PR, and they pushed the
+          # repo over GitHub's 10 GB, so main's caches were evicted.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - run: flutter build windows $BUILD_ARGS
+      - run: flutter build windows $BUILD_ARGS -v
       # Flutter apps need the MSVC runtime; not every Windows has it installed.
       - name: Bundle the MSVC runtime and zip
         shell: pwsh
