@@ -150,3 +150,13 @@ opt-level = 3
 
 [profile.release.package.serde_json]
 opt-level = 3
+
+# Our own crates in 16 parts: with one, compiling the bridge (frb's generated
+# code) and tessera-core ran on a single core while everything else waited:
+# 9.4 -> 4.2 min for a release build with cached dependencies (12 cores). LTO
+# still optimises across all crates.
+[profile.release.package.tessera_bridge]
+codegen-units = 16
+
+[profile.release.package.tessera-core]
+codegen-units = 16
