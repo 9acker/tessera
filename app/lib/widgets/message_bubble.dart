@@ -24,10 +24,14 @@ class MessageActions {
     this.packs,
     this.imageNames = const {},
     this.onOpenUser,
+    this.onOpenReply,
   });
 
   /// A sender's name or avatar, or a mention, was tapped.
   final void Function(String userId)? onOpenUser;
+
+  /// A reply's quote was tapped: show the quoted message (by its key).
+  final void Function(String key)? onOpenReply;
 
   final void Function(ChatMessage) onReply;
 
@@ -129,7 +133,8 @@ class MessageBubble extends StatelessWidget {
                 ),
               ),
             ),
-          if (m.reply != null) _Quote(m.reply!, own: own),
+          if (m.reply != null)
+            _Quote(m.reply!, own: own, onTap: actions.onOpenReply),
           _Body(
             message: m,
             color: onBubble,
@@ -765,15 +770,16 @@ Future<void> openImageViewer(BuildContext context, ChatMessage m) async {
 }
 
 class _Quote extends StatelessWidget {
-  const _Quote(this.reply, {required this.own});
+  const _Quote(this.reply, {required this.own, this.onTap});
   final ReplyQuote reply;
   final bool own;
+  final void Function(String key)? onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final accent = own ? scheme.primary : scheme.tertiary;
-    return Container(
+    final quote = Container(
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
       decoration: BoxDecoration(
@@ -800,6 +806,17 @@ class _Quote extends StatelessWidget {
             style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
           ),
         ],
+      ),
+    );
+    final tap = onTap;
+    if (tap == null) return quote;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: ValueKey('quote-${reply.key}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => tap(reply.key),
+        child: quote,
       ),
     );
   }

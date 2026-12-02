@@ -668,6 +668,9 @@ class FakeTimeline implements ChatTimeline {
   @override
   Future<void> markRead() async => markReads++;
 
+  /// Called by [loadOlder]: tests add the older messages here.
+  void Function()? onLoadOlder;
+
   @override
   Future<bool> loadOlder({required int count}) async {
     olderLoads++;
@@ -675,6 +678,7 @@ class FakeTimeline implements ChatTimeline {
       olderFailures--;
       throw Exception('operation timed out');
     }
+    onLoadOlder?.call();
     return startReached;
   }
 

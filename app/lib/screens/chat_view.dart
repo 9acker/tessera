@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
@@ -55,6 +58,14 @@ class _ChatViewState extends State<ChatView> {
   final _scroll = ScrollController();
   String? _lastNewestKey;
 
+  /// The messages on screen (built), by key: where a jump can scroll to.
+  final _anchors = <String, BuildContext>{};
+
+  /// A message just jumped to, lit up for a moment.
+  String? _highlighted;
+  Timer? _highlightTimer;
+  bool _jumping = false;
+
   @override
   void initState() {
     super.initState();
@@ -87,7 +98,82 @@ class _ChatViewState extends State<ChatView> {
       ..removeListener(_onChange)
       ..dispose();
     _scroll.dispose();
+    _highlightTimer?.cancel();
     super.dispose();
+  }
+
+  /// At most this many pages of older messages are loaded looking for a
+  /// quoted message (30 each).
+  static const _jumpPages = 30;
+
+  /// Scrolls to the message [key] (a reply's original) and lights it up,
+  /// loading older messages until it's there.
+  Future<void> _jumpTo(String key) async {
+    if (_jumping) return;
+    _jumping = true;
+    try {
+      var pages = 0;
+      for (var step = 0; step < 400 && mounted; step++) {
+        final anchor = _anchors[key];
+        if (anchor != null && anchor.mounted) {
+          await Scrollable.ensureVisible(
+            anchor,
+            alignment: 0.5,
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+          );
+          _highlight(key);
+          return;
+        }
+        if (!_scroll.hasClients) return;
+        final pos = _scroll.position;
+        final rows = _c.rows;
+        final index = rows.indexWhere((r) => r.message?.key == key);
+        // The list is reversed: older messages are at higher offsets.
+        final bool older;
+        if (index < 0) {
+          older = true;
+        } else {
+          final shown = [
+            for (final k in _anchors.keys)
+              rows.indexWhere((r) => r.message?.key == k),
+          ].where((i) => i >= 0);
+          older = shown.isEmpty || index < shown.reduce(min);
+        }
+        if (older && pos.pixels >= pos.maxScrollExtent) {
+          if (index >= 0 || _c.reachedStart || pages >= _jumpPages) break;
+          pages++;
+          await _c.loadOlder();
+          if (_c.olderFailed) break;
+        } else {
+          final by = pos.viewportDimension * 0.8;
+          _scroll.jumpTo(
+            (older ? pos.pixels + by : pos.pixels - by).clamp(
+              pos.minScrollExtent,
+              pos.maxScrollExtent,
+            ),
+          );
+        }
+        if (!mounted) return;
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t find the original message')),
+        );
+      }
+    } finally {
+      _jumping = false;
+    }
+  }
+
+  void _highlight(String key) {
+    if (!mounted) return;
+    setState(() => _highlighted = key);
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) setState(() => _highlighted = null);
+    });
   }
 
   void _onChange() {
@@ -248,6 +334,7 @@ class _ChatViewState extends State<ChatView> {
       onEdit: _c.edit,
       onDelete: (m) => _confirmDelete(context, m),
       onOpenUser: _openUser,
+      onOpenReply: _jumpTo,
     );
     final showSender = !widget.room.isDirect;
     final read = _readByOthers(rows);
@@ -276,18 +363,23 @@ class _ChatViewState extends State<ChatView> {
             ),
             RowKind.readMarker => const SizedBox.shrink(),
             RowKind.timelineStart => const SizedBox.shrink(),
-            RowKind.message => MessageBubble(
-              message: row.message!,
-              timestamp: DateTime.fromMillisecondsSinceEpoch(
-                row.timestamp.toInt(),
+            RowKind.message => _Anchor(
+              messageKey: row.message!.key,
+              anchors: _anchors,
+              highlighted: row.message!.key == _highlighted,
+              child: MessageBubble(
+                message: row.message!,
+                timestamp: DateTime.fromMillisecondsSinceEpoch(
+                  row.timestamp.toInt(),
+                ),
+                first: !_sameRun(rows, index - 1, index),
+                last: !_sameRun(rows, index, index + 1),
+                showSender: showSender,
+                actions: actions,
+                ownUserId: _ownUserId,
+                readByOthers: read[index],
+                showReaders: showSender,
               ),
-              first: !_sameRun(rows, index - 1, index),
-              last: !_sameRun(rows, index, index + 1),
-              showSender: showSender,
-              actions: actions,
-              ownUserId: _ownUserId,
-              readByOthers: read[index],
-              showReaders: showSender,
             ),
           },
         );
@@ -375,6 +467,67 @@ class ChatScreen extends StatelessWidget {
     onLeft: onLeft,
     shared: shared,
   );
+}
+
+/// Registers a message's place on screen (for jumping to it) and lights it
+/// up when it was jumped to.
+class _Anchor extends StatefulWidget {
+  const _Anchor({
+    required this.messageKey,
+    required this.anchors,
+    required this.highlighted,
+    required this.child,
+  });
+
+  final String messageKey;
+  final Map<String, BuildContext> anchors;
+  final bool highlighted;
+  final Widget child;
+
+  @override
+  State<_Anchor> createState() => _AnchorState();
+}
+
+class _AnchorState extends State<_Anchor> {
+  @override
+  void initState() {
+    super.initState();
+    widget.anchors[widget.messageKey] = context;
+  }
+
+  @override
+  void didUpdateWidget(_Anchor old) {
+    super.didUpdateWidget(old);
+    if (old.messageKey != widget.messageKey) {
+      _remove(old.messageKey);
+      widget.anchors[widget.messageKey] = context;
+    }
+  }
+
+  @override
+  void dispose() {
+    _remove(widget.messageKey);
+    super.dispose();
+  }
+
+  void _remove(String key) {
+    if (identical(widget.anchors[key], context)) widget.anchors.remove(key);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    // A ColoredBox paints nothing while transparent.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: widget.highlighted ? 0.15 : 0),
+      duration: const Duration(milliseconds: 400),
+      builder: (context, alpha, child) => ColoredBox(
+        color: color.withValues(alpha: alpha),
+        child: child,
+      ),
+      child: widget.child,
+    );
+  }
 }
 
 class _DayDivider extends StatelessWidget {

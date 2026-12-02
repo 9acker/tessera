@@ -267,9 +267,17 @@ class TimelineController extends ChangeNotifier {
     }
   }
 
-  Future<void> loadOlder() async {
+  /// Loads a page of older messages; while one is loading, waits for it.
+  Future<void> loadOlder() {
+    if (loadingOlder) return _olderLoad ?? Future.value();
+    return _olderLoad = _loadOlder();
+  }
+
+  Future<void>? _olderLoad;
+
+  Future<void> _loadOlder() async {
     final t = _timeline;
-    if (t == null || loadingOlder || reachedStart) return;
+    if (t == null || reachedStart) return;
     loadingOlder = true;
     _notify();
     _olderRetry?.cancel();
