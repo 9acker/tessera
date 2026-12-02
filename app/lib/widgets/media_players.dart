@@ -10,9 +10,19 @@ import 'mxc_image.dart';
 /// A video in the chat: its preview frame (or a dark box), a play button and
 /// its length. Tapping opens [VideoScreen].
 class VideoTile extends StatefulWidget {
-  const VideoTile({super.key, required this.message, this.maxBox = 280});
+  const VideoTile({
+    super.key,
+    required this.message,
+    this.maxBox = 280,
+    this.box,
+    this.radius = 12,
+  });
   final ChatMessage message;
   final double maxBox;
+
+  /// A fixed size (a gallery tile); else the video's own shape.
+  final Size? box;
+  final double radius;
 
   @override
   State<VideoTile> createState() => _VideoTileState();
@@ -73,6 +83,10 @@ class _VideoTileState extends State<VideoTile> {
     final scale = maxBox / (w > h ? w : h);
     w = (w * scale).clamp(120, maxBox);
     h = (h * scale).clamp(90, maxBox);
+    if (widget.box case final box?) {
+      w = box.width;
+      h = box.height;
+    }
     final dark = Container(color: const Color(0xFF202124));
     final thumb = m.thumbnail;
     final px = (maxBox * MediaQuery.devicePixelRatioOf(context)).ceil();
@@ -84,7 +98,7 @@ class _VideoTileState extends State<VideoTile> {
       child: GestureDetector(
         onTap: _play,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(widget.radius),
           child: SizedBox(
             width: w,
             height: h,

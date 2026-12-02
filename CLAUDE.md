@@ -211,6 +211,12 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   into `cache/outgoing/` and hands them out through `ShareFileProvider`.
   Messages can be selected (menu "Select", then tap) to copy, share or
   forward several at once.
+- **Galleries** (`ChatView._galleries`): photos/videos next to each other
+  from one sender within 2 min of the first show as one bubble with a grid
+  (the user's choice); only the first may carry a caption or reply (Tessera
+  sends several files that way). Each tile keeps its own menu; reactions are
+  shown added up; selecting takes the gallery as a unit. Display only: each
+  photo is still its own event (no MSC4274 `m.gallery`).
 - **Attachment confirmation**: phones (< 600 dp wide) get a full-screen page
   (preview takes what the keyboard leaves, caption + round send button at the
   bottom, keyboard up at once, "HD" toggle for original quality in the app

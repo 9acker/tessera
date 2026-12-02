@@ -74,8 +74,15 @@ class _ChatViewState extends State<ChatView> {
   /// Keys of the selected messages (to forward, share or copy them together).
   final _selected = <String>{};
 
-  void _toggleSelected(ChatMessage m) => setState(() {
-    if (!_selected.remove(m.key)) _selected.add(m.key);
+  /// Selects [messages], or unselects them if they all are (a gallery
+  /// comes as one unit).
+  void _toggleSelected(List<ChatMessage> messages) => setState(() {
+    final keys = [for (final m in messages) m.key];
+    if (keys.every(_selected.contains)) {
+      _selected.removeAll(keys);
+    } else {
+      _selected.addAll(keys);
+    }
   });
 
   /// The selected messages still in the chat, oldest first.
@@ -438,6 +445,7 @@ class _ChatViewState extends State<ChatView> {
     );
     final showSender = !widget.room.isDirect;
     final read = _readByOthers(rows);
+    final galleries = _galleries(rows);
     // +1 for the "loading older" / "start of chat" footer at the top.
     return ListView.builder(
       controller: _scroll,
@@ -463,29 +471,98 @@ class _ChatViewState extends State<ChatView> {
             ),
             RowKind.readMarker => const SizedBox.shrink(),
             RowKind.timelineStart => const SizedBox.shrink(),
-            RowKind.message => _Anchor(
-              messageKey: row.message!.key,
-              anchors: _anchors,
-              highlighted: row.message!.key == _highlighted,
-              child: MessageBubble(
-                message: row.message!,
-                timestamp: DateTime.fromMillisecondsSinceEpoch(
-                  row.timestamp.toInt(),
-                ),
-                first: !_sameRun(rows, index - 1, index),
-                last: !_sameRun(rows, index, index + 1),
-                showSender: showSender,
-                actions: actions,
-                ownUserId: _ownUserId,
-                readByOthers: read[index],
-                showReaders: showSender,
-                selected: _selected.contains(row.message!.key),
-              ),
+            RowKind.message => _message(
+              rows,
+              index,
+              galleries[index],
+              actions: actions,
+              showSender: showSender,
+              read: read,
             ),
           },
         );
       },
     );
+  }
+
+  /// The bubble for the message in row [index]; a gallery shows in the row of
+  /// its newest message ([span] = its first and last row), its other rows
+  /// stay empty.
+  Widget _message(
+    List<TimelineRow> rows,
+    int index,
+    (int, int)? span, {
+    required MessageActions actions,
+    required bool showSender,
+    required List<bool> read,
+  }) {
+    final (start, end) = span ?? (index, index);
+    if (index != end) return const SizedBox.shrink();
+    final items = [for (var k = start; k <= end; k++) rows[k].message!];
+    final keys = [for (final m in items) m.key];
+    return _Anchor(
+      keys: keys,
+      anchors: _anchors,
+      highlighted: keys.contains(_highlighted),
+      child: MessageBubble(
+        message: items.last,
+        gallery: span == null ? null : items,
+        timestamp: DateTime.fromMillisecondsSinceEpoch(
+          rows[end].timestamp.toInt(),
+        ),
+        first: !_sameRun(rows, start - 1, start),
+        last: !_sameRun(rows, end, end + 1),
+        showSender: showSender,
+        actions: actions,
+        ownUserId: _ownUserId,
+        readByOthers: read[end],
+        showReaders: showSender,
+        selected: keys.every(_selected.contains),
+      ),
+    );
+  }
+
+  /// Photos and videos from one sender within this time of the first are
+  /// shown together, as a gallery.
+  static const _galleryGap = Duration(minutes: 2);
+
+  /// For each row in a gallery: the gallery's first and last row. Only
+  /// photos and videos next to each other join, and only the first may have
+  /// a caption or be a reply (as Tessera sends several files).
+  static List<(int, int)?> _galleries(List<TimelineRow> rows) {
+    final spans = List<(int, int)?>.filled(rows.length, null);
+    bool media(ChatMessage? m) =>
+        m != null &&
+        m.media != null &&
+        (m.kind == MessageKind.image || m.kind == MessageKind.video);
+    var i = 0;
+    while (i < rows.length) {
+      final first = rows[i].message;
+      if (!media(first)) {
+        i++;
+        continue;
+      }
+      var end = i;
+      while (end + 1 < rows.length) {
+        final next = rows[end + 1].message;
+        if (!media(next) ||
+            next!.senderId != first!.senderId ||
+            next.caption != null ||
+            next.reply != null ||
+            (rows[end + 1].timestamp - rows[i].timestamp).toInt() >
+                _galleryGap.inMilliseconds) {
+          break;
+        }
+        end++;
+      }
+      if (end > i) {
+        for (var k = i; k <= end; k++) {
+          spans[k] = (i, end);
+        }
+      }
+      i = end + 1;
+    }
+    return spans;
   }
 
   /// For each row: whether someone else has read up to it. A receipt on a later
@@ -577,13 +654,14 @@ class ChatScreen extends StatelessWidget {
 /// up when it was jumped to.
 class _Anchor extends StatefulWidget {
   const _Anchor({
-    required this.messageKey,
+    required this.keys,
     required this.anchors,
     required this.highlighted,
     required this.child,
   });
 
-  final String messageKey;
+  /// The messages shown here (several for a gallery).
+  final List<String> keys;
   final Map<String, BuildContext> anchors;
   final bool highlighted;
   final Widget child;
@@ -596,26 +674,32 @@ class _AnchorState extends State<_Anchor> {
   @override
   void initState() {
     super.initState();
-    widget.anchors[widget.messageKey] = context;
+    _add(widget.keys);
   }
 
   @override
   void didUpdateWidget(_Anchor old) {
     super.didUpdateWidget(old);
-    if (old.messageKey != widget.messageKey) {
-      _remove(old.messageKey);
-      widget.anchors[widget.messageKey] = context;
-    }
+    _remove(old.keys);
+    _add(widget.keys);
   }
 
   @override
   void dispose() {
-    _remove(widget.messageKey);
+    _remove(widget.keys);
     super.dispose();
   }
 
-  void _remove(String key) {
-    if (identical(widget.anchors[key], context)) widget.anchors.remove(key);
+  void _add(List<String> keys) {
+    for (final key in keys) {
+      widget.anchors[key] = context;
+    }
+  }
+
+  void _remove(List<String> keys) {
+    for (final key in keys) {
+      if (identical(widget.anchors[key], context)) widget.anchors.remove(key);
+    }
   }
 
   @override

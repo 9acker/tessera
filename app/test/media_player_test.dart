@@ -188,6 +188,8 @@ void main() {
         kind: MessageKind.video,
         media: 'mxc://example.org/big',
         size: 90000000,
+        // Not right after the first: no gallery.
+        ts: today(13),
       ),
     ]);
     await settle(tester);

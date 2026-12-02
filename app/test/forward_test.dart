@@ -2,7 +2,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
-import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/state/session.dart';
 import 'package:tessera/state/share.dart';
