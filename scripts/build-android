@@ -25,9 +25,10 @@ for arg in "$@"; do
   esac
 done
 
-env=()
+# Small Rust code (see Cargo.toml's release profile).
+env=(CARGO_PROFILE_RELEASE_OPT_LEVEL=s)
 if ! $dist; then
-  env=(CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+  env+=(CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
     CARGO_PROFILE_RELEASE_INCREMENTAL=true)
 fi
 

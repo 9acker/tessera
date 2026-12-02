@@ -1,4 +1,4 @@
-# Pull requests: all checks, plus quick builds of every package (no LTO) that
+# Pull requests: all checks, plus builds of every package (like a release) that
 # can be downloaded from the run's summary page to try the change.
 name: PR
 

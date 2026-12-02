@@ -323,6 +323,16 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   nativeapi 0.5 uses an Isolate API Dart 3.14 removed; Flutter compiles every
   platform's plugin Dart code, so Android broke); `compileSdk` ≥ 37 (androidx.core
   1.19); `rust_builder/cargokit/gradle/plugin.gradle` parses `android-37.0`.
+- **APK size**: Android keeps native libraries uncompressed, so the APK was
+  121 MB. Now only the ABIs of `--target-platform` are packed (`abiFilters`
+  in `build.gradle.kts`, with `disable-abi-filtering=true` so Flutter's
+  plugin doesn't reset them; flutter_webrtc alone shipped 23 MB for x86_64
+  and 32-bit ARM), and Android's Rust is built with opt-level "s"
+  (`CARGO_PROFILE_RELEASE_OPT_LEVEL`, scripts/build-android and CI) except
+  the crates listed in Cargo.toml: crypto, SQLite, images, the stores and
+  (de)serialisation, where the session restore spends its time (measured on
+  desktop: "s" everywhere cost ~10 % there, with the exceptions nothing).
+  Desktop packages are compressed and small; they stay at full speed.
 - **CI/releases** (RELEASING.md): `pr.yml` and `release.yml` both call `checks.yml`
   and `build.yml`. Every merge to main releases `vMAJOR.MINOR.<n>` (`scripts/ci/version`;
   MAJOR.MINOR from `app/pubspec.yaml`, versionCode = commit count). The Flatpak job
