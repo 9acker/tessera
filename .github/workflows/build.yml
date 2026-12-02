@@ -197,11 +197,36 @@ jobs:
           # Only main saves: a PR's cache serves no other PR, and they pushed the
           # repo over GitHub's 10 GB, so main's caches were evicted.
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Rust is most of this job (cold: 26 min). Start it at once, in the
+      # background, with cargokit's own command: Flutter's setup runs meanwhile,
+      # and cargokit then finds it built. --timings shows where the time goes.
+      - name: Rust (in the background)
+        working-directory: .
+        shell: pwsh
+        run: |
+          $p = Start-Process cargo -PassThru -NoNewWindow `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\cargo.out" -RedirectStandardError "$env:RUNNER_TEMP\cargo.log" `
+            -ArgumentList "build","--manifest-path","app\rust\Cargo.toml","-p","tessera_bridge","--release",
+              "--target","x86_64-pc-windows-msvc","--target-dir","$pwd\app\build\windows\x64\plugins\tessera_bridge\cargokit_build",
+              "--timings"
+          $p.Id | Out-File "$env:RUNNER_TEMP\cargo.pid"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Wait for Rust
+        working-directory: .
+        shell: pwsh
+        run: |
+          $id = [int](Get-Content "$env:RUNNER_TEMP\cargo.pid")
+          Wait-Process -Id $id -ErrorAction SilentlyContinue
+          Get-Content "$env:RUNNER_TEMP\cargo.log"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cargo-timings-windows
+          path: app/build/windows/x64/plugins/tessera_bridge/cargokit_build/cargo-timings/cargo-timing.html
+          retention-days: 7
       - run: flutter build windows $BUILD_ARGS -v
         env:
           # MSBuild otherwise builds one project at a time: the Dart code and the
