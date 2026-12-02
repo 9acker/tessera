@@ -197,23 +197,6 @@ jobs:
           # Only main saves: a PR's cache serves no other PR, and they pushed the
           # repo over GitHub's 10 GB, so main's caches were evicted.
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      # Rust is most of this job (cold: 26 min) and cargokit hides cargo's
-      # output, so build it here first with cargokit's own command (cargokit
-      # then finds it built); --timings shows where the time goes. (In the
-      # background it would overlap Flutter's setup, but Windows runners end a
-      # step's processes with it.)
-      - name: Rust
-        working-directory: .
-        run: >-
-          cargo build --manifest-path app/rust/Cargo.toml -p tessera_bridge --release
-          --target x86_64-pc-windows-msvc
-          --target-dir app/build/windows/x64/plugins/tessera_bridge/cargokit_build
-          --timings
-      - uses: actions/upload-artifact@v7
-        with:
-          name: cargo-timings-windows
-          path: app/build/windows/x64/plugins/tessera_bridge/cargokit_build/cargo-timings/cargo-timing.html
-          retention-days: 7
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}

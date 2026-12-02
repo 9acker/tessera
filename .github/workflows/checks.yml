@@ -141,5 +141,5 @@ jobs:
       - name: Integration tests
         run: |
           for test in integration_test/*_test.dart; do
-            xvfb-run flutter test "$test" -d linux --reporter expanded
+            xvfb-run -a flutter test "$test" -d linux --reporter expanded
           done
