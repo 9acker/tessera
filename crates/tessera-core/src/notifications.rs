@@ -4,18 +4,23 @@
 //! The server's push rules (mentions, DMs, muted rooms, keywords) are evaluated by
 //! the SDK on every sync; this turns their results into ready-to-show
 //! notifications. Events from before the app started are skipped, so a restart
-//! doesn't replay old messages.
+//! doesn't replay old messages, and so are messages the user has read already
+//! ([`Reads`]): a phone catching up after a while in the background gets what
+//! was read (or answered) on another device meanwhile.
 
+use std::collections::HashMap;
 use std::ops::ControlFlow;
+use std::sync::{Arc, Mutex};
 
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedTimelineEvent;
+use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType, SyncReceiptEvent};
 use matrix_sdk::ruma::events::room::member::MembershipState;
 use matrix_sdk::ruma::events::room::message::{MessageType, Relation};
 use matrix_sdk::ruma::events::{
     AnyStrippedStateEvent, AnySyncMessageLikeEvent, AnySyncTimelineEvent, SyncMessageLikeEvent,
 };
 use matrix_sdk::ruma::push::{Action, Tweak};
-use matrix_sdk::ruma::{MilliSecondsSinceUnixEpoch, UserId};
+use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, OwnedEventId, OwnedRoomId, RoomId, UserId};
 use matrix_sdk::sync::Notification;
 use matrix_sdk::{Client, Room};
 use tokio::sync::broadcast;
@@ -53,14 +58,136 @@ pub struct NewNotification {
     pub timestamp: u64,
 }
 
+/// What the user has read: notifications skip it, and ones shown already are
+/// taken back once their chat is read (on any device).
+///
+/// Read means the user's read receipt is on the event or a later one, or they
+/// sent something to the chat after it (an answer, a reaction).
+pub(crate) struct Reads {
+    /// Chats with a notification showing: the newest event in it.
+    shown: Mutex<HashMap<OwnedRoomId, (OwnedEventId, MilliSecondsSinceUnixEpoch)>>,
+    /// The time of the user's newest event per chat, from any device.
+    own: Mutex<HashMap<OwnedRoomId, MilliSecondsSinceUnixEpoch>>,
+    /// Chats whose notification is to be removed (read now).
+    read: broadcast::Sender<String>,
+}
+
+impl Reads {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self { shown: Mutex::default(), own: Mutex::default(), read: broadcast::channel(64).0 })
+    }
+
+    /// Notes events the user sends, and has `client`'s receipts and own
+    /// messages take back notifications.
+    pub(crate) fn watch(self: &Arc<Self>, client: &Client) {
+        let reads = self.clone();
+        client.add_event_handler(move |event: AnySyncMessageLikeEvent, room: Room, client: Client| {
+            let reads = reads.clone();
+            async move {
+                if client.user_id() == Some(event.sender()) {
+                    reads.note_own(room.room_id(), event.origin_server_ts());
+                    reads.check_shown(&room).await;
+                }
+            }
+        });
+        let reads = self.clone();
+        client.add_event_handler(move |event: SyncReceiptEvent, room: Room, client: Client| {
+            let reads = reads.clone();
+            async move {
+                let Some(own) = client.user_id() else { return };
+                let ours = event.content.0.values().flat_map(|by_type| by_type.values()).any(|users| {
+                    users
+                        .get(own)
+                        .is_some_and(|r| matches!(r.thread, ReceiptThread::Unthreaded | ReceiptThread::Main))
+                });
+                if ours {
+                    reads.check_shown(&room).await;
+                }
+            }
+        });
+    }
+
+    fn note_own(&self, room_id: &RoomId, ts: MilliSecondsSinceUnixEpoch) {
+        let mut own = self.own.lock().unwrap();
+        let newest = own.entry(room_id.to_owned()).or_insert(ts);
+        *newest = (*newest).max(ts);
+    }
+
+    /// A notification for `event_id` (sent at `ts`) is showing in its chat.
+    pub(crate) fn shown(&self, room_id: &RoomId, event_id: &EventId, ts: MilliSecondsSinceUnixEpoch) {
+        let mut shown = self.shown.lock().unwrap();
+        if shown.get(room_id).is_none_or(|(_, newest)| *newest <= ts) {
+            shown.insert(room_id.to_owned(), (event_id.to_owned(), ts));
+        }
+    }
+
+    /// Takes back the chat's notification if its newest event is read now.
+    async fn check_shown(&self, room: &Room) {
+        let Some((event_id, ts)) = self.shown.lock().unwrap().get(room.room_id()).cloned() else { return };
+        if !self.is_read(room, &event_id, ts).await {
+            return;
+        }
+        let mut shown = self.shown.lock().unwrap();
+        // Unless a newer one came meanwhile.
+        if shown.get(room.room_id()).is_some_and(|(e, _)| *e == event_id) {
+            shown.remove(room.room_id());
+            let _ = self.read.send(room.room_id().to_string());
+        }
+    }
+
+    /// Whether the user has read `event_id` (sent at `ts`), as far as `room`'s
+    /// store and the events seen so far tell.
+    pub(crate) async fn is_read(
+        &self,
+        room: &Room,
+        event_id: &EventId,
+        ts: MilliSecondsSinceUnixEpoch,
+    ) -> bool {
+        if self.own.lock().unwrap().get(room.room_id()).is_some_and(|own| *own > ts) {
+            return true;
+        }
+        let Some(own) = room.client().user_id().map(ToOwned::to_owned) else { return false };
+        for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
+            for thread in [ReceiptThread::Unthreaded, ReceiptThread::Main] {
+                let Ok(Some((read, receipt))) = room.load_user_receipt(kind.clone(), &thread, &own).await
+                else {
+                    continue;
+                };
+                if read == event_id {
+                    return true;
+                }
+                // Sent before the event existed: on an older one.
+                if receipt.ts.is_some_and(|t| t < ts) {
+                    continue;
+                }
+                // The receipt's own time doesn't say: a client may mark an older
+                // event read after this one arrived. The read event's does.
+                if let Ok(read) = room.load_or_fetch_event(&read, None).await
+                    && read
+                        .raw()
+                        .get_field::<MilliSecondsSinceUnixEpoch>("origin_server_ts")
+                        .ok()
+                        .flatten()
+                        .is_some_and(|read_ts| read_ts > ts)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
 /// Starts turning push-rule notifications into [`NewNotification`]s on `sender`.
-pub(crate) async fn register(client: &Client, sender: broadcast::Sender<NewNotification>) {
+pub(crate) async fn register(client: &Client, sender: broadcast::Sender<NewNotification>, reads: Arc<Reads>) {
     let since = MilliSecondsSinceUnixEpoch::now();
+    reads.watch(client);
     client
         .register_notification_handler(move |notification: Notification, room: Room, client: Client| {
             let sender = sender.clone();
+            let reads = reads.clone();
             async move {
-                if let Some(n) = describe(&notification, &room, &client, since).await {
+                if let Some(n) = describe(&notification, &room, &client, since, &reads).await {
                     // No receivers (nobody watching) is fine.
                     let _ = sender.send(n);
                 }
@@ -90,6 +217,23 @@ impl Tessera {
             }
         }
     }
+
+    /// Calls `on_read` with each chat whose notification is read now (on this
+    /// or another device), until it breaks.
+    pub async fn watch_reads(&self, mut on_read: impl FnMut(String) -> ControlFlow<()>) {
+        let mut rx = self.reads.read.subscribe();
+        loop {
+            match rx.recv().await {
+                Ok(room) => {
+                    if on_read(room).is_break() {
+                        return;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    }
 }
 
 async fn describe(
@@ -97,6 +241,7 @@ async fn describe(
     room: &Room,
     client: &Client,
     since: MilliSecondsSinceUnixEpoch,
+    reads: &Reads,
 ) -> Option<NewNotification> {
     if !notification.actions.iter().any(Action::should_notify) {
         return None;
@@ -109,6 +254,10 @@ async fn describe(
                 return None;
             }
             let body = message_text(&event)?;
+            if reads.is_read(room, event.event_id(), event.origin_server_ts()).await {
+                return None;
+            }
+            reads.shown(room.room_id(), event.event_id(), event.origin_server_ts());
             (
                 event.sender().to_owned(),
                 Some(event.event_id().to_string()),

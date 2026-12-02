@@ -129,3 +129,105 @@ async fn invitations_notify() {
     assert_eq!(n.body, "invited you");
     assert_eq!(n.sender_id, "@alice:localhost");
 }
+
+fn at(offset_ms: u32) -> MilliSecondsSinceUnixEpoch {
+    MilliSecondsSinceUnixEpoch(now().0 + UInt::from(offset_ms))
+}
+
+fn watch_reads(tessera: &std::sync::Arc<Tessera>) -> mpsc::UnboundedReceiver<String> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let t = tessera.clone();
+    tokio::spawn(async move {
+        t.watch_reads(move |room| match tx.send(room) {
+            Ok(()) => ControlFlow::Continue(()),
+            Err(_) => ControlFlow::Break(()),
+        })
+        .await;
+    });
+    rx
+}
+
+#[tokio::test]
+async fn messages_read_or_answered_elsewhere_dont_notify() {
+    use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
+    let (server, tessera, _dir) = logged_in().await;
+    let tessera = std::sync::Arc::new(tessera);
+    let mut rx = watch(&tessera);
+    tokio::task::yield_now().await;
+    let f = EventFactory::new().room(room_id());
+    // A phone catching up: read on another device up to $b meanwhile.
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_state_event(f.member(me()))
+                .add_state_event(f.member(alice()))
+                .add_timeline_event(f.text_msg("a").sender(alice()).event_id(ev("$a")).server_ts(at(100)))
+                .add_timeline_event(f.text_msg("b").sender(alice()).event_id(ev("$b")).server_ts(at(200)))
+                .add_timeline_event(f.text_msg("c").sender(alice()).event_id(ev("$c")).server_ts(at(300)))
+                .add_receipt(
+                    f.read_receipts()
+                        .add_with_timestamp(
+                            ev("$b"),
+                            me(),
+                            ReceiptType::Read,
+                            ReceiptThread::Unthreaded,
+                            Some(at(400)),
+                        )
+                        .into_event(),
+                ),
+        )
+        .await;
+    assert_eq!(next(&mut rx).await.event_id.as_deref(), Some("$c"), "$a and $b were read");
+
+    // Answered on another device: that one was read too.
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_timeline_event(f.text_msg("d").sender(alice()).event_id(ev("$d")).server_ts(at(500)))
+                .add_timeline_event(f.text_msg("sure").sender(me()).event_id(ev("$e")).server_ts(at(600)))
+                .add_timeline_event(f.text_msg("f").sender(alice()).event_id(ev("$f")).server_ts(at(700))),
+        )
+        .await;
+    assert_eq!(next(&mut rx).await.event_id.as_deref(), Some("$f"), "$d was answered");
+}
+
+#[tokio::test]
+async fn reading_elsewhere_takes_the_notification_back() {
+    use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
+    let (server, tessera, _dir) = logged_in().await;
+    let tessera = std::sync::Arc::new(tessera);
+    let mut rx = watch(&tessera);
+    let mut reads = watch_reads(&tessera);
+    tokio::task::yield_now().await;
+    let f = EventFactory::new().room(room_id());
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_state_event(f.member(me()))
+                .add_state_event(f.member(alice()))
+                .add_timeline_event(f.text_msg("hi").sender(alice()).event_id(ev("$x")).server_ts(at(100))),
+        )
+        .await;
+    next(&mut rx).await;
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id()).add_receipt(
+                f.read_receipts()
+                    .add_with_timestamp(
+                        ev("$x"),
+                        me(),
+                        ReceiptType::ReadPrivate,
+                        ReceiptThread::Main,
+                        Some(at(200)),
+                    )
+                    .into_event(),
+            ),
+        )
+        .await;
+    let room = tokio::time::timeout(Duration::from_secs(5), reads.recv()).await.expect("taken back").unwrap();
+    assert_eq!(room, "!family:localhost");
+}

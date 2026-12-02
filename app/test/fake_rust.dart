@@ -206,6 +206,9 @@ class FakeClient implements TesseraClient {
 
   final notifications = StreamController<NewNotification>.broadcast();
 
+  /// Chats read now (their notification is taken back).
+  final reads = StreamController<String>.broadcast();
+
   /// Pushers registered: (endpoint, gateway); removed ones: endpoints.
   final pushers = <(String, String)>[];
   final removedPushers = <String>[];
@@ -235,6 +238,9 @@ class FakeClient implements TesseraClient {
 
   @override
   Stream<NewNotification> watchNotifications() => notifications.stream;
+
+  @override
+  Stream<String> watchReads() => reads.stream;
 
   /// Media saved to disk: (handle, dir, filename).
   final saved = <(String, String, String)>[];

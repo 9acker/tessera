@@ -223,6 +223,10 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// the current value, then changes. Stops when the Dart stream is cancelled.
   Stream<bool> watchOnline();
 
+  /// Emits chats whose notification is read now (on this or another device),
+  /// so it can be taken back.
+  Stream<String> watchReads();
+
   /// Emits incoming calls (and declines from our other devices) until the
   /// Dart stream is cancelled.
   Stream<CallRing> watchRings();

@@ -136,6 +136,25 @@ void main() {
     expect(shownFor('!family:example.org'), isNull, reason: 'seen on return');
   });
 
+  testWidgets('a chat read elsewhere takes its notification back', (
+    tester,
+  ) async {
+    await home(tester);
+    await arrives(tester, note('!family:example.org', 'Dinner at 7?'));
+    await arrives(tester, note('!carol:example.org', 'hi', roomName: 'Carol'));
+    rust.client.reads.add('!family:example.org');
+    await settle(tester);
+    expect(shownFor('!family:example.org'), isNull);
+    expect(shownFor('!carol:example.org'), isNotNull, reason: 'still unread');
+
+    await arrives(tester, note('!family:example.org', 'Bring dessert'));
+    expect(
+      shownFor('!family:example.org')!.body,
+      'Bob: Bring dessert',
+      reason: 'the read lines are gone',
+    );
+  });
+
   testWidgets('calls ring as a call notification, not while the app is open', (
     tester,
   ) async {

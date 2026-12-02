@@ -9,13 +9,17 @@
 //! decrypted on the device.
 
 use anyhow::{Context, Result};
+use matrix_sdk::cross_process_lock::CrossProcessLockConfig;
 use matrix_sdk::ruma::api::client::push::{Pusher, PusherIds, PusherInit, PusherKind};
+use matrix_sdk::ruma::api::client::sync::sync_events::msc4186 as http;
+use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::push::{HttpPusherData, PushFormat};
-use matrix_sdk::ruma::{EventId, RoomId};
+use matrix_sdk::ruma::{EventId, MilliSecondsSinceUnixEpoch, RoomId, assign, uint};
 use matrix_sdk_ui::notification_client::{
     NotificationClient, NotificationEvent, NotificationProcessSetup, NotificationStatus,
 };
 use serde::Deserialize;
+use std::time::Duration;
 
 use crate::Tessera;
 use crate::notifications::{NewNotification, message_text, shorten};
@@ -61,6 +65,9 @@ async fn own_gateway(endpoint: &str) -> Result<Option<String>> {
     let is_matrix = answer.unifiedpush.and_then(|u| u.gateway).as_deref() == Some("matrix");
     Ok(is_matrix.then(|| url.to_string()))
 }
+
+/// How long a push waits to learn whether its message was read elsewhere.
+const READ_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What a Matrix push gateway forwards (with the `event_id_only` format).
 #[derive(Deserialize)]
@@ -139,6 +146,12 @@ impl Tessera {
                     return Ok(None);
                 }
                 let Some(text) = message_text(event) else { return Ok(None) };
+                // A push can come late (a phone asleep, the distributor
+                // reconnecting), after the message was read on another device.
+                if self.read_already(room_id, event_id, event.origin_server_ts()).await {
+                    return Ok(None);
+                }
+                self.reads.shown(room_id, event_id, event.origin_server_ts());
                 (text, false, crate::notifications::ring_info(event))
             }
             NotificationEvent::Invite(_) => ("invited you".to_owned(), true, None),
@@ -165,5 +178,61 @@ impl Tessera {
                 NotificationEvent::Invite(_) => matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now().0.into(),
             },
         }))
+    }
+
+    /// Whether the user has read `event_id` already: by what this engine's sync
+    /// knows, else asking the server for the chat's latest receipts and events
+    /// (the engine may have started just for this push). Unsure means no.
+    async fn read_already(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+        ts: MilliSecondsSinceUnixEpoch,
+    ) -> bool {
+        if let Some(room) = self.client().get_room(room_id)
+            && self.reads.is_read(&room, event_id, ts).await
+        {
+            return true;
+        }
+        match tokio::time::timeout(READ_CHECK_TIMEOUT, self.fetch_read(room_id, event_id, ts)).await {
+            Ok(Ok(read)) => read,
+            Ok(Err(e)) => {
+                tracing::warn!("could not check whether a pushed message was read: {e:#}");
+                false
+            }
+            Err(_) => {
+                tracing::warn!("checking whether a pushed message was read timed out");
+                false
+            }
+        }
+    }
+
+    async fn fetch_read(
+        &self,
+        room_id: &RoomId,
+        event_id: &EventId,
+        ts: MilliSecondsSinceUnixEpoch,
+    ) -> Result<bool> {
+        // A client of its own (in-memory store, no event cache), like the SDK's
+        // notification client, so this one-off sync leaves the real one alone.
+        let client = self.client().notification_client(CrossProcessLockConfig::SingleProcess).await?;
+        self.reads.watch(&client);
+        let sync = client
+            .sliding_sync("tessera-reads")?
+            .with_receipt_extension(assign!(http::request::Receipts::default(), { enabled: Some(true) }))
+            .build()
+            .await?;
+        sync.add_room_subscriptions(
+            &[room_id],
+            Some(assign!(http::request::RoomSubscription::default(), {
+                // Synapse wants it, and an empty one isn't sent.
+                required_state: vec![(StateEventType::RoomCreate, String::new())],
+                timeline_limit: uint!(10),
+            })),
+            true,
+        );
+        sync.sync_once().await?;
+        let room = client.get_room(room_id).context("room not in the sync")?;
+        Ok(self.reads.is_read(&room, event_id, ts).await)
     }
 }

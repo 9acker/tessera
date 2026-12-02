@@ -240,3 +240,61 @@ async fn live_encrypted_dm_call_rings_connects_and_exchanges_keys() {
     alice.stop_sync().await;
     bob.stop_sync().await;
 }
+
+/// A late push for a message read on another device shows nothing; one for
+/// an unread message still shows. (The push engine doesn't sync: it asks the
+/// server for the receipts.)
+#[tokio::test]
+#[ignore]
+async fn live_push_skips_messages_read_elsewhere() {
+    use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
+    use matrix_sdk::ruma::api::client::room::create_room::v3::Request as CreateRoom;
+    use matrix_sdk::ruma::events::receipt::ReceiptThread;
+    use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
+
+    let (alice, _a) = device("alice").await;
+    let (bob, _b) = device("bob").await;
+    let bob_id = bob.client().user_id().unwrap().to_owned();
+    let mut request = CreateRoom::new();
+    request.invite = vec![bob_id];
+    let room = alice.client().create_room(request).await.unwrap();
+    let room_id = room.room_id().to_owned();
+    let bob_room = eventually("bob is invited", 20, || {
+        let c = bob.client().clone();
+        let id = room_id.clone();
+        async move { c.get_room(&id) }
+    })
+    .await;
+    bob_room.join().await.unwrap();
+    eventually("bob joined", 20, || {
+        let room = room.clone();
+        let bob = bob.client().user_id().unwrap().to_owned();
+        async move {
+            room.get_member(&bob)
+                .await
+                .ok()
+                .flatten()
+                .filter(|m| m.membership() == &matrix_sdk::ruma::events::room::member::MembershipState::Join)
+        }
+    })
+    .await;
+    let one = bob_room.send(RoomMessageEventContent::text_plain("one")).await.unwrap().response.event_id;
+    let two = bob_room.send(RoomMessageEventContent::text_plain("two")).await.unwrap().response.event_id;
+    // Read up to "one" on alice's other device.
+    room.send_single_receipt(ReceiptType::Read, ReceiptThread::Unthreaded, one.clone()).await.unwrap();
+
+    // The phone: a device of its own that never syncs.
+    let dir = TempDir::new().unwrap();
+    let phone = Tessera::login_password(dir.path(), &homeserver(), "alice", PASSWORD).await.unwrap();
+    let push = |event: &matrix_sdk::ruma::EventId| {
+        serde_json::json!({"notification": {"room_id": room_id, "event_id": event}}).to_string().into_bytes()
+    };
+    assert!(phone.notification_for_push(&push(&one)).await.unwrap().is_none(), "read elsewhere");
+    let n = phone.notification_for_push(&push(&two)).await.unwrap().expect("unread: shows");
+    assert_eq!(n.body, "two");
+
+    // Answered on the other device: read too.
+    let three = bob_room.send(RoomMessageEventContent::text_plain("three")).await.unwrap().response.event_id;
+    room.send(RoomMessageEventContent::text_plain("ok")).await.unwrap();
+    assert!(phone.notification_for_push(&push(&three)).await.unwrap().is_none(), "answered elsewhere");
+}

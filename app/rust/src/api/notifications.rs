@@ -111,4 +111,20 @@ impl TesseraClient {
         })
         .await
     }
+
+    /// Emits chats whose notification is read now (on this or another device),
+    /// so it can be taken back.
+    pub async fn watch_reads(&self, sink: StreamSink<String>) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner
+                .watch_reads(move |room| match sink.add(room) {
+                    Ok(()) => ControlFlow::Continue(()),
+                    Err(_) => ControlFlow::Break(()),
+                })
+                .await;
+            Ok(())
+        })
+        .await
+    }
 }
