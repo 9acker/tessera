@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Installs Ubuntu packages on a CI runner, keeping the downloaded .debs in
+# ~/apt-archives for the workflow's cache: the Ubuntu mirror of GitHub's runners
+# sometimes delivers ~100 kB/s (17 min for the Linux build's 121 MB).
+set -euo pipefail
+dir="$HOME/apt-archives"
+mkdir -p "$dir/partial"
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$dir" "$@"
+sudo chown -R "$(id -u):$(id -g)" "$dir"
+rm -rf "$dir/partial" "$dir/lock"

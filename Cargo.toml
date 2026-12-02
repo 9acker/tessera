@@ -34,9 +34,95 @@ eyeball-im = "0.9.1"
 indexmap = { version = "2", features = ["serde"] }
 
 [profile.release]
+# Android builds set opt-level "s" (CARGO_PROFILE_RELEASE_OPT_LEVEL in
+# scripts/build-android and CI): at full speed matrix-sdk, ruma and serde made
+# the APK's library 61 MB, and Android keeps native libraries uncompressed
+# (the desktop packages are compressed and small). The crates below keep full
+# optimisation there: encryption, hashing, SQLite, image decoding (`cc` builds
+# the C ones with this level too), and the stores and (de)serialisation that
+# opening the session spends its time in (with them, startup measured as fast
+# as with everything at full speed).
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+
+[profile.release.package.vodozemac]
+opt-level = 3
+
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.aes]
+opt-level = 3
+
+[profile.release.package.ctr]
+opt-level = 3
+
+[profile.release.package.hmac]
+opt-level = 3
+
+[profile.release.package.hkdf]
+opt-level = 3
+
+[profile.release.package.pbkdf2]
+opt-level = 3
+
+[profile.release.package.curve25519-dalek]
+opt-level = 3
+
+[profile.release.package.ed25519-dalek]
+opt-level = 3
+
+[profile.release.package.x25519-dalek]
+opt-level = 3
+
+[profile.release.package.chacha20]
+opt-level = 3
+
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+
+[profile.release.package.blake3]
+opt-level = 3
+
+[profile.release.package.aws-lc-sys]
+opt-level = 3
+
+[profile.release.package.aws-lc-rs]
+opt-level = 3
+
+[profile.release.package.libsqlite3-sys]
+opt-level = 3
+
+[profile.release.package.image]
+opt-level = 3
+
+[profile.release.package.png]
+opt-level = 3
+
+[profile.release.package.zune-jpeg]
+opt-level = 3
+
+[profile.release.package.zune-core]
+opt-level = 3
+
+[profile.release.package.gif]
+opt-level = 3
+
+[profile.release.package.image-webp]
+opt-level = 3
+
+[profile.release.package.fdeflate]
+opt-level = 3
+
+[profile.release.package.miniz_oxide]
+opt-level = 3
+
+[profile.release.package.simd-adler32]
+opt-level = 3
+
+[profile.release.package.weezl]
+opt-level = 3
 
 # Debug builds: optimise dependencies (matrix-sdk's crypto, SQLite, serde are very
 # slow unoptimised — session restore took 14 s instead of 0.9 s). Our own crates
@@ -49,3 +135,28 @@ debug = false
 
 [profile.dev]
 debug = "line-tables-only"
+
+[profile.release.package.matrix-sdk-sqlite]
+opt-level = 3
+
+[profile.release.package.matrix-sdk-store-encryption]
+opt-level = 3
+
+[profile.release.package.matrix-sdk-crypto]
+opt-level = 3
+
+[profile.release.package.rmp-serde]
+opt-level = 3
+
+[profile.release.package.serde_json]
+opt-level = 3
+
+# Our own crates in 16 parts: with one, compiling the bridge (frb's generated
+# code) and tessera-core ran on a single core while everything else waited:
+# 9.4 -> 4.2 min for a release build with cached dependencies (12 cores). LTO
+# still optimises across all crates.
+[profile.release.package.tessera_bridge]
+codegen-units = 16
+
+[profile.release.package.tessera-core]
+codegen-units = 16

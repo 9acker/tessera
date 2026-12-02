@@ -36,6 +36,16 @@ paths:
   uses an Isolate API Dart 3.14 removed; Flutter compiles every platform's plugin
   Dart code, so Android broke); `compileSdk` ≥ 37 (androidx.core 1.19);
   `rust_builder/cargokit/gradle/plugin.gradle` parses `android-37.0`.
+- **APK size**: Android keeps native libraries uncompressed, so the APK was
+  121 MB. Now only the ABIs of `--target-platform` are packed (`abiFilters`
+  in `build.gradle.kts`, with `disable-abi-filtering=true` so Flutter's
+  plugin doesn't reset them; flutter_webrtc alone shipped 23 MB for x86_64
+  and 32-bit ARM), and Android's Rust is built with opt-level "s"
+  (`CARGO_PROFILE_RELEASE_OPT_LEVEL`, scripts/build-android and CI) except
+  the crates listed in Cargo.toml: crypto, SQLite, images, the stores and
+  (de)serialisation, where the session restore spends its time (measured on
+  desktop: "s" everywhere cost ~10 % there, with the exceptions nothing).
+  Desktop packages are compressed and small; they stay at full speed.
 - **Push**: UnifiedPush with a distributor app of the user's choice. The endpoint
   comes from the distributor app; gateway = the endpoint's own
   `/_matrix/push/v1/notify` if it answers `{"unifiedpush":{"gateway":"matrix"}}`,
