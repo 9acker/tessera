@@ -152,6 +152,28 @@ impl ChatTimeline {
         Ok(packs.into_iter().map(ImagePack::from).collect())
     }
 
+    /// Emits the reloaded packs whenever they may have changed (a pack added
+    /// or edited while the chat is open). Ends with [`ChatTimeline::close`].
+    pub async fn watch_packs(&self, sink: StreamSink<Vec<ImagePack>>) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner
+                .watch_packs(move |packs| match sink.add(packs.into_iter().map(ImagePack::from).collect()) {
+                    Ok(()) => ControlFlow::Continue(()),
+                    Err(_) => ControlFlow::Break(()),
+                })
+                .await;
+            Ok(())
+        })
+        .await
+    }
+
+    /// The chat was closed: ends [`ChatTimeline::watch_packs`].
+    #[frb(sync)]
+    pub fn close(&self) {
+        self.inner.close();
+    }
+
     pub async fn send_sticker(&self, sticker: PackItem) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move { inner.send_sticker(&sticker.into()).await }).await

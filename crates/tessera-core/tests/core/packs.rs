@@ -380,3 +380,54 @@ async fn rooms_without_legacy_packs_are_asked_once() {
     assert!(tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap().is_empty());
     assert!(tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn packs_reload_when_one_changes_while_the_chat_is_open() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.mock_room_state_encryption().plain().mount().await;
+    server
+        .sync_room(
+            tessera.client(),
+            joined(ROOM).add_state_event(state("m.room.image_pack", "cats", pack("Cats", &["cat"]))),
+        )
+        .await;
+    let timeline = std::sync::Arc::new(tessera.timeline(ROOM).await.unwrap());
+    assert_eq!(timeline.packs().await.unwrap().len(), 1);
+
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let watching = tokio::spawn({
+        let timeline = timeline.clone();
+        async move {
+            timeline
+                .watch_packs(|packs| {
+                    let mut names: Vec<_> = packs.into_iter().map(|p| p.display_name).collect();
+                    names.sort();
+                    let _ = tx.send(names);
+                    std::ops::ControlFlow::Continue(())
+                })
+                .await;
+        }
+    });
+    // Let the handlers register.
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+
+    // A pack in a room that has nothing to do with this chat: no reload.
+    server
+        .sync_room(
+            tessera.client(),
+            joined(STICKERS).add_state_event(state("m.room.image_pack", "x", pack("Elsewhere", &["x"]))),
+        )
+        .await;
+    // A pack added to this chat (e.g. by a sticker bot).
+    server
+        .sync_room(
+            tessera.client(),
+            joined(ROOM).add_state_event(state("m.room.image_pack", "dogs", pack("Dogs", &["dog"]))),
+        )
+        .await;
+    let got = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await.unwrap().unwrap();
+    assert_eq!(got, ["Cats", "Dogs"]);
+
+    timeline.close();
+    tokio::time::timeout(std::time::Duration::from_secs(5), watching).await.unwrap().unwrap();
+}

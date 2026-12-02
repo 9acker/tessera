@@ -294,11 +294,35 @@ impl ImagePack {
 /// A pack can show up several times (e.g. enabled globally *and* defined in the current
 /// room, or present under both the stable and legacy event type). We keep one entry per
 /// [`PackSource`]: the highest-priority origin, preferring the stable event type.
+///
+/// Copies of a pack under other sources (imported twice, a different state key
+/// for the stable and the legacy event, the same pack in a room and its space)
+/// are hidden too: the same images, or the same name with the same shortcodes
+/// (re-uploaded images get new URLs).
 pub fn merge_packs(mut packs: Vec<ImagePack>) -> Vec<ImagePack> {
     // Stable sort keeps the caller's order within the same origin.
     packs.sort_by_key(|p| (p.origin, p.legacy));
-    let mut seen = std::collections::HashSet::new();
-    packs.retain(|p| seen.insert(p.source.clone()));
+    let mut sources = std::collections::HashSet::new();
+    let mut urls = std::collections::HashSet::new();
+    let mut names = std::collections::HashSet::new();
+    packs.retain(|p| {
+        if !sources.insert(p.source.clone()) {
+            return false;
+        }
+        if p.images.is_empty() {
+            return true;
+        }
+        let mut image_urls: Vec<&str> = p.images.iter().map(|i| i.url.as_str()).collect();
+        image_urls.sort_unstable();
+        let mut shortcodes: Vec<&str> = p.images.iter().map(|i| i.shortcode.as_str()).collect();
+        shortcodes.sort_unstable();
+        let image_urls = image_urls.join("\n");
+        let named = format!("{}\n{}", p.display_name, shortcodes.join("\n"));
+        // Both sets learn this pack, so a later copy matching either is dropped.
+        let new_urls = urls.insert(image_urls);
+        let new_name = names.insert(named);
+        new_urls && new_name
+    });
     packs
 }
 
@@ -502,6 +526,38 @@ mod tests {
                 (room("!space", ""), PackOrigin::Space, false),
             ]
         );
+    }
+
+    #[test]
+    fn merge_hides_copies_of_a_pack() {
+        let pack = |src, origin, name: &str, images: &[(&str, &str)]| {
+            let content: ImagePackContent = serde_json::from_value(json!({
+                "pack": { "display_name": name },
+                "images": images.iter().map(|(code, url)| (code.to_string(), json!({ "url": url })))
+                    .collect::<Map<String, Value>>(),
+            }))
+            .unwrap();
+            ImagePack::resolve(src, origin, false, &content, None, None)
+        };
+        let cats = [("cat", "mxc://x/1"), ("dog", "mxc://x/2")];
+        let merged = merge_packs(vec![
+            pack(room("!here", "cats"), PackOrigin::CurrentRoom, "Cats", &cats),
+            // Imported again under another key: same images.
+            pack(room("!here", "cats2"), PackOrigin::CurrentRoom, "Cats (2)", &cats),
+            // Re-uploaded: new URLs, same name and shortcodes.
+            pack(
+                room("!space", "cats"),
+                PackOrigin::Space,
+                "Cats",
+                &[("dog", "mxc://y/2"), ("cat", "mxc://y/1")],
+            ),
+            // Same name, other stickers: a pack of its own.
+            pack(room("!here", "more"), PackOrigin::CurrentRoom, "Cats", &[("cow", "mxc://x/3")]),
+            // A subset is a pack of its own as well.
+            pack(room("!here", "one"), PackOrigin::CurrentRoom, "Cat", &[("cat", "mxc://x/1")]),
+        ]);
+        let got: Vec<_> = merged.iter().map(|p| p.source.clone()).collect();
+        assert_eq!(got, vec![room("!here", "cats"), room("!here", "more"), room("!here", "one")]);
     }
 
     #[test]

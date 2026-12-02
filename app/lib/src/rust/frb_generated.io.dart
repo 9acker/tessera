@@ -147,6 +147,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_StreamSink_list_chat_list_entry_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<List<ImagePack>> dco_decode_StreamSink_list_image_pack_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<List<TimelineChange>>
   dco_decode_StreamSink_list_timeline_change_Sse(dynamic raw);
 
@@ -535,6 +540,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   RustStreamSink<List<ChatListEntry>>
   sse_decode_StreamSink_list_chat_list_entry_Sse(SseDeserializer deserializer);
+
+  @protected
+  RustStreamSink<List<ImagePack>> sse_decode_StreamSink_list_image_pack_Sse(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<List<TimelineChange>>
@@ -971,6 +981,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_list_chat_list_entry_Sse(
     RustStreamSink<List<ChatListEntry>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_list_image_pack_Sse(
+    RustStreamSink<List<ImagePack>> self,
     SseSerializer serializer,
   );
 

@@ -728,6 +728,16 @@ class FakeTimeline implements ChatTimeline {
     return packList;
   }
 
+  /// Packs pushed by the core when they changed while the chat is open.
+  final packChanges = StreamController<List<ImagePack>>.broadcast();
+  bool closed = false;
+
+  @override
+  Stream<List<ImagePack>> watchPacks() => packChanges.stream;
+
+  @override
+  void close() => closed = true;
+
   @override
   Future<void> sendSticker({required PackItem sticker}) async =>
       stickersSent.add(sticker);

@@ -43,6 +43,7 @@ class TimelineController extends ChangeNotifier {
   ChatTimeline? _timeline;
   StreamSubscription<List<TimelineChange>>? _sub;
   StreamSubscription<List<String>>? _typingSub;
+  StreamSubscription<List<ImagePack>>? _packsSub;
 
   /// Names of the people typing right now (not the user).
   List<String> typing = const [];
@@ -93,6 +94,11 @@ class TimelineController extends ChangeNotifier {
       if (_disposed) return;
       _timeline = t;
       _loadPacks(t);
+      // Packs added or edited while the chat is open (e.g. by a sticker bot).
+      _packsSub = t.watchPacks().listen(
+        _setPacks,
+        onError: (Object e) => debugPrint('watching packs failed: $e'),
+      );
       _typingSub = t.watchTyping().listen((names) {
         typing = names;
         _notify();
@@ -180,27 +186,33 @@ class TimelineController extends ChangeNotifier {
   Future<void> _loadPacks(ChatTimeline t, {bool refresh = false}) async {
     try {
       final started = Stopwatch()..start();
-      packs = refresh ? await t.refreshPacks() : await t.packs();
+      final loaded = refresh ? await t.refreshPacks() : await t.packs();
       Perf.mark(
         refresh ? 'packs refreshed' : 'packs ready',
         started,
-        extra: ' (${packs.length} packs)',
+        extra: ' (${loaded.length} packs)',
       );
-      final table = <String, PackItem>{};
-      for (final p in packs) {
-        for (final i in p.items.where((i) => i.emoticon)) {
-          table.putIfAbsent(i.shortcode, () => i);
-        }
-      }
-      emotes = table;
-      imageNames = {
-        for (final p in packs.reversed)
-          for (final i in p.items) i.url: i.shortcode,
-      };
-      _notify();
+      _setPacks(loaded);
     } catch (e) {
       debugPrint('loading packs failed: $e');
     }
+  }
+
+  void _setPacks(List<ImagePack> loaded) {
+    if (_disposed) return;
+    packs = loaded;
+    final table = <String, PackItem>{};
+    for (final p in packs) {
+      for (final i in p.items.where((i) => i.emoticon)) {
+        table.putIfAbsent(i.shortcode, () => i);
+      }
+    }
+    emotes = table;
+    imageNames = {
+      for (final p in packs.reversed)
+        for (final i in p.items) i.url: i.shortcode,
+    };
+    _notify();
   }
 
   /// Custom emoji matching [query] for `:shortcode` completion: exact match first,
@@ -443,6 +455,8 @@ class TimelineController extends ChangeNotifier {
     _olderRetry?.cancel();
     _sub?.cancel();
     _typingSub?.cancel();
+    _packsSub?.cancel();
+    _timeline?.close();
     stopTyping();
     preparing.dispose();
     super.dispose();

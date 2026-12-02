@@ -201,7 +201,13 @@ pub struct RoomTimeline {
     packs: std::sync::Mutex<Option<Vec<ImagePack>>>,
     /// Held while packs load, so callers at the same time share one load.
     packs_loading: tokio::sync::Mutex<()>,
+    /// Set by [`RoomTimeline::close`]; ends [`RoomTimeline::watch_packs`].
+    closed: tokio::sync::watch::Sender<bool>,
 }
+
+/// How long pack changes are collected before the packs reload once (a sync
+/// can bring several, and the store is written before handlers run anyway).
+const PACKS_CHANGED_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// How long a message with a `:shortcode:` waits for packs that aren't loaded
 /// yet; after that it goes out without custom emoji.
@@ -223,6 +229,7 @@ impl Tessera {
             room_id: room_id.to_string(),
             packs: Default::default(),
             packs_loading: Default::default(),
+            closed: tokio::sync::watch::Sender::new(false),
         })
     }
 }
@@ -454,6 +461,86 @@ impl RoomTimeline {
     pub async fn refresh_packs(&self) -> Result<Vec<ImagePack>> {
         let _loading = self.packs_loading.lock().await;
         self.load_packs(packs::Fetch::Fresh).await
+    }
+
+    /// Calls `on_change` with the reloaded packs whenever they may have changed
+    /// while the chat is open: a pack event in this chat, in a space, or in a
+    /// room whose pack is offered here, or a change of the user's packs enabled
+    /// everywhere. Runs until `on_change` returns [`ControlFlow::Break`] or
+    /// [`RoomTimeline::close`] is called.
+    pub async fn watch_packs(&self, mut on_change: impl FnMut(Vec<ImagePack>) -> ControlFlow<()>) {
+        use matrix_sdk::ruma::events::{AnyGlobalAccountDataEvent, AnySyncStateEvent};
+        use matrix_sdk::ruma::serde::Raw;
+
+        /// Where a change happened; `None` = the user's account data.
+        type Changed = Option<(String, bool)>;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Changed>();
+        let state_tx = tx.clone();
+        let state =
+            self.client.add_event_handler(move |ev: Raw<AnySyncStateEvent>, room: matrix_sdk::Room| {
+                let tx = state_tx.clone();
+                async move {
+                    let kind = ev.get_field::<String>("type").ok().flatten();
+                    if kind.as_deref().is_some_and(packs::is_room_pack_event) {
+                        let _ = tx.send(Some((room.room_id().to_string(), room.is_space())));
+                    }
+                }
+            });
+        let account = self.client.add_event_handler(move |ev: Raw<AnyGlobalAccountDataEvent>| {
+            let tx = tx.clone();
+            async move {
+                let kind = ev.get_field::<String>("type").ok().flatten();
+                if kind.as_deref().is_some_and(packs::is_account_pack_event) {
+                    let _ = tx.send(None);
+                }
+            }
+        });
+        let _guards =
+            (self.client.event_handler_drop_guard(state), self.client.event_handler_drop_guard(account));
+
+        let mut closed = self.closed.subscribe();
+        loop {
+            let changed = tokio::select! {
+                changed = rx.recv() => changed,
+                _ = closed.wait_for(|c| *c) => return,
+            };
+            let Some(changed) = changed else { return };
+            if !self.packs_concern(changed.as_ref()) {
+                continue;
+            }
+            tokio::select! {
+                () = tokio::time::sleep(PACKS_CHANGED_SETTLE) => {}
+                _ = closed.wait_for(|c| *c) => return,
+            }
+            while rx.try_recv().is_ok() {}
+            match self.refresh_packs().await {
+                Ok(packs) => {
+                    if on_change(packs).is_break() {
+                        return;
+                    }
+                }
+                Err(err) => tracing::warn!("reloading packs failed: {err:#}"),
+            }
+        }
+    }
+
+    /// Whether a pack change in `changed` (room, is a space; `None` = account
+    /// data) can change the packs offered here.
+    fn packs_concern(&self, changed: Option<&(String, bool)>) -> bool {
+        let Some((room_id, is_space)) = changed else { return true };
+        if *room_id == self.room_id || *is_space {
+            return true;
+        }
+        self.cached_packs().is_some_and(|packs| {
+            packs.iter().any(|p| {
+                matches!(&p.source, crate::image_pack::PackSource::Room { room_id: r, .. } if r == room_id)
+            })
+        })
+    }
+
+    /// Ends [`RoomTimeline::watch_packs`]; the chat was closed.
+    pub fn close(&self) {
+        self.closed.send_replace(true);
     }
 
     fn cached_packs(&self) -> Option<Vec<ImagePack>> {

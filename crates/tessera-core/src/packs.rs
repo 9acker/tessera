@@ -33,6 +33,16 @@ pub enum Fetch {
     Fresh,
 }
 
+/// Whether a room state event of this type defines a pack.
+pub(crate) fn is_room_pack_event(event_type: &str) -> bool {
+    event_type == ROOM_PACK_EVENT || event_type == LEGACY_ROOM_PACK_EVENT
+}
+
+/// Whether global account data of this type changes the packs offered everywhere.
+pub(crate) fn is_account_pack_event(event_type: &str) -> bool {
+    [ENABLED_ROOMS_EVENT, LEGACY_ENABLED_ROOMS_EVENT, LEGACY_USER_PACK_EVENT].contains(&event_type)
+}
+
 const LEGACY_PACK_REFRESH: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 impl Tessera {
