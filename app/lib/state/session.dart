@@ -11,6 +11,7 @@ import 'incoming_calls.dart';
 import 'notifications.dart';
 import 'pack_usage.dart';
 import 'push.dart';
+import 'connection.dart';
 import 'security.dart';
 import 'settings.dart';
 
@@ -48,6 +49,7 @@ class SessionController extends ChangeNotifier {
 
   /// Trust state of this session; `null` while logged out.
   SecurityController? security;
+  ConnectionController? connection;
 
   /// This device's settings; `null` while logged out.
   DeviceSettings? settings;
@@ -125,6 +127,8 @@ class SessionController extends ChangeNotifier {
     settings = null;
     security?.dispose();
     security = null;
+    connection?.dispose();
+    connection = null;
     freshLogin = false;
     status = SessionStatus.loggedOut;
     notifyListeners();
@@ -152,6 +156,7 @@ class SessionController extends ChangeNotifier {
     notifications = NotificationController(c, settings: settings);
     incomingCalls = IncomingCalls(c, notifications: notifications);
     security = SecurityController(c);
+    connection = ConnectionController(c.watchOnline());
     status = SessionStatus.loggedIn;
     notifyListeners();
     await c.startSync();

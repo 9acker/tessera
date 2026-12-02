@@ -197,8 +197,15 @@ pub struct RoomTimeline {
     room_id: String,
     /// Loading packs can hit the server (legacy packs aren't synced), so keep them
     /// for the life of the open chat; [`RoomTimeline::refresh_packs`] reloads.
-    packs: tokio::sync::Mutex<Option<Vec<ImagePack>>>,
+    /// Read without waiting: sending must never wait for the server.
+    packs: std::sync::Mutex<Option<Vec<ImagePack>>>,
+    /// Held while packs load, so callers at the same time share one load.
+    packs_loading: tokio::sync::Mutex<()>,
 }
+
+/// How long a message with a `:shortcode:` waits for packs that aren't loaded
+/// yet; after that it goes out without custom emoji.
+const PACKS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl Tessera {
     /// Opens the timeline of a joined room.
@@ -215,6 +222,7 @@ impl Tessera {
             client: self.client().clone(),
             room_id: room_id.to_string(),
             packs: Default::default(),
+            packs_loading: Default::default(),
         })
     }
 }
@@ -431,19 +439,31 @@ impl RoomTimeline {
 
     /// The image packs usable in this room, in priority order (cached).
     pub async fn packs(&self) -> Result<Vec<ImagePack>> {
-        let mut cached = self.packs.lock().await;
-        if let Some(packs) = &*cached {
-            return Ok(packs.clone());
+        if let Some(packs) = self.cached_packs() {
+            return Ok(packs);
         }
-        let packs = packs::packs_for_room(&self.client, &self.room_id).await?;
-        *cached = Some(packs.clone());
-        Ok(packs)
+        let _loading = self.packs_loading.lock().await;
+        match self.cached_packs() {
+            Some(packs) => Ok(packs),
+            None => self.load_packs(packs::Fetch::Stored).await,
+        }
     }
 
-    /// Reloads the packs, e.g. when the picker opens or packs changed.
+    /// Reloads the packs, e.g. when the picker opens or packs changed. The
+    /// previous packs stay usable meanwhile.
     pub async fn refresh_packs(&self) -> Result<Vec<ImagePack>> {
-        *self.packs.lock().await = None;
-        self.packs().await
+        let _loading = self.packs_loading.lock().await;
+        self.load_packs(packs::Fetch::Fresh).await
+    }
+
+    fn cached_packs(&self) -> Option<Vec<ImagePack>> {
+        self.packs.lock().unwrap().clone()
+    }
+
+    async fn load_packs(&self, fetch: packs::Fetch) -> Result<Vec<ImagePack>> {
+        let packs = packs::packs_for_room(&self.client, &self.room_id, fetch).await?;
+        *self.packs.lock().unwrap() = Some(packs.clone());
+        Ok(packs)
     }
 
     /// Sends a sticker from a pack.
@@ -458,7 +478,17 @@ impl RoomTimeline {
 
     async fn compose(&self, body: &str) -> MessageType {
         // Without packs (or if loading fails) the message just has no custom emoji.
-        let packs = self.packs().await.unwrap_or_default();
+        // Loading may hang on a slow network; the message mustn't (its local echo
+        // shows only once it's handed to the send queue).
+        let packs = match self.cached_packs() {
+            Some(packs) => packs,
+            None if body.contains(':') => tokio::time::timeout(PACKS_WAIT, self.packs())
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .unwrap_or_default(),
+            None => Vec::new(),
+        };
         compose::compose_text(body, &compose::emote_table(&packs))
     }
 

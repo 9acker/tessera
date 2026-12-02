@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -58,6 +59,9 @@ class TimelineController extends ChangeNotifier {
   final List<TimelineRow> rows = [];
   bool loaded = false;
   bool loadingOlder = false;
+
+  /// The last try to load older messages failed (it's retried by itself).
+  bool olderFailed = false;
   bool reachedStart = false;
   String? error;
   ComposerMode mode = const Composing();
@@ -72,6 +76,16 @@ class TimelineController extends ChangeNotifier {
   Map<String, String> imageNames = const {};
 
   bool _disposed = false;
+
+  // Loading older messages again after it failed (network): nothing else would
+  // ask on a chat too short to scroll.
+  Timer? _olderRetry;
+  int _olderFailures = 0;
+
+  // Quoted messages not in the loaded timeline come from the server, once per
+  // reply; after a failure again with the next change, but not within a minute.
+  final _repliesAsked = <String, DateTime>{};
+  static const _replyRetry = Duration(minutes: 1);
 
   Future<void> _open() async {
     try {
@@ -126,6 +140,7 @@ class TimelineController extends ChangeNotifier {
       }
     }
     if (rows.any((r) => r.kind == RowKind.timelineStart)) reachedStart = true;
+    _loadQuotes();
     if (!loaded) {
       loaded = true;
       Perf.mark('chat shown', _opened, extra: ' (${rows.length} rows)');
@@ -133,6 +148,25 @@ class TimelineController extends ChangeNotifier {
       if (_messageCount < 20) loadOlder();
     }
     _notify();
+  }
+
+  void _loadQuotes() {
+    final t = _timeline;
+    if (t == null) return;
+    final now = DateTime.now();
+    for (final r in rows) {
+      final m = r.message;
+      if (m == null || m.reply == null || m.reply!.text != null) continue;
+      final asked = _repliesAsked[m.key];
+      if (asked != null && now.difference(asked) < _replyRetry) continue;
+      _repliesAsked[m.key] = now;
+      // The quote arrives as a change of this row.
+      t
+          .loadReplyDetails(key: m.key)
+          .catchError(
+            (Object e) => debugPrint('loading quoted message failed: $e'),
+          );
+    }
   }
 
   int get _messageCount => rows.where((r) => r.kind == RowKind.message).length;
@@ -226,10 +260,20 @@ class TimelineController extends ChangeNotifier {
     if (t == null || loadingOlder || reachedStart) return;
     loadingOlder = true;
     _notify();
+    _olderRetry?.cancel();
     try {
       reachedStart = await t.loadOlder(count: 30);
+      _olderFailures = 0;
+      olderFailed = false;
     } catch (e) {
       debugPrint('load older failed: $e');
+      olderFailed = true;
+      if (!_disposed) {
+        // 2, 4, 8, 16, then every 30 s while the chat is open.
+        final wait = Duration(seconds: min(30, 2 << _olderFailures));
+        _olderFailures++;
+        _olderRetry = Timer(wait, loadOlder);
+      }
     } finally {
       loadingOlder = false;
       _notify();
@@ -396,6 +440,7 @@ class TimelineController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _olderRetry?.cancel();
     _sub?.cancel();
     _typingSub?.cancel();
     stopTyping();

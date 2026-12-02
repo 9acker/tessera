@@ -192,4 +192,56 @@ void main() {
       expect(order.first, 0, reason: 'first asked, first started');
     },
   );
+
+  testWidgets('nearby and somewhat smaller boxes share one decode', (
+    tester,
+  ) async {
+    final cache = FrameCache();
+    final big = cache.acquire('a', gif([5, 5]), box: const Size(100, 100));
+    final nearby = cache.acquire('a', gif([5, 5]), box: const Size(98, 99));
+    final smaller = cache.acquire('a', gif([5, 5]), box: const Size(80, 80));
+    final tiny = cache.acquire('a', gif([5, 5]), box: const Size(40, 40));
+    final f = (await tester.runAsync(() => big.frames))!;
+    expect(identical(await nearby.frames, f), isTrue);
+    expect(identical(await smaller.frames, f), isTrue);
+    final t = (await tester.runAsync(() => tiny.frames))!;
+    expect(identical(t, f), isFalse, reason: 'far smaller: its own decode');
+  });
+
+  testWidgets('a decode at the image\'s own size serves larger boxes', (
+    tester,
+  ) async {
+    final cache = FrameCache();
+    final first = cache.acquire('a', gif([5, 5]), box: const Size(64, 64));
+    final f = (await tester.runAsync(() => first.frames))!;
+    final larger = cache.acquire('a', gif([5, 5]), box: const Size(400, 400));
+    expect(identical(await larger.frames, f), isTrue, reason: '1×1 anyway');
+  });
+
+  testWidgets('stills don\'t wait behind animations', (tester) async {
+    final done = <String>[];
+    // Queued decodes start from completions, which need real async.
+    await tester.runAsync(() async {
+      final cache = FrameCache();
+      final all = <Future<Frames>>[];
+      for (var i = 0; i < 8; i++) {
+        final t = cache.acquire(
+          'anim$i',
+          gif([5, 5, 5]),
+          box: const Size(8, 8),
+        );
+        all.add(t.frames.then((f) => f..toString()));
+        t.frames.then((_) => done.add('anim$i'));
+      }
+      final still = cache.acquire(
+        'still',
+        gif([5, 5, 5]),
+        box: const Size(8, 8),
+        firstFrameOnly: true,
+      );
+      still.frames.then((_) => done.add('still'));
+      await Future.wait([still.frames, ...all]);
+    });
+    expect(done.indexOf('still'), lessThan(4));
+  });
 }

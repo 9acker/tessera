@@ -251,6 +251,30 @@ impl Tessera {
         self.sync.stop().await;
     }
 
+    /// Calls `on_change` with whether the server is reachable, as far as the
+    /// sync knows (it retries by itself while not), first with the current
+    /// value, then on every change, until it returns [`ControlFlow::Break`].
+    /// A paused sync (app in the background) counts as reachable.
+    pub async fn watch_online(&self, mut on_change: impl FnMut(bool) -> std::ops::ControlFlow<()>) {
+        use matrix_sdk_ui::sync_service::State;
+        let mut states = self.sync.state();
+        let mut state = states.get();
+        let mut last = None;
+        loop {
+            let online = !matches!(state, State::Offline | State::Error(_));
+            if last != Some(online) {
+                last = Some(online);
+                if on_change(online).is_break() {
+                    return;
+                }
+            }
+            match states.next().await {
+                Some(next) => state = next,
+                None => return,
+            }
+        }
+    }
+
     /// Logs out on the server and deletes all local data of this account.
     ///
     /// The instance must not be used afterwards.
@@ -317,6 +341,7 @@ async fn build_client(
     sliding_sync: VersionBuilder,
 ) -> Result<Client> {
     let mut builder = Client::builder()
+        .http_client(http_client()?)
         .sqlite_store(data_dir.join(STORE_DIR), Some(passphrase))
         .sliding_sync_version_builder(sliding_sync)
         .with_encryption_settings(EncryptionSettings {
@@ -336,6 +361,30 @@ async fn build_client(
         ClientBuildError::SlidingSyncVersion(_) => anyhow::Error::new(NoSlidingSync),
         err => anyhow::Error::new(err).context("could not reach the server"),
     })
+}
+
+/// The HTTP client for the homeserver: the SDK's defaults, plus noticing dead
+/// connections quickly. A phone's connections die silently (Wi-Fi hiccups,
+/// waking from doze); every request then sat on the dead HTTP/2 connection
+/// until its 30 s timeout: older messages, read receipts, the sync.
+fn http_client() -> Result<reqwest::Client> {
+    use std::time::Duration;
+    Ok(reqwest::Client::builder()
+        .user_agent(concat!("Tessera/", env!("CARGO_PKG_VERSION")))
+        // As the SDK does (BCP 195).
+        .min_tls_version(reqwest::tls::Version::TLS_1_2)
+        // The SDK's default; requests with their own timeout (sync) set it themselves.
+        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(10))
+        // The sync's long poll keeps a stream open, so pings run all the time
+        // while the app syncs: a dead connection is dropped within ~15 s, and
+        // the next request opens a new one.
+        .http2_keep_alive_interval(Duration::from_secs(10))
+        .http2_keep_alive_timeout(Duration::from_secs(5))
+        .http2_keep_alive_while_idle(true)
+        // Servers speaking HTTP/1.1 only.
+        .tcp_keepalive(Duration::from_secs(30))
+        .build()?)
 }
 
 /// Reads `session.json`, moving secrets of the legacy format into the keyring.

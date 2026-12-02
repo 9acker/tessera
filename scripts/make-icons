@@ -10,7 +10,8 @@ writes it as vectors and as pixels, with no image tools needed:
 
   Flatpak  flatpak/chat.tessera.tessera.svg (free-standing)
   Android  adaptive vector icon (mipmap-anydpi-v26, with a monochrome layer for
-           themed icons) and mipmap-*/ic_launcher.png for Android 7
+           themed icons), mipmap-*/ic_launcher.png for Android 7, and the
+           status bar icon of notifications (drawable/ic_stat_tessera.xml)
   Windows  runner/resources/app_icon.ico (16-256 px, free-standing)
   iOS      AppIcon.appiconset: full-bleed and opaque, iOS rounds the corners
   macOS    AppIcon.appiconset
@@ -144,7 +145,31 @@ def android_vector(monochrome=False):
     )
 
 
+def android_status_icon():
+    """White, filling its 24 dp: the status bar shows the small icon's alpha at
+    that size, so the launcher icon's 108 dp canvas would shrink to a dot."""
+    scale = 22 / 85  # the bubble with its tail is 85 units tall
+    t = lambda c: 12 - c * scale
+    stones = "".join(
+        f'\n        <path android:fillColor="#FFFFFFFF"\n            android:pathData="{polygon_path(p)}"/>'
+        for p, _ in stone_polygons()
+    )
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        f"<!-- {HEADER} -->\n"
+        '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:width="24dp" android:height="24dp"\n'
+        '    android:viewportWidth="24" android:viewportHeight="24">\n'
+        f'    <group android:scaleX="{scale:.4f}" android:scaleY="{scale:.4f}"\n'
+        f'        android:translateX="{t(CENTER[0]):.3f}" android:translateY="{t(CENTER[1] + 0.5):.3f}">\n'
+        f'        <clip-path android:pathData="{BUBBLE_PATH}"/>{stones}\n'
+        "    </group>\n"
+        "</vector>\n"
+    )
+
+
 def write_android(res):
+    (res / "drawable/ic_stat_tessera.xml").write_text(android_status_icon())
     (res / "drawable/ic_launcher_foreground.xml").write_text(android_vector())
     (res / "drawable/ic_launcher_monochrome.xml").write_text(android_vector(monochrome=True))
     (res / "values/ic_launcher_background.xml").write_text(

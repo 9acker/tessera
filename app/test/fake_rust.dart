@@ -79,6 +79,11 @@ class FakeRust implements RustLibApi {
   }) => that.watchRooms();
 
   @override
+  Stream<bool> crateApiClientTesseraClientWatchOnline({
+    required TesseraClient that,
+  }) => that.watchOnline();
+
+  @override
   List<UnicodeEmoji> crateApiEmojiStandardEmojis() => fakeStandardEmoji;
 
   @override
@@ -134,6 +139,12 @@ class FakeClient implements TesseraClient {
 
   @override
   String userId() => '@alice:example.org';
+
+  /// Whether the server is reachable, as the sync reports it.
+  final online = StreamController<bool>.broadcast();
+
+  @override
+  Stream<bool> watchOnline() => online.stream;
 
   @override
   Stream<List<ChatListEntry>> watchRooms() {
@@ -610,6 +621,9 @@ class FakeTimeline implements ChatTimeline {
   int olderLoads = 0;
   bool startReached = false;
 
+  /// How many of the next [loadOlder] calls fail (no network).
+  int olderFailures = 0;
+
   @override
   Stream<List<TimelineChange>> watch() => changes.stream;
 
@@ -657,11 +671,18 @@ class FakeTimeline implements ChatTimeline {
   @override
   Future<bool> loadOlder({required int count}) async {
     olderLoads++;
+    if (olderFailures > 0) {
+      olderFailures--;
+      throw Exception('operation timed out');
+    }
     return startReached;
   }
 
   @override
-  Future<void> loadReplyDetails({required String key}) async {}
+  Future<void> loadReplyDetails({required String key}) async =>
+      replyDetailsLoaded.add(key);
+
+  final replyDetailsLoaded = <String>[];
 
   final typingNames = StreamController<List<String>>.broadcast();
   final typingSent = <bool>[];

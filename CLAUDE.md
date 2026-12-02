@@ -115,6 +115,17 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
 - **Logging on Android**: frb lets every `log` record through at Trace (html5ever
   logged every character); `log` is capped at Warn, tracing goes to logcat
   through `android::Logcat`.
+- **Our own HTTP client** (`session::http_client`): the SDK's settings plus a
+  10 s connect timeout and HTTP/2 pings (10 s, 5 s timeout). A phone's
+  connections die silently (Wi-Fi hiccup, waking from doze), and without pings
+  every request (older messages, receipts, sync) sat on the dead connection
+  until its 30 s timeout. Loading older messages retries by itself (2 s … 30 s),
+  since a chat too short to scroll never asks again.
+- **"No connection" bar** (`ConnectionController`, `OfflineBar`): from the
+  sync's state (`watch_online`: offline or failed), shown after 3 s so a sync
+  restarting after an error doesn't flash it; above everything, like the
+  ongoing-call bar (only the topmost bar pads for the status bar). A failed
+  load of older messages says so in the chat, with "Try again".
 - **Sliding sync required** (MSC4186). Encryption via matrix-sdk; key backup download
   only after a decryption failure (`BackupDownloadStrategy::AfterDecryptionFailure`).
 - **Opening the app offline keeps the session**: `session.json` keeps the
@@ -129,11 +140,18 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   thumbnails in fixed sizes (64/128/320/800) so caches are reused.
 - **Image packs**: stable `m.room.image_pack` + `m.image_pack.rooms`, legacy
   `im.ponies.*` (legacy room packs fetched from the server: sliding sync doesn't sync
-  them). Order: personal → enabled-everywhere → room → canonical spaces. Picker tabs
+  them; the answers, "no pack" included, are kept in the state store
+  (`packs::Fetch`): opening a chat uses them and refreshes ones older than
+  10 min in the background, opening the picker asks the server). Order: personal → enabled-everywhere → room → canonical spaces. Picker tabs
   per pack, recently used packs first (`pack_usage.json` in the account folder).
-  Own pack creation/editing is postponed.
-- **Sticker/animation performance**: `FrameCache` decodes once at display size,
-  at most 2 decodes at a time, background prefetch; `MxcImage(transparent: true)`
+  Own pack creation/editing is postponed. Sending never waits for packs to
+  load (legacy packs come from the server): cached packs are used, a refresh
+  keeps the old ones meanwhile, and with none loaded only a message with `:`
+  waits, at most 2 s.
+- **Sticker/animation performance**: `FrameCache` decodes once at display size
+  (boxes rounded up to 16 px; a decode up to 1.5× larger, or at the image's own
+  size, serves smaller boxes), at most 2 decodes at a time, stills (pack tabs)
+  ahead of animations, background prefetch; decoded frames live in memory only; `MxcImage(transparent: true)`
   skips JPEG thumbnails (they lose transparency) and uses the original file. GIF/WebP
   decoding is CPU-only; that's expected.
 - **Photos/files**: EXIF/GPS/XMP/IPTC stripped before upload, 800 px thumbnail,
@@ -318,7 +336,8 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
 - **App icon** (a speech bubble laid as a mosaic; on a dark rounded square for
   Android/iOS/macOS, free-standing on Linux/Windows) is defined as geometry in
   `scripts/make-icons`, which writes the Flatpak SVG, Android's adaptive vector icon
-  (+ monochrome, PNGs for API 24/25), the Windows .ico, iOS and macOS sets. No
+  (+ monochrome, PNGs for API 24/25, and `ic_stat_tessera`, the status bar icon
+  of notifications: filling its 24 dp, kept from shrinking by `res/raw/keep.xml`), the Windows .ico, iOS and macOS sets. No
   image tools needed; change the design there and rerun.
 - **Windows has no in-app player** (`PlayerPlatform.inApp`): media_kit's prebuilt
   Windows libmpv is from 2023 with no sources at hand; media opens in the system

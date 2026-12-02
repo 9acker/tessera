@@ -219,6 +219,10 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// Ones from before the app started are skipped.
   Stream<NewNotification> watchNotifications();
 
+  /// Emits whether the server is reachable (see the core's `watch_online`):
+  /// the current value, then changes. Stops when the Dart stream is cancelled.
+  Stream<bool> watchOnline();
+
   /// Emits incoming calls (and declines from our other devices) until the
   /// Dart stream is cancelled.
   Stream<CallRing> watchRings();

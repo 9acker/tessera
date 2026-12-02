@@ -119,6 +119,22 @@ impl TesseraClient {
         .await
     }
 
+    /// Emits whether the server is reachable (see the core's `watch_online`):
+    /// the current value, then changes. Stops when the Dart stream is cancelled.
+    pub async fn watch_online(&self, sink: StreamSink<bool>) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner
+                .watch_online(move |online| match sink.add(online) {
+                    Ok(()) => ControlFlow::Continue(()),
+                    Err(_) => ControlFlow::Break(()),
+                })
+                .await;
+            Ok(())
+        })
+        .await
+    }
+
     /// Emits the full chat list whenever it changes. Stops when the Dart stream is
     /// cancelled.
     pub async fn watch_rooms(&self, sink: StreamSink<Vec<ChatListEntry>>) -> Result<()> {

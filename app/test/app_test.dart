@@ -54,6 +54,26 @@ void main() {
       expect(rust.client.syncStarts, 1);
     });
 
+    testWidgets('a lost connection shows a bar until it is back', (
+      tester,
+    ) async {
+      rust.onRestore = () async => rust.client;
+      await pumpApp(tester);
+      final bar = find.text('No connection to the server · trying again');
+      rust.client.online.add(false);
+      await tester.pump(const Duration(seconds: 1));
+      rust.client.online.add(true);
+      await tester.pump(const Duration(seconds: 5));
+      expect(bar, findsNothing, reason: 'a short drop shows nothing');
+
+      rust.client.online.add(false);
+      await tester.pump(const Duration(seconds: 4));
+      expect(bar, findsOneWidget);
+      rust.client.online.add(true);
+      await tester.pump();
+      expect(bar, findsNothing);
+    });
+
     testWidgets('a broken stored session falls back to login', (tester) async {
       rust.onRestore = () =>
           Future.error(rustError('corrupt session file', 'EOF'));

@@ -204,6 +204,65 @@ void main() {
       final t = await openFamily(tester, [msg(r'$1', 'hello')]);
       expect(t.olderLoads, 1);
     });
+
+    testWidgets('quoted messages not loaded yet are fetched once', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      final t = await openFamily(tester, [
+        msg(r'$1', 'answer', reply: const ReplyQuote(key: r'$old')),
+        msg(
+          r'$2',
+          'other',
+          reply: const ReplyQuote(
+            key: r'$1',
+            senderName: 'Bob',
+            text: 'answer',
+          ),
+        ),
+      ]);
+      expect(t.replyDetailsLoaded, [r'$1']);
+      t.push(msg(r'$3', 'new'));
+      await settle(tester);
+      expect(t.replyDetailsLoaded, [r'$1'], reason: 'asked only once');
+    });
+
+    testWidgets('loading older messages is retried after it failed', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      rust.client.timelines['!family:example.org'] = FakeTimeline()
+        ..olderFailures = 2;
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      expect(t.olderLoads, 1);
+      await tester.pump(const Duration(seconds: 2));
+      expect(t.olderLoads, 2, reason: 'first retry after 2 s');
+      await tester.pump(const Duration(seconds: 3));
+      expect(t.olderLoads, 2, reason: 'then it waits longer');
+      await tester.pump(const Duration(seconds: 1));
+      expect(t.olderLoads, 3);
+      await tester.pump(const Duration(seconds: 60));
+      expect(t.olderLoads, 3, reason: 'no more retries once it worked');
+    });
+
+    testWidgets('a failed load of older messages says so, with a retry', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      rust.client.timelines['!family:example.org'] = FakeTimeline()
+        ..olderFailures = 1;
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      expect(find.text('Couldn’t load older messages'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await settle(tester);
+      expect(t.olderLoads, 2);
+      expect(find.text('Couldn’t load older messages'), findsNothing);
+      await tester.pump(const Duration(seconds: 60));
+      expect(t.olderLoads, 2, reason: 'the pending retry was dropped');
+    });
   });
 
   group('composer', () {

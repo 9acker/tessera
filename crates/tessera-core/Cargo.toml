@@ -33,7 +33,8 @@ mime = "0.3"
 base64 = "0.22"
 # Only for `CollectStrategy` (matrix-sdk doesn't re-export it); same version as matrix-sdk's.
 matrix-sdk-crypto = { version = "0.20.0", default-features = false }
-reqwest = { version = "0.13", default-features = false, features = ["json"] }
+# The features matrix-sdk enables anyway; needed for our homeserver client (session.rs).
+reqwest = { version = "0.13", default-features = false, features = ["json", "http2", "rustls-no-provider"] }
 
 # One OS credential store per platform (see secrets.rs).
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]

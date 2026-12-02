@@ -259,7 +259,12 @@ class _ChatViewState extends State<ChatView> {
       itemCount: rows.length + 1,
       itemBuilder: (context, i) {
         if (i == rows.length) {
-          return _Top(loading: _c.loadingOlder, reachedStart: _c.reachedStart);
+          return _Top(
+            loading: _c.loadingOlder,
+            failed: _c.olderFailed,
+            reachedStart: _c.reachedStart,
+            onRetry: _c.loadOlder,
+          );
         }
         final index = rows.length - 1 - i;
         final row = rows[index];
@@ -396,9 +401,16 @@ class _DayDivider extends StatelessWidget {
 }
 
 class _Top extends StatelessWidget {
-  const _Top({required this.loading, required this.reachedStart});
+  const _Top({
+    required this.loading,
+    required this.failed,
+    required this.reachedStart,
+    required this.onRetry,
+  });
   final bool loading;
+  final bool failed;
   final bool reachedStart;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -406,7 +418,30 @@ class _Top extends StatelessWidget {
     return SizedBox(
       height: 56,
       child: Center(
-        child: loading
+        child: failed
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Couldn’t load older messages',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (loading)
+                    const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    TextButton(
+                      onPressed: onRetry,
+                      child: const Text('Try again'),
+                    ),
+                ],
+              )
+            : loading
             ? const SizedBox.square(
                 dimension: 22,
                 child: CircularProgressIndicator(strokeWidth: 2.5),

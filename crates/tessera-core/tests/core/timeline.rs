@@ -760,3 +760,85 @@ async fn custom_emoji_reactions_carry_their_shortcode() {
     watched.until("reaction shown", |e| e[0].reactions.iter().any(|r| r.key == "mxc://localhost/blob")).await;
     sent_transaction_id(&server, "/send/m.reaction/").await;
 }
+
+#[tokio::test]
+async fn sending_does_not_wait_for_packs_from_a_slow_server() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id())).await;
+    let legacy_pack = || {
+        wiremock::Mock::given(wiremock::matchers::method("GET"))
+            .and(wiremock::matchers::path_regex(r"/state/im\.ponies\.room_emotes/$"))
+    };
+    let parrot = json!({ "images": { "parrot": { "url": "mxc://localhost/parrot" } } });
+    // Answers at once the first time, then hangs.
+    legacy_pack()
+        .respond_with(wiremock::ResponseTemplate::new(200).set_body_json(parrot.clone()))
+        .up_to_n_times(1)
+        .mount(server.server())
+        .await;
+    legacy_pack()
+        .respond_with(
+            wiremock::ResponseTemplate::new(200)
+                .set_body_json(parrot)
+                .set_delay(std::time::Duration::from_secs(20)),
+        )
+        .mount(server.server())
+        .await;
+    server.mock_room_send().ok(ev("$sent")).mount().await;
+    let quickly = std::time::Duration::from_millis(500);
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let fresh = tessera.timeline(ROOM).await.unwrap();
+    timeline.packs().await.unwrap();
+    // The picker reloads the packs while the user sends.
+    let refreshing = tokio::spawn({
+        let timeline = timeline.clone();
+        async move { timeline.refresh_packs().await }
+    });
+    tokio::task::yield_now().await;
+    tokio::time::timeout(quickly, timeline.send_text("hi :parrot:", None))
+        .await
+        .expect("sending waited for the refresh")
+        .unwrap();
+    refreshing.abort();
+
+    // Nothing loaded yet: text without shortcodes doesn't need packs at all.
+    tokio::time::timeout(quickly, fresh.send_text("plain", None))
+        .await
+        .expect("sending waited for packs it doesn't need")
+        .unwrap();
+}
+
+#[tokio::test]
+async fn quoted_messages_missing_from_the_timeline_are_fetched() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id()).add_timeline_event(
+                f.text_msg("answer").sender(alice()).event_id(ev("$a")).reply_to(ev("$q")),
+            ),
+        )
+        .await;
+    server
+        .mock_room_event()
+        .match_event_id()
+        .ok(f.text_msg("long ago").sender(alice()).event_id(ev("$q")).room(room_id()).into_event())
+        .expect(1)
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    let events = watched.until("reply", |e| e.iter().any(|e| body(e) == "answer")).await;
+    let quote = events.iter().find(|e| body(e) == "answer").unwrap().reply_to.clone().unwrap();
+    assert_eq!(quote.text, None, "not in the timeline yet");
+
+    timeline.load_reply_details("$a").await.unwrap();
+    watched
+        .until("quote loaded", |e| {
+            e.iter().any(|e| e.reply_to.as_ref().is_some_and(|r| r.text.as_deref() == Some("long ago")))
+        })
+        .await;
+}

@@ -20,21 +20,36 @@ use crate::image_pack::{
 /// How deep we follow canonical `m.space.parent` links (the spec asks for a limit).
 const MAX_SPACE_DEPTH: usize = 5;
 
+/// Where legacy packs come from (sliding sync doesn't deliver them; each is a
+/// request to the server).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fetch {
+    /// The copy kept in the store, so a chat opens without waiting and offline;
+    /// one older than [`LEGACY_PACK_REFRESH`] is refreshed in the background
+    /// for next time. Unknown packs are fetched.
+    Stored,
+    /// Ask the server (e.g. when the picker opens); the stored copy if it can't
+    /// be reached.
+    Fresh,
+}
+
+const LEGACY_PACK_REFRESH: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
 impl Tessera {
     /// All packs to offer while the user is in `room_id`; see [`packs_for_room`].
-    pub async fn packs_for_room(&self, room_id: &str) -> Result<Vec<ImagePack>> {
-        packs_for_room(self.client(), room_id).await
+    pub async fn packs_for_room(&self, room_id: &str, fetch: Fetch) -> Result<Vec<ImagePack>> {
+        packs_for_room(self.client(), room_id, fetch).await
     }
 
     /// Packs available everywhere; see [`global_packs`].
-    pub async fn global_packs(&self) -> Result<Vec<ImagePack>> {
-        global_packs(self.client()).await
+    pub async fn global_packs(&self, fetch: Fetch) -> Result<Vec<ImagePack>> {
+        global_packs(self.client(), fetch).await
     }
 }
 
 /// All packs to offer while the user is in `room_id`, ordered by the spec's source
 /// priority: globally enabled packs, then the room's own, then its canonical spaces.
-pub async fn packs_for_room(client: &Client, room_id: &str) -> Result<Vec<ImagePack>> {
+pub async fn packs_for_room(client: &Client, room_id: &str, fetch: Fetch) -> Result<Vec<ImagePack>> {
     let started = std::time::Instant::now();
     let room = client.get_room(<&RoomId>::try_from(room_id)?);
     // Legacy packs may need a request each, so everything loads at once.
@@ -43,10 +58,11 @@ pub async fn packs_for_room(client: &Client, room_id: &str) -> Result<Vec<ImageP
         let spaces = canonical_spaces(client, room).await?;
         let sources = std::iter::once((room.clone(), PackOrigin::CurrentRoom))
             .chain(spaces.into_iter().map(|s| (s, PackOrigin::Space)));
-        let loaded = join_all(sources.map(|(r, origin)| async move { room_packs(&r, origin).await })).await;
+        let loaded =
+            join_all(sources.map(|(r, origin)| async move { room_packs(&r, origin, fetch).await })).await;
         loaded.into_iter().collect::<Result<Vec<_>>>().map(|v| v.concat())
     };
-    let (global, local) = tokio::join!(global_packs(client), local);
+    let (global, local) = tokio::join!(global_packs(client, fetch), local);
     let mut packs = global?;
     packs.extend(local?);
     let packs = merge_packs(packs);
@@ -60,7 +76,7 @@ pub async fn packs_for_room(client: &Client, room_id: &str) -> Result<Vec<ImageP
 }
 
 /// Packs available everywhere: the legacy personal pack and globally enabled room packs.
-pub async fn global_packs(client: &Client) -> Result<Vec<ImagePack>> {
+pub async fn global_packs(client: &Client, fetch: Fetch) -> Result<Vec<ImagePack>> {
     let mut packs = Vec::new();
 
     if let Some(content) = account_data::<ImagePackContent>(client, LEGACY_USER_PACK_EVENT).await? {
@@ -85,11 +101,9 @@ pub async fn global_packs(client: &Client) -> Result<Vec<ImagePack>> {
         }
     }
     // One lookup per enabled pack, all at once (legacy ones may hit the server).
-    let found = join_all(
-        wanted
-            .into_iter()
-            .map(|(room, state_key, legacy)| async move { enabled_pack(&room, &state_key, legacy).await }),
-    )
+    let found = join_all(wanted.into_iter().map(|(room, state_key, legacy)| async move {
+        enabled_pack(&room, &state_key, legacy, fetch).await
+    }))
     .await;
     for result in found {
         packs.extend(result?);
@@ -98,7 +112,7 @@ pub async fn global_packs(client: &Client) -> Result<Vec<ImagePack>> {
 }
 
 /// The packs a reference in an enabled-rooms list points at.
-async fn enabled_pack(room: &Room, state_key: &str, legacy: bool) -> Result<Vec<ImagePack>> {
+async fn enabled_pack(room: &Room, state_key: &str, legacy: bool, fetch: Fetch) -> Result<Vec<ImagePack>> {
     let mut packs = Vec::new();
     for (pack_type, pack_legacy) in [(ROOM_PACK_EVENT, false), (LEGACY_ROOM_PACK_EVENT, true)] {
         // Legacy references may point at either namespace; stable ones at stable packs.
@@ -109,7 +123,7 @@ async fn enabled_pack(room: &Room, state_key: &str, legacy: bool) -> Result<Vec<
         let content = match local {
             Some((_, content)) => Some(content),
             // Legacy packs aren't synced (see `room_packs`); fetch the one referenced.
-            None if pack_legacy => legacy_pack_from_server(room, state_key).await,
+            None if pack_legacy => legacy_pack(room, state_key, fetch).await,
             None => None,
         };
         if let Some(content) = content {
@@ -140,7 +154,7 @@ async fn account_data<T: for<'de> Deserialize<'de>>(client: &Client, event_type:
 }
 
 /// All packs defined in `room`, stable and legacy.
-async fn room_packs(room: &Room, origin: PackOrigin) -> Result<Vec<ImagePack>> {
+async fn room_packs(room: &Room, origin: PackOrigin, fetch: Fetch) -> Result<Vec<ImagePack>> {
     let mut packs = Vec::new();
     for (key, content) in pack_events(room, ROOM_PACK_EVENT).await? {
         packs.push(resolve_in_room(room, key, origin, false, &content));
@@ -150,7 +164,7 @@ async fn room_packs(room: &Room, origin: PackOrigin) -> Result<Vec<ImagePack>> {
     // most clients create (state key ""). Packs under other keys are found when
     // enabled everywhere, where the key is known.
     if !legacy.iter().any(|(key, _)| key.is_empty())
-        && let Some(content) = legacy_pack_from_server(room, "").await
+        && let Some(content) = legacy_pack(room, "", fetch).await
     {
         legacy.push((String::new(), content));
     }
@@ -160,9 +174,71 @@ async fn room_packs(room: &Room, origin: PackOrigin) -> Result<Vec<ImagePack>> {
     Ok(packs)
 }
 
-/// One legacy pack fetched from the server, for state that sliding sync omits.
-/// Missing or unreadable packs are `None`.
-async fn legacy_pack_from_server(room: &Room, state_key: &str) -> Option<ImagePackContent> {
+/// A legacy pack as the server last told us, kept in the state store (so it
+/// survives restarts and updates, and goes with the account's data).
+#[derive(serde::Serialize, Deserialize)]
+struct StoredLegacyPack {
+    /// `None`: the room has no such pack.
+    content: Option<ImagePackContent>,
+    /// When the server said so, in ms since the epoch.
+    at: u64,
+}
+
+fn legacy_pack_store_key(room: &Room, state_key: &str) -> Vec<u8> {
+    format!("tessera.legacy_pack|{}|{state_key}", room.room_id()).into_bytes()
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
+async fn stored_legacy_pack(room: &Room, state_key: &str) -> Option<StoredLegacyPack> {
+    let key = legacy_pack_store_key(room, state_key);
+    let bytes = room.client().state_store().get_custom_value(&key).await.ok()??;
+    serde_json::from_slice(&bytes).ok()
+}
+
+/// One legacy pack, for state that sliding sync omits; see [`Fetch`]. Missing
+/// or unreadable packs are `None`.
+async fn legacy_pack(room: &Room, state_key: &str, fetch: Fetch) -> Option<ImagePackContent> {
+    let stored = stored_legacy_pack(room, state_key).await;
+    match (fetch, stored) {
+        (Fetch::Stored, Some(stored)) => {
+            let age = now_ms().saturating_sub(stored.at);
+            if u128::from(age) > LEGACY_PACK_REFRESH.as_millis() {
+                let (room, state_key) = (room.clone(), state_key.to_owned());
+                tokio::spawn(async move { refresh_legacy_pack(&room, &state_key).await });
+            }
+            stored.content
+        }
+        (_, stored) => match refresh_legacy_pack(room, state_key).await {
+            Ok(content) => content,
+            // Unreachable: what we had.
+            Err(()) => stored.and_then(|s| s.content),
+        },
+    }
+}
+
+/// Asks the server for a legacy pack and stores the answer. `Err` when the
+/// server couldn't be asked (nothing stored then).
+async fn refresh_legacy_pack(room: &Room, state_key: &str) -> Result<Option<ImagePackContent>, ()> {
+    let content = legacy_pack_from_server(room, state_key).await?;
+    let stored = StoredLegacyPack { content, at: now_ms() };
+    if let Ok(bytes) = serde_json::to_vec(&stored) {
+        let key = legacy_pack_store_key(room, state_key);
+        if let Err(err) = room.client().state_store().set_custom_value_no_read(&key, bytes).await {
+            tracing::warn!("could not store legacy pack: {err}");
+        }
+    }
+    Ok(stored.content)
+}
+
+/// One legacy pack fetched from the server: `Ok(None)` if the room has none
+/// (or it's unreadable), `Err` if the server couldn't be asked.
+async fn legacy_pack_from_server(room: &Room, state_key: &str) -> Result<Option<ImagePackContent>, ()> {
     use matrix_sdk::ruma::api::client::state::get_state_event_for_key::v3::Request;
     let request = Request::new(
         room.room_id().to_owned(),
@@ -171,19 +247,21 @@ async fn legacy_pack_from_server(room: &Room, state_key: &str) -> Option<ImagePa
     );
     match room.client().send(request).await {
         Ok(response) => match serde_json::from_str::<ImagePackContent>(response.event_or_content.get()) {
-            Ok(content) if !content.images.is_empty() => Some(content),
-            Ok(_) => None,
+            Ok(content) if !content.images.is_empty() => Ok(Some(content)),
+            Ok(_) => Ok(None),
             Err(err) => {
                 tracing::warn!(room = %room.room_id(), "ignoring malformed legacy pack: {err}");
-                None
+                Ok(None)
             }
         },
-        Err(err) => {
-            if err.client_api_error_kind() != Some(&matrix_sdk::ruma::api::error::ErrorKind::NotFound) {
+        Err(err) => match err.client_api_error_kind() {
+            // The server answered: not found, or forbidden (we left), ...
+            Some(_) => Ok(None),
+            None => {
                 tracing::warn!(room = %room.room_id(), "could not fetch legacy pack: {err}");
+                Err(())
             }
-            None
-        }
+        },
     }
 }
 
