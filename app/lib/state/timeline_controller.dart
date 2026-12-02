@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -72,6 +73,11 @@ class TimelineController extends ChangeNotifier {
   Map<String, String> imageNames = const {};
 
   bool _disposed = false;
+
+  // Loading older messages again after it failed (network): nothing else would
+  // ask on a chat too short to scroll.
+  Timer? _olderRetry;
+  int _olderFailures = 0;
 
   Future<void> _open() async {
     try {
@@ -226,10 +232,18 @@ class TimelineController extends ChangeNotifier {
     if (t == null || loadingOlder || reachedStart) return;
     loadingOlder = true;
     _notify();
+    _olderRetry?.cancel();
     try {
       reachedStart = await t.loadOlder(count: 30);
+      _olderFailures = 0;
     } catch (e) {
       debugPrint('load older failed: $e');
+      if (!_disposed) {
+        // 2, 4, 8, 16, then every 30 s while the chat is open.
+        final wait = Duration(seconds: min(30, 2 << _olderFailures));
+        _olderFailures++;
+        _olderRetry = Timer(wait, loadOlder);
+      }
     } finally {
       loadingOlder = false;
       _notify();
@@ -396,6 +410,7 @@ class TimelineController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _olderRetry?.cancel();
     _sub?.cancel();
     _typingSub?.cancel();
     stopTyping();

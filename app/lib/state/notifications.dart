@@ -143,7 +143,9 @@ class SystemNotifications implements NotificationPlatform {
               linux: LinuxInitializationSettings(defaultActionName: 'Open'),
               macOS: DarwinInitializationSettings(),
               iOS: DarwinInitializationSettings(),
-              android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+              android: AndroidInitializationSettings(
+                '@drawable/ic_stat_tessera',
+              ),
               windows: WindowsInitializationSettings(
                 appName: 'Tessera',
                 appUserModelId: 'Tessera.Tessera',

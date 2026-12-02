@@ -47,7 +47,7 @@ class CallService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setSmallIcon(R.drawable.ic_stat_tessera)
             .setContentTitle(title)
             .setContentText(if (screen) "Sharing your screen" else "Call in progress")
             .setContentIntent(open)

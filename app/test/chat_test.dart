@@ -204,6 +204,25 @@ void main() {
       final t = await openFamily(tester, [msg(r'$1', 'hello')]);
       expect(t.olderLoads, 1);
     });
+
+    testWidgets('loading older messages is retried after it failed', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(1200, 800));
+      await home(tester);
+      rust.client.timelines['!family:example.org'] = FakeTimeline()
+        ..olderFailures = 2;
+      final t = await openFamily(tester, [msg(r'$1', 'hello')]);
+      expect(t.olderLoads, 1);
+      await tester.pump(const Duration(seconds: 2));
+      expect(t.olderLoads, 2, reason: 'first retry after 2 s');
+      await tester.pump(const Duration(seconds: 3));
+      expect(t.olderLoads, 2, reason: 'then it waits longer');
+      await tester.pump(const Duration(seconds: 1));
+      expect(t.olderLoads, 3);
+      await tester.pump(const Duration(seconds: 60));
+      expect(t.olderLoads, 3, reason: 'no more retries once it worked');
+    });
   });
 
   group('composer', () {

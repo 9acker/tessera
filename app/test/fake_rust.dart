@@ -610,6 +610,9 @@ class FakeTimeline implements ChatTimeline {
   int olderLoads = 0;
   bool startReached = false;
 
+  /// How many of the next [loadOlder] calls fail (no network).
+  int olderFailures = 0;
+
   @override
   Stream<List<TimelineChange>> watch() => changes.stream;
 
@@ -657,6 +660,10 @@ class FakeTimeline implements ChatTimeline {
   @override
   Future<bool> loadOlder({required int count}) async {
     olderLoads++;
+    if (olderFailures > 0) {
+      olderFailures--;
+      throw Exception('operation timed out');
+    }
     return startReached;
   }
 
