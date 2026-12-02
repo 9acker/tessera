@@ -86,6 +86,45 @@ class FrameCache {
   /// Longer animations play as their first frames only, to bound memory.
   static const maxFrames = 240;
 
+  /// Boxes are rounded up to steps of this many device pixels, so layouts a
+  /// pixel apart share one decode.
+  static const boxStep = 16.0;
+
+  /// A decode up to this much larger (per side) serves a smaller box too:
+  /// drawing scaled down is cheap, decoding again is not.
+  static const reuseLarger = 1.5;
+
+  static Size _bucket(Size box) => Size(
+    (box.width / boxStep).ceil() * boxStep,
+    (box.height / boxStep).ceil() * boxStep,
+  );
+
+  /// The cache key of a decode of [key] that can serve [box], if there is one.
+  String? _reusable(String key, Size box, bool cover, bool firstFrameOnly) {
+    String? best;
+    var bestArea = double.infinity;
+    for (final MapEntry(key: cacheKey, value: e) in _entries.entries) {
+      if (e.key != key ||
+          e.cover != cover ||
+          e.firstFrameOnly != firstFrameOnly) {
+        continue;
+      }
+      final b = e.box;
+      final bigEnough =
+          (b.width >= box.width && b.height >= box.height) || e.atFullSize;
+      final notTooBig =
+          b.width <= box.width * reuseLarger &&
+          b.height <= box.height * reuseLarger;
+      if (!bigEnough || !(notTooBig || e.atFullSize)) continue;
+      final area = b.width * b.height;
+      if (area < bestArea) {
+        best = cacheKey;
+        bestArea = area;
+      }
+    }
+    return best;
+  }
+
   /// Frames of the animation in [bytes], decoded to fit a [box] of device pixels
   /// (keeping the aspect ratio; [cover] fills the box instead).
   ///
@@ -99,10 +138,8 @@ class FrameCache {
     bool cover = false,
     bool firstFrameOnly = false,
   }) {
-    final cacheKey =
-        '$key|${box.width.round()}x${box.height.round()}|$cover|$firstFrameOnly';
     final entry = _entry(
-      cacheKey,
+      key,
       bytes,
       box,
       cover,
@@ -121,23 +158,25 @@ class FrameCache {
     required Size box,
     bool cover = false,
   }) {
-    final cacheKey =
-        '$key|${box.width.round()}x${box.height.round()}|$cover|false';
-    if (_entries.containsKey(cacheKey)) return;
-    _entry(cacheKey, bytes, box, cover, false, background: true);
+    if (_reusable(key, _bucket(box), cover, false) != null) return;
+    _entry(key, bytes, box, cover, false, background: true);
   }
 
   _Entry _entry(
-    String cacheKey,
+    String key,
     Uint8List bytes,
-    Size box,
+    Size requested,
     bool cover,
     bool firstFrameOnly, {
     required bool background,
   }) {
+    final box = _bucket(requested);
+    final cacheKey =
+        _reusable(key, box, cover, firstFrameOnly) ??
+        '$key|${box.width.round()}x${box.height.round()}|$cover|$firstFrameOnly';
     var entry = _entries.remove(cacheKey);
     if (entry == null) {
-      final e = entry = _Entry();
+      final e = entry = _Entry(key, box, cover, firstFrameOnly);
       // Sync: hands the result on at once, like the `.then` chain it replaces
       // (an async completer would wait for another microtask in the decode's zone).
       final done = Completer<Frames>.sync();
@@ -167,7 +206,15 @@ class FrameCache {
       e.future.catchError(
         (Object _) => Frames._(const [], const [Duration.zero], 0),
       );
-      (background ? _background : _visible).add(e);
+      if (background) {
+        _background.add(e);
+      } else if (firstFrameOnly) {
+        // A still (e.g. a pack's tab) is one cheap frame: don't let it wait
+        // behind whole animations.
+        _visible.addFirst(e);
+      } else {
+        _visible.add(e);
+      }
     } else if (!background &&
         entry.start != null &&
         _background.remove(entry)) {
@@ -272,6 +319,22 @@ class FrameCache {
 }
 
 class _Entry {
+  _Entry(this.key, this.box, this.cover, this.firstFrameOnly);
+
+  final String key;
+  final Size box;
+  final bool cover;
+  final bool firstFrameOnly;
+
+  /// Decoded at the image's own size (smaller than the box, never scaled up):
+  /// serves any larger box as well.
+  bool get atFullSize {
+    final f = frames;
+    if (f == null || f.images.isEmpty) return false;
+    final i = f.images.first;
+    return i.width < box.width - 1 && i.height < box.height - 1;
+  }
+
   late Future<Frames> future;
 
   /// Starts decoding; `null` once started.

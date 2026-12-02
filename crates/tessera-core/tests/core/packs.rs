@@ -11,6 +11,7 @@ use matrix_sdk_test::JoinedRoomBuilder;
 use serde_json::{Value, json};
 use tessera_core::Tessera;
 use tessera_core::image_pack::{ImagePack, PackOrigin, PackSource};
+use tessera_core::packs::Fetch;
 
 const ROOM: &str = "!room:localhost";
 const SPACE: &str = "!space:localhost";
@@ -73,7 +74,7 @@ async fn room_packs_stable_and_legacy() {
         )
         .await;
 
-    let packs = tessera.packs_for_room(ROOM).await.unwrap();
+    let packs = tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap();
     let mut got = names(&packs);
     got.sort();
     assert_eq!(got, [("Cats", PackOrigin::CurrentRoom), ("Old", PackOrigin::CurrentRoom)]);
@@ -85,8 +86,8 @@ async fn room_packs_stable_and_legacy() {
 #[tokio::test]
 async fn unknown_room_has_no_room_packs() {
     let (_server, tessera, _dir) = logged_in().await;
-    assert!(tessera.packs_for_room("!nowhere:localhost").await.unwrap().is_empty());
-    assert!(tessera.packs_for_room("not a room id").await.is_err());
+    assert!(tessera.packs_for_room("!nowhere:localhost", Fetch::Stored).await.unwrap().is_empty());
+    assert!(tessera.packs_for_room("not a room id", Fetch::Stored).await.is_err());
 }
 
 #[tokio::test]
@@ -114,12 +115,12 @@ async fn globally_enabled_packs_come_first_and_are_not_duplicated() {
         })
         .await;
 
-    let global = tessera.global_packs().await.unwrap();
+    let global = tessera.global_packs(Fetch::Stored).await.unwrap();
     assert_eq!(names(&global), [("My stickers", PackOrigin::Global)]);
     assert_eq!(global[0].source, PackSource::Room { room_id: STICKERS.into(), state_key: "mine".into() });
 
     // Inside the sticker room itself, the enabled pack shows once, with Global priority.
-    let packs = tessera.packs_for_room(STICKERS).await.unwrap();
+    let packs = tessera.packs_for_room(STICKERS, Fetch::Stored).await.unwrap();
     assert_eq!(
         names(&packs),
         [("My stickers", PackOrigin::Global), ("Not enabled", PackOrigin::CurrentRoom)]
@@ -153,7 +154,7 @@ async fn legacy_user_pack_and_legacy_enabled_rooms() {
         })
         .await;
 
-    let global = tessera.global_packs().await.unwrap();
+    let global = tessera.global_packs(Fetch::Stored).await.unwrap();
     assert_eq!(names(&global), [("Personal", PackOrigin::Global), ("Blobs", PackOrigin::Global)]);
     assert_eq!(global[0].source, PackSource::LegacyUser);
     assert!(global.iter().all(|p| p.legacy));
@@ -171,7 +172,7 @@ async fn malformed_account_data_is_ignored() {
             }));
         })
         .await;
-    assert!(tessera.global_packs().await.unwrap().is_empty());
+    assert!(tessera.global_packs(Fetch::Stored).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -193,7 +194,7 @@ async fn packs_from_the_canonical_space_chain() {
         server.sync_room(tessera.client(), builder).await;
     }
 
-    let packs = tessera.packs_for_room(ROOM).await.unwrap();
+    let packs = tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap();
     assert_eq!(
         names(&packs),
         [("Room", PackOrigin::CurrentRoom), ("Space", PackOrigin::Space), ("Grand", PackOrigin::Space)]
@@ -214,7 +215,7 @@ async fn space_cycles_terminate() {
         server.sync_room(tessera.client(), builder).await;
     }
 
-    let packs = tessera.packs_for_room(ROOM).await.unwrap();
+    let packs = tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap();
     assert_eq!(names(&packs), [("Space", PackOrigin::Space)]);
 }
 
@@ -231,7 +232,7 @@ async fn removed_or_non_canonical_parents_are_not_followed() {
         server.sync_room(tessera.client(), builder).await;
     }
 
-    assert!(tessera.packs_for_room(ROOM).await.unwrap().is_empty());
+    assert!(tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -307,7 +308,7 @@ async fn legacy_room_packs_missing_from_sliding_sync_are_fetched() {
         .mount(server.server())
         .await;
 
-    let packs = tessera.packs_for_room(ROOM).await.unwrap();
+    let packs = tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap();
     assert_eq!(names(&packs), [("Stickers", PackOrigin::CurrentRoom)]);
     assert!(packs[0].legacy);
 }
@@ -327,7 +328,7 @@ async fn legacy_packs_enabled_everywhere_are_fetched_by_key() {
         .await;
     legacy_pack_on_server(&server, STICKERS, "blobs", pack("Blobs", &["blob"])).mount(server.server()).await;
 
-    let global = tessera.global_packs().await.unwrap();
+    let global = tessera.global_packs(Fetch::Stored).await.unwrap();
     assert_eq!(names(&global), [("Blobs", PackOrigin::Global)]);
 }
 
@@ -336,5 +337,46 @@ async fn rooms_without_legacy_packs_are_fine() {
     let (server, tessera, _dir) = logged_in().await;
     server.sync_room(tessera.client(), joined(ROOM)).await;
     // Nothing mounted: the server answers 404.
-    assert!(tessera.packs_for_room(ROOM).await.unwrap().is_empty());
+    assert!(tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn legacy_packs_are_kept_and_asked_for_again_only_when_fresh_is_wanted() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), joined(ROOM)).await;
+    legacy_pack_on_server(&server, ROOM, "", pack("Stickers", &["parrot"]))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(server.server())
+        .await;
+    // What the server says from then on.
+    legacy_pack_on_server(&server, ROOM, "", pack("Renamed", &["parrot"]))
+        .expect(1)
+        .mount(server.server())
+        .await;
+
+    let first = tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap();
+    assert_eq!(names(&first), [("Stickers", PackOrigin::CurrentRoom)]);
+    let again = tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap();
+    assert_eq!(names(&again), [("Stickers", PackOrigin::CurrentRoom)], "from the store, no request");
+    let fresh = tessera.packs_for_room(ROOM, Fetch::Fresh).await.unwrap();
+    assert_eq!(names(&fresh), [("Renamed", PackOrigin::CurrentRoom)]);
+    let stored = tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap();
+    assert_eq!(names(&stored), [("Renamed", PackOrigin::CurrentRoom)], "the fresh answer was stored");
+}
+
+#[tokio::test]
+async fn rooms_without_legacy_packs_are_asked_once() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), joined(ROOM)).await;
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .and(wiremock::matchers::path_regex(r"/state/im\.ponies\.room_emotes/$"))
+        .respond_with(wiremock::ResponseTemplate::new(404).set_body_json(json!({
+            "errcode": "M_NOT_FOUND", "error": "Event not found."
+        })))
+        .expect(1)
+        .mount(server.server())
+        .await;
+    assert!(tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap().is_empty());
+    assert!(tessera.packs_for_room(ROOM, Fetch::Stored).await.unwrap().is_empty());
 }

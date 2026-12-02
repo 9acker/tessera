@@ -445,7 +445,7 @@ impl RoomTimeline {
         let _loading = self.packs_loading.lock().await;
         match self.cached_packs() {
             Some(packs) => Ok(packs),
-            None => self.load_packs().await,
+            None => self.load_packs(packs::Fetch::Stored).await,
         }
     }
 
@@ -453,15 +453,15 @@ impl RoomTimeline {
     /// previous packs stay usable meanwhile.
     pub async fn refresh_packs(&self) -> Result<Vec<ImagePack>> {
         let _loading = self.packs_loading.lock().await;
-        self.load_packs().await
+        self.load_packs(packs::Fetch::Fresh).await
     }
 
     fn cached_packs(&self) -> Option<Vec<ImagePack>> {
         self.packs.lock().unwrap().clone()
     }
 
-    async fn load_packs(&self) -> Result<Vec<ImagePack>> {
-        let packs = packs::packs_for_room(&self.client, &self.room_id).await?;
+    async fn load_packs(&self, fetch: packs::Fetch) -> Result<Vec<ImagePack>> {
+        let packs = packs::packs_for_room(&self.client, &self.room_id, fetch).await?;
         *self.packs.lock().unwrap() = Some(packs.clone());
         Ok(packs)
     }
