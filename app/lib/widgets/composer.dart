@@ -71,12 +71,24 @@ class _ComposerState extends State<Composer> {
     if (widget.shared != old.shared) _takeShared();
   }
 
+  /// A share from another app: its text goes into the field (to edit and
+  /// send, or as the files' caption), its files are confirmed and sent.
   void _takeShared() {
-    final paths = widget.shared?.take();
-    if (paths == null || paths.isEmpty) return;
+    final shared = widget.shared?.take();
+    if (shared == null) return;
+    final text = shared.text;
+    if (text != null && text.isNotEmpty) {
+      _text.text = text;
+      _text.selection = TextSelection.collapsed(offset: text.length);
+    }
     // After the first frame: the dialog needs the chat on screen.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _confirmAndSend(paths);
+      if (!mounted) return;
+      if (shared.paths.isNotEmpty) {
+        _confirmAndSend(shared.paths);
+      } else {
+        _focus.requestFocus();
+      }
     });
   }
 

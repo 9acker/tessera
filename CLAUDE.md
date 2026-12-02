@@ -192,12 +192,14 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   `app/rust/src/api/client.rs`), because two engines must never open the store twice.
   Desktop needs no push: the running app syncs.
 - **Sharing into the app (Android)**: `ShareActivity` (translucent, its own
-  entry for `SEND`/`SEND_MULTIPLE` of `image/*` and `video/*`) copies the `content://` files
+  entry for `SEND`/`SEND_MULTIPLE` of `image/*` and `video/*`, `SEND` of
+  `text/plain` for links from a browser) copies the `content://` files
   into `cache/shared/<time>/` (the read grant ends with it; Dart can't read
   them), starts `MainActivity` (singleTop, so no second engine) with the paths;
   channel `tessera/share` → `SharedFiles.pending`. The chat list asks for the
   chat (`ShareTargetScreen`), the chat's composer shows the usual attachment
-  dialog (`ShareRequest`, taken once). Copies older than a day are removed on
+  dialog (`ShareRequest`, taken once); shared text goes into the composer
+  unsent (with files: their caption). Copies older than a day are removed on
   the next share.
 - **Attachment confirmation**: phones (< 600 dp wide) get a full-screen page
   (preview takes what the keyboard leaves, caption + round send button at the

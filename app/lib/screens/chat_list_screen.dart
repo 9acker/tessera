@@ -68,10 +68,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// Changes made from the list, shown before the server confirms them.
   final _changes = ChatListChanges();
 
-  /// Files shared from another app, for the chat the user chose.
+  /// A share from another app, for the chat the user chose.
   ShareRequest? _share;
 
-  /// The chat picker for shared files is open.
+  /// The chat picker for a share is open.
   bool _choosingShareTarget = false;
 
   @override
@@ -84,7 +84,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     SharedFiles.pending.addListener(_onShared);
   }
 
-  /// Files were shared from another app: choose a chat once the list is there.
+  /// Something was shared from another app: choose a chat once the list is there.
   void _onShared() => setState(() {});
 
   /// A notification was clicked: show its chat (once it's listed).
@@ -311,15 +311,16 @@ class _ChatListScreenState extends State<ChatListScreen> {
         });
   }
 
-  /// Asks which chat the shared files go to, then opens it; the chat's composer
-  /// shows them for confirming (with a caption) and sends them.
+  /// Asks which chat a share goes to, then opens it; the chat's composer
+  /// shows the files for confirming (with a caption) and sends them, or
+  /// holds the shared text.
   Future<void> _chooseShareTarget(
     List<ChatListEntry> rooms, {
     required bool wide,
   }) async {
     if (!mounted) return;
-    final paths = SharedFiles.take();
-    if (paths == null) {
+    final shared = SharedFiles.take();
+    if (shared == null) {
       _choosingShareTarget = false;
       return;
     }
@@ -333,7 +334,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
             for (final r in rooms)
               if (!r.isInvite) r,
           ],
-          paths: paths,
+          shared: shared,
         ),
       ),
     );
@@ -343,7 +344,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       if (mounted) setState(() {});
       return;
     }
-    setState(() => _share = ShareRequest(room.id, paths));
+    setState(() => _share = ShareRequest(room.id, shared));
     if (wide) {
       setState(() => _openId = room.id);
     } else {

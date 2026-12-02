@@ -4,6 +4,7 @@ import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/state/session.dart';
 import 'package:tessera/state/share.dart';
+import 'package:tessera/widgets/composer.dart';
 
 import 'fake_rust.dart';
 
@@ -50,7 +51,9 @@ void main() {
       tester,
     ) async {
       await home(tester, rooms, size: size);
-      SharedFiles.pending.value = ['/shared/a.jpg', '/shared/b.png'];
+      SharedFiles.pending.value = const Shared(
+        paths: ['/shared/a.jpg', '/shared/b.png'],
+      );
       await settle(tester);
 
       await settle(tester);
@@ -84,7 +87,7 @@ void main() {
 
   testWidgets('closing the chat picker sends nothing', (tester) async {
     await home(tester, rooms);
-    SharedFiles.pending.value = ['/shared/a.jpg'];
+    SharedFiles.pending.value = const Shared(paths: ['/shared/a.jpg']);
     await settle(tester);
     await settle(tester);
     expect(find.text('Send photo to…'), findsOneWidget);
@@ -95,9 +98,53 @@ void main() {
   });
 
   testWidgets('a share waits for the chat list', (tester) async {
-    SharedFiles.pending.value = ['/shared/a.jpg'];
+    SharedFiles.pending.value = const Shared(paths: ['/shared/a.jpg']);
     await home(tester, rooms);
     await settle(tester);
     expect(find.text('Send photo to…'), findsOneWidget);
+  });
+
+  testWidgets('a shared link goes into the chosen chat\'s composer', (
+    tester,
+  ) async {
+    await home(tester, rooms);
+    SharedFiles.pending.value = const Shared(text: 'https://example.org/a');
+    await settle(tester);
+    await settle(tester);
+    expect(find.text('Send link to…'), findsOneWidget);
+    expect(find.byKey(const ValueKey('share-text')), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Family'));
+    await settle(tester);
+    await settle(tester);
+
+    // Nothing sent yet: the user may add to it first.
+    final t = rust.client.timelines['!family:example.org']!;
+    expect(t.sent, isEmpty);
+    final field = tester.widget<TextField>(
+      find.descendant(
+        of: find.byType(Composer),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(field.controller!.text, 'https://example.org/a');
+  });
+
+  testWidgets('text shared with photos is their caption', (tester) async {
+    await home(tester, rooms);
+    SharedFiles.pending.value = const Shared(
+      paths: ['/shared/a.jpg'],
+      text: 'Holidays',
+    );
+    await settle(tester);
+    await settle(tester);
+    expect(find.text('Send photo to…'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'Work'));
+    await settle(tester);
+    await settle(tester);
+    await tester.tap(find.byKey(const ValueKey('send-attachments')));
+    await settle(tester);
+
+    final t = rust.client.timelines['!work:example.org']!;
+    expect(t.filesSent.single.caption, 'Holidays');
   });
 }

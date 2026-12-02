@@ -4,21 +4,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
 import '../state/files.dart';
+import '../state/share.dart';
 import '../widgets/avatar.dart';
 import 'chat_list_screen.dart' show filterChats;
 
-/// Chooses the chat for files shared from another app. Pops with the chat, or
-/// null if the user went back.
+/// Chooses the chat for files or text shared from another app. Pops with the
+/// chat, or null if the user went back.
 class ShareTargetScreen extends StatefulWidget {
   const ShareTargetScreen({
     super.key,
     required this.rooms,
-    required this.paths,
+    required this.shared,
   });
 
   /// The chats to choose from, in list order (no invitations).
   final List<ChatListEntry> rooms;
-  final List<String> paths;
+  final Shared shared;
 
   @override
   State<ShareTargetScreen> createState() => _ShareTargetScreenState();
@@ -39,7 +40,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const CloseButton(),
-        title: Text('Send ${describeAttachments(widget.paths)} to…'),
+        title: Text('Send ${_describe(widget.shared)} to…'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
           child: Padding(
@@ -68,7 +69,8 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
       ),
       body: Column(
         children: [
-          _Preview(paths: widget.paths),
+          _Preview(paths: widget.shared.paths),
+          if (widget.shared.text case final text?) _TextPreview(text: text),
           Expanded(
             child: ListenableBuilder(
               listenable: _search,
@@ -101,6 +103,42 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "2 photos", "link", "text": what's about to be sent.
+String _describe(Shared shared) {
+  if (shared.paths.isNotEmpty) return describeAttachments(shared.paths);
+  final text = shared.text?.trim() ?? '';
+  return !text.contains(RegExp(r'\s')) && Uri.tryParse(text)?.hasScheme == true
+      ? 'link'
+      : 'text';
+}
+
+/// The shared text (a link, a caption), a few lines of it.
+class _TextPreview extends StatelessWidget {
+  const _TextPreview({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        text,
+        key: const ValueKey('share-text'),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: scheme.onSurfaceVariant),
       ),
     );
   }

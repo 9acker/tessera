@@ -3,15 +3,25 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Files shared into the app from other apps (Android's "Share" → Tessera).
-///
-/// Android copies them into the cache first (`ShareActivity`), so these are
-/// plain paths. They wait here until a chat was chosen for them.
+/// What another app shared: files, text (a browser's link), or both (then
+/// the text is the caption).
+class Shared {
+  const Shared({this.paths = const [], this.text});
+
+  /// Plain paths: Android copies the files into the cache first.
+  final List<String> paths;
+  final String? text;
+
+  bool get isEmpty => paths.isEmpty && (text == null || text!.isEmpty);
+}
+
+/// Content shared into the app from other apps (Android's "Share" → Tessera),
+/// waiting here until a chat was chosen for it.
 class SharedFiles {
   SharedFiles._();
 
-  /// Paths waiting to be sent; null when nothing is shared.
-  static final pending = ValueNotifier<List<String>?>(null);
+  /// The share waiting to be sent; null when nothing is shared.
+  static final pending = ValueNotifier<Shared?>(null);
 
   static const _channel = MethodChannel('tessera/share');
   static bool _started = false;
@@ -28,32 +38,38 @@ class SharedFiles {
 
   static Future<void> _take() async {
     try {
-      final paths = await _channel.invokeListMethod<String>('take');
-      if (paths != null && paths.isNotEmpty) pending.value = paths;
+      final map = await _channel.invokeMapMethod<String, Object?>('take');
+      if (map == null) return;
+      final shared = Shared(
+        paths: [...(map['paths'] as List?)?.cast<String>() ?? const []],
+        text: map['text'] as String?,
+      );
+      if (!shared.isEmpty) pending.value = shared;
     } on PlatformException catch (e) {
       debugPrint('share: $e');
     }
   }
 
-  /// The pending files, once: the caller sends them (or drops them).
-  static List<String>? take() {
-    final paths = pending.value;
+  /// The pending share, once: the caller sends it (or drops it).
+  static Shared? take() {
+    final shared = pending.value;
     pending.value = null;
-    return paths;
+    return shared;
   }
 }
 
-/// Files to send in a chat right after it opens (shared from another app). The
-/// composer takes them once, so rebuilding the chat doesn't ask again.
+/// A share for a chat, used right after it opens: files to confirm and send,
+/// text for the composer. The composer takes it once, so rebuilding the chat
+/// doesn't ask again.
 class ShareRequest {
-  ShareRequest(this.roomId, List<String> paths) : _paths = paths;
+  ShareRequest(this.roomId, Shared shared) : _shared = shared;
 
   final String roomId;
-  List<String>? _paths;
+  Shared? _shared;
 
-  List<String>? take() {
-    final paths = _paths;
-    _paths = null;
-    return paths;
+  Shared? take() {
+    final shared = _shared;
+    _shared = null;
+    return shared;
   }
 }

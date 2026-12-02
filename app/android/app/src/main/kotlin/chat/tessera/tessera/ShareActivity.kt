@@ -11,37 +11,51 @@ import android.webkit.MimeTypeMap
 import java.io.File
 
 /**
- * Receives photos and videos shared from other apps ("Share" → Tessera). Dart can't read
- * `content://` URIs and our read permission only lasts as long as this activity, so
- * the files are copied into the cache first; then [MainActivity] gets their paths
- * (one instance: shares must not start a second app with its own engine).
+ * Receives photos, videos and text (links from a browser) shared from other apps
+ * ("Share" → Tessera). Dart can't read `content://` URIs and our read permission only
+ * lasts as long as this activity, so the files are copied into the cache first; then
+ * [MainActivity] gets their paths and the text (one instance: shares must not start a
+ * second app with its own engine).
  */
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = sharedUris(intent)
+        val text = sharedText(intent)
         if (uris.isEmpty()) {
+            if (text != null) open(emptyList(), text)
             finish()
             return
         }
         Thread {
             val paths = copy(uris)
             runOnUiThread {
-                if (paths.isNotEmpty()) {
-                    startActivity(
-                        Intent(this, MainActivity::class.java)
-                            .addFlags(
-                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                                    Intent.FLAG_ACTIVITY_CLEAR_TOP,
-                            )
-                            .putExtra(EXTRA_PATHS, paths.toTypedArray()),
-                    )
-                }
+                if (paths.isNotEmpty()) open(paths, text)
                 finish()
             }
         }.start()
     }
+
+    private fun open(paths: List<String>, text: String?) {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP,
+                )
+                .putExtra(EXTRA_PATHS, paths.toTypedArray())
+                .putExtra(EXTRA_TEXT, text),
+        )
+    }
+
+    /**
+     * The shared text: a browser shares the page's address here (and its title as the
+     * subject, which is only used when there's no text).
+     */
+    private fun sharedText(intent: Intent): String? =
+        (intent.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: intent.getStringExtra(Intent.EXTRA_SUBJECT))
+            ?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun sharedUris(intent: Intent): List<Uri> = when (intent.action) {
         Intent.ACTION_SEND -> listOfNotNull(
@@ -108,5 +122,6 @@ class ShareActivity : Activity() {
 
     companion object {
         const val EXTRA_PATHS = "chat.tessera.tessera.SHARED_PATHS"
+        const val EXTRA_TEXT = "chat.tessera.tessera.SHARED_TEXT"
     }
 }

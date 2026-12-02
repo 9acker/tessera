@@ -101,14 +101,20 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
-    /** Pictures shared from another app (see [ShareActivity]), until Dart takes them. */
-    private var sharedPaths: List<String>? = null
+    /**
+     * Files and text shared from another app (see [ShareActivity]), until Dart takes
+     * them: `{"paths": [...], "text": ...}`.
+     */
+    private var shared: Map<String, Any?>? = null
     private var shareChannel: MethodChannel? = null
 
     private fun takeShare(intent: Intent?) {
         val paths = intent?.getStringArrayExtra(ShareActivity.EXTRA_PATHS) ?: return
-        intent.removeExtra(ShareActivity.EXTRA_PATHS) // not again after a restart
-        sharedPaths = paths.toList()
+        val text = intent.getStringExtra(ShareActivity.EXTRA_TEXT)
+        // Not again after a restart.
+        intent.removeExtra(ShareActivity.EXTRA_PATHS)
+        intent.removeExtra(ShareActivity.EXTRA_TEXT)
+        shared = mapOf("paths" to paths.toList(), "text" to text)
         shareChannel?.invokeMethod("shared", null)
     }
 
@@ -123,8 +129,8 @@ class MainActivity : FlutterActivity() {
             setMethodCallHandler { call, result ->
                 when (call.method) {
                     "take" -> {
-                        result.success(sharedPaths)
-                        sharedPaths = null
+                        result.success(shared)
+                        shared = null
                     }
                     else -> result.notImplemented()
                 }
