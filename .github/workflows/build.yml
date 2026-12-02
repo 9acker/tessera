@@ -61,11 +61,22 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - uses: actions/cache/restore@v5
+        with:
+          path: ~/apt-archives
+          key: apt-${{ github.job }}-${{ hashFiles('.github/workflows/*.yml') }}
+          restore-keys: apt-${{ github.job }}-
       # libmpv-dev only to compile against: at run time the Flatpak's libmpv is used.
       - name: Linux build deps
         run: >-
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends lld clang cmake ninja-build
+          ../scripts/ci/apt-install lld clang cmake ninja-build
           pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libepoxy-dev
+      # Saved by runs on main only, like the Rust caches.
+      - uses: actions/cache/save@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ~/apt-archives
+          key: apt-${{ github.job }}-${{ hashFiles('.github/workflows/*.yml') }}
       - run: flutter build linux $BUILD_ARGS -v
       - uses: actions/upload-artifact@v7
         with:
@@ -191,13 +202,6 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      # Defender scans every file cargo writes; Rust took twice as long as on
-      # Linux. The runner is thrown away after the job.
-      - name: No real-time scanning
-        shell: pwsh
-        run: |
-          Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
-          Get-MpPreference | Select-Object DisableRealtimeMonitoring
       - run: flutter build windows $BUILD_ARGS -v
         env:
           # MSBuild otherwise builds one project at a time: the Dart code and the

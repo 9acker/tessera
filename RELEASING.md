@@ -16,8 +16,10 @@ cargo's output (`CARGOKIT_VERBOSE`) and Gradle's/MSBuild's steps (`-v`).
 Rust is most of each build (cold: ~10 min on Linux and Android, ~21 min on
 Windows), so it must run alongside the rest: Gradle with
 `org.gradle.parallel` (app/android/gradle.properties), MSBuild with
-`CMAKE_BUILD_PARALLEL_LEVEL`; Linux's ninja does by itself. Windows runners
-also get Defender's real-time scanning off.
+`CMAKE_BUILD_PARALLEL_LEVEL`; Linux's ninja does by itself. (On Windows the
+other projects still wait for Rust, and turning Defender's scanning off made
+no difference.) Ubuntu packages go through `scripts/ci/apt-install`, whose
+downloads are cached: the runners' mirror sometimes delivers ~100 kB/s.
 Its files:
 `tessera-X.Y.Z-x86_64.flatpak`, `tessera-X.Y.Z-android-arm64.apk`,
 `tessera-X.Y.Z-windows-x64.zip`, `tessera-X.Y.Z-third-party-sources.tar.gz`

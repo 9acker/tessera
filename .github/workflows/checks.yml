@@ -56,12 +56,23 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - uses: actions/cache/restore@v5
+        with:
+          path: ~/apt-archives
+          key: apt-${{ github.job }}-${{ hashFiles('.github/workflows/*.yml') }}
+          restore-keys: apt-${{ github.job }}-
       # Also for `flutter test`: cnativeapi (via window_manager) builds native code
       # in a build hook and needs the GTK 3 / X11 headers.
       - name: Linux build deps
         run: >-
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends lld clang cmake ninja-build
+          ../scripts/ci/apt-install lld clang cmake ninja-build
           pkg-config libgtk-3-dev libx11-dev libxi-dev
+      # Saved by runs on main only, like the Rust caches.
+      - uses: actions/cache/save@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ~/apt-archives
+          key: apt-${{ github.job }}-${{ hashFiles('.github/workflows/*.yml') }}
       # Flutter's build hooks compile native code (cnativeapi, via window_manager):
       # about 3 minutes, every run, unless their outputs are kept.
       - uses: actions/cache@v6
@@ -100,10 +111,21 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - uses: actions/cache/restore@v5
+        with:
+          path: ~/apt-archives
+          key: apt-${{ github.job }}-${{ hashFiles('.github/workflows/*.yml') }}
+          restore-keys: apt-${{ github.job }}-
       - name: Linux build deps
         run: >-
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends lld clang cmake ninja-build
+          ../scripts/ci/apt-install lld clang cmake ninja-build
           pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libmpv-dev libepoxy-dev xvfb
+      # Saved by runs on main only, like the Rust caches.
+      - uses: actions/cache/save@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: ~/apt-archives
+          key: apt-${{ github.job }}-${{ hashFiles('.github/workflows/*.yml') }}
       # Flutter's build hooks compile native code (cnativeapi, via window_manager):
       # about 3 minutes, every run, unless their outputs are kept.
       - uses: actions/cache@v6
