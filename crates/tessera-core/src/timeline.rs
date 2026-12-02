@@ -14,6 +14,7 @@ use eyeball_im::VectorDiff;
 use futures_util::StreamExt;
 use matrix_sdk::room::edit::EditedContent;
 use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
+use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
 use matrix_sdk::ruma::events::room::message::{
     MessageFormat, MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
     TextMessageEventContent,
@@ -617,6 +618,30 @@ impl RoomTimeline {
         Ok(())
     }
 
+    /// Sends copies of the messages `keys` (in this order) to the room
+    /// `room_id`: forwarding. Text, media and stickers go as they are (media
+    /// by the same file, and key if encrypted: nothing is uploaded again), as
+    /// edited last, without the reply, thread or mentions. Messages that can't
+    /// be forwarded (deleted, undecryptable, polls, not sent yet) are skipped;
+    /// returns how many were sent.
+    pub async fn forward(&self, keys: &[String], room_id: &str) -> Result<usize> {
+        let target = <&RoomId>::try_from(room_id)?;
+        let target = self.client.get_room(target).context("unknown room")?;
+        let mut contents = Vec::new();
+        for key in keys {
+            let Ok(event_id) = EventId::parse(key) else { continue };
+            let Some(item) = self.timeline.item_by_event_id(&event_id).await else { continue };
+            if let Some(content) = forwardable(item.content()) {
+                contents.push(content);
+            }
+        }
+        let queue = target.send_queue();
+        for content in &contents {
+            queue.send(content.clone()).await?;
+        }
+        Ok(contents.len())
+    }
+
     /// Loads the details of a replied-to event that is not in the timeline.
     pub async fn load_reply_details(&self, key: &str) -> Result<()> {
         self.timeline.fetch_details_for_event(&event_id_of(key)?).await?;
@@ -926,6 +951,16 @@ fn text(
 ) -> EventContent {
     let html = formatted.filter(|f| f.format == MessageFormat::Html).map(|f| f.body.clone());
     EventContent::Text { body: body.to_owned(), html, style }
+}
+
+/// The content to send when forwarding `content`, if it can be forwarded.
+fn forwardable(content: &TimelineItemContent) -> Option<AnyMessageLikeEventContent> {
+    let msg = content.as_msglike()?;
+    match &msg.kind {
+        MsgLikeKind::Message(message) => Some(RoomMessageEventContent::new(message.msgtype().clone()).into()),
+        MsgLikeKind::Sticker(sticker) => Some(sticker.content().clone().into()),
+        _ => None,
+    }
 }
 
 /// One line of text for `content`, for previews and reply quotes.

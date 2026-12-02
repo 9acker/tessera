@@ -99,6 +99,9 @@ dependencies {
     implementation("org.rustls:rustls-platform-verifier:${rustlsPlatformVerifierVersion.get()}")
     // Compressing videos before sending (VideoCompressor). Same version as the
     // ExoPlayer that video_player_android brings: Media3 modules must match.
+    // FileProvider for sharing messages to other apps (ShareFileProvider); the
+    // version comes from the plugins (androidx.core 1.19).
+    implementation("androidx.core:core:1.13.1")
     implementation("androidx.media3:media3-transformer:1.9.2")
     implementation("androidx.media3:media3-effect:1.9.2")
     implementation("androidx.media3:media3-common:1.9.2")

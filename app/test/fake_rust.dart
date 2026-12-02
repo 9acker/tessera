@@ -688,6 +688,17 @@ class FakeTimeline implements ChatTimeline {
 
   final replyDetailsLoaded = <String>[];
 
+  final forwarded = <({List<String> keys, String roomId})>[];
+
+  @override
+  Future<int> forward({
+    required List<String> keys,
+    required String roomId,
+  }) async {
+    forwarded.add((keys: keys, roomId: roomId));
+    return keys.length;
+  }
+
   final typingNames = StreamController<List<String>>.broadcast();
   final typingSent = <bool>[];
 

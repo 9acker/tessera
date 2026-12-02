@@ -200,6 +200,14 @@ impl ChatTimeline {
         on_runtime(async move { inner.set_typing(typing).await }).await
     }
 
+    /// Sends copies of the messages `keys` to the chat `room_id` (forwarding);
+    /// returns how many could be forwarded.
+    pub async fn forward(&self, keys: Vec<String>, room_id: String) -> Result<u32> {
+        let inner = self.inner.clone();
+        let sent = on_runtime(async move { inner.forward(&keys, &room_id).await }).await?;
+        Ok(sent.try_into().unwrap_or(u32::MAX))
+    }
+
     pub async fn load_reply_details(&self, key: String) -> Result<()> {
         let inner = self.inner.clone();
         on_runtime(async move { inner.load_reply_details(&key).await }).await

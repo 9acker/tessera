@@ -15,7 +15,11 @@ class ShareTargetScreen extends StatefulWidget {
     super.key,
     required this.rooms,
     required this.shared,
+    this.title,
   });
+
+  /// The app bar's title; by default "Send … to…" for what's shared.
+  final String? title;
 
   /// The chats to choose from, in list order (no invitations).
   final List<ChatListEntry> rooms;
@@ -40,7 +44,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const CloseButton(),
-        title: Text('Send ${_describe(widget.shared)} to…'),
+        title: Text(widget.title ?? 'Send ${_describe(widget.shared)} to…'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
           child: Padding(

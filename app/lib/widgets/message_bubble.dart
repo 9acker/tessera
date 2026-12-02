@@ -25,7 +25,23 @@ class MessageActions {
     this.imageNames = const {},
     this.onOpenUser,
     this.onOpenReply,
+    this.onForward,
+    this.onShare,
+    this.onSelect,
+    this.selecting = false,
   });
+
+  /// Forward the message to another chat.
+  final void Function(ChatMessage)? onForward;
+
+  /// Share the message with another app (Android's share sheet).
+  final void Function(ChatMessage)? onShare;
+
+  /// Select the message, or unselect it (several can be forwarded at once).
+  final void Function(ChatMessage)? onSelect;
+
+  /// Messages are being selected: a tap selects instead of acting.
+  final bool selecting;
 
   /// A sender's name or avatar, or a mention, was tapped.
   final void Function(String userId)? onOpenUser;
@@ -48,6 +64,35 @@ class MessageActions {
   final Map<String, String> imageNames;
 }
 
+/// Whether [m] can be selected: anything that can be copied, shared or
+/// forwarded.
+bool canSelect(ChatMessage m) => canForward(m) || canShare(m);
+
+/// Sent messages with content: text, media, stickers, locations.
+bool canForward(ChatMessage m) =>
+    m.key.startsWith(r'$') &&
+    const {
+      MessageKind.text,
+      MessageKind.emote,
+      MessageKind.notice,
+      MessageKind.image,
+      MessageKind.sticker,
+      MessageKind.file,
+      MessageKind.video,
+      MessageKind.audio,
+      MessageKind.location,
+    }.contains(m.kind);
+
+/// What another app can take: text, or a file (photos, videos, audio, files).
+bool canShare(ChatMessage m) => switch (m.kind) {
+  MessageKind.text || MessageKind.emote || MessageKind.notice => true,
+  MessageKind.image ||
+  MessageKind.video ||
+  MessageKind.audio ||
+  MessageKind.file => m.media != null,
+  _ => false,
+};
+
 /// One message. [first] / [last] say where it sits in a run of messages from the
 /// same sender, which decides the name, avatar and corner rounding.
 class MessageBubble extends StatelessWidget {
@@ -62,7 +107,11 @@ class MessageBubble extends StatelessWidget {
     this.ownUserId,
     this.readByOthers = false,
     this.showReaders = false,
+    this.selected = false,
   });
+
+  /// Selected (to forward, share or copy several messages).
+  final bool selected;
 
   /// Own messages: someone else has read up to here (double tick).
   final bool readByOthers;
@@ -170,7 +219,7 @@ class MessageBubble extends StatelessWidget {
           )
         : const SizedBox.shrink();
 
-    return Padding(
+    final row = Padding(
       padding: EdgeInsets.only(
         left: 12,
         right: 12,
@@ -210,6 +259,39 @@ class MessageBubble extends StatelessWidget {
         ],
       ),
     );
+    final select = actions.onSelect;
+    if (!actions.selecting || select == null) return row;
+    // Selecting: the whole row toggles, nothing inside reacts.
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: ValueKey('select-${m.key}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: canSelect(m) ? () => select(m) : null,
+        child: ColoredBox(
+          color: selected
+              ? scheme.primary.withValues(alpha: 0.12)
+              : Colors.transparent,
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Icon(
+                  selected ? Icons.check_circle : Icons.circle_outlined,
+                  size: 22,
+                  color: !canSelect(m)
+                      ? Colors.transparent
+                      : selected
+                      ? scheme.primary
+                      : scheme.outline,
+                ),
+              ),
+              Expanded(child: IgnorePointer(child: row)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _showMenu(BuildContext context, Offset? at) async {
@@ -231,6 +313,20 @@ class MessageBubble extends StatelessWidget {
               run: () => Clipboard.setData(ClipboardData(text: m.text)),
               danger: false,
             ),
+          if (actions.onForward != null && canForward(m))
+            (
+              label: 'Forward',
+              icon: Icons.shortcut_outlined,
+              run: () => actions.onForward!(m),
+              danger: false,
+            ),
+          if (actions.onShare != null && canShare(m))
+            (
+              label: 'Share',
+              icon: Icons.share_outlined,
+              run: () => actions.onShare!(m),
+              danger: false,
+            ),
           if (m.media != null &&
               const {
                 MessageKind.image,
@@ -242,6 +338,13 @@ class MessageBubble extends StatelessWidget {
               label: 'Save',
               icon: Icons.download_outlined,
               run: () => saveMedia(context, m),
+              danger: false,
+            ),
+          if (actions.onSelect != null && canSelect(m))
+            (
+              label: 'Select',
+              icon: Icons.check_circle_outline,
+              run: () => actions.onSelect!(m),
               danger: false,
             ),
           if (m.canEdit)
@@ -311,24 +414,31 @@ class MessageBubble extends StatelessWidget {
       await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
+        // As tall as the actions need; they scroll on a small screen.
+        isScrollControlled: true,
         builder: (ctx) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (m.isOwn || m.kind != MessageKind.roomEvent) reactBar,
-              for (final i in items)
-                ListTile(
-                  leading: Icon(i.icon, color: i.danger ? scheme.error : null),
-                  title: Text(
-                    i.label,
-                    style: TextStyle(color: i.danger ? scheme.error : null),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (m.isOwn || m.kind != MessageKind.roomEvent) reactBar,
+                for (final i in items)
+                  ListTile(
+                    leading: Icon(
+                      i.icon,
+                      color: i.danger ? scheme.error : null,
+                    ),
+                    title: Text(
+                      i.label,
+                      style: TextStyle(color: i.danger ? scheme.error : null),
+                    ),
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      i.run();
+                    },
                   ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    i.run();
-                  },
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       );

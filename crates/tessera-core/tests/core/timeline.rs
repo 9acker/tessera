@@ -842,3 +842,50 @@ async fn quoted_messages_missing_from_the_timeline_are_fetched() {
         })
         .await;
 }
+
+#[tokio::test]
+async fn forwarding_sends_copies_to_another_chat() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_timeline_event(f.text_msg("hello").sender(alice()).event_id(ev("$1")))
+                .add_timeline_event(f.text_msg("reply!").sender(me()).reply_to(ev("$1")).event_id(ev("$2")))
+                .add_timeline_event(f.text_msg("oops").sender(alice()).event_id(ev("$3")))
+                .add_timeline_event(f.redaction(ev("$3")).sender(alice()).event_id(ev("$4"))),
+        )
+        .await;
+    let other = <&RoomId>::try_from("!other:localhost").unwrap();
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(other)).await;
+    server.mock_room_send().ok(ev("$new")).expect(2).mount().await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    watched.until("loaded", |e| e.len() >= 3).await;
+    let keys = ["$1", "$2", "$3", "not-sent-yet"].map(String::from);
+    assert_eq!(timeline.forward(&keys, "!other:localhost").await.unwrap(), 2, "the deleted one is skipped");
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let sent = loop {
+        let sent: Vec<_> = server
+            .server()
+            .received_requests()
+            .await
+            .unwrap()
+            .into_iter()
+            .filter(|r| r.method.as_str() == "PUT" && r.url.path().contains("/send/"))
+            .collect();
+        if sent.len() >= 2 || tokio::time::Instant::now() > deadline {
+            break sent;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let bodies: Vec<serde_json::Value> =
+        sent.iter().map(|r| serde_json::from_slice(&r.body).unwrap()).collect();
+    assert!(sent.iter().all(|r| r.url.path().contains("other:localhost")), "{:?}", sent[0].url);
+    assert_eq!(bodies[0]["body"], "hello");
+    assert_eq!(bodies[1]["body"], "reply!");
+    assert!(bodies[1].get("m.relates_to").is_none(), "no reply in the copy");
+}

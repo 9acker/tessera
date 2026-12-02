@@ -201,6 +201,16 @@ Notes about the local machine, if any, are in CLAUDE.local.md (not committed).
   dialog (`ShareRequest`, taken once); shared text goes into the composer
   unsent (with files: their caption). Copies older than a day are removed on
   the next share.
+- **Forwarding** (`RoomTimeline::forward`) sends the original content (as
+  last edited, no reply/thread/mentions) through the target room's send
+  queue: media keep their file and key, nothing is downloaded or uploaded
+  again, and it works on desktop. Not through Android's share sheet (the
+  user asked): that would re-upload in "standard quality" and lose
+  stickers/formatting. **Sharing out** (`ShareOut`, Android only; desktops
+  copy) does use the share sheet: `MainActivity.shareOut` copies the files
+  into `cache/outgoing/` and hands them out through `ShareFileProvider`.
+  Messages can be selected (menu "Select", then tap) to copy, share or
+  forward several at once.
 - **Attachment confirmation**: phones (< 600 dp wide) get a full-screen page
   (preview takes what the keyboard leaves, caption + round send button at the
   bottom, keyboard up at once, "HD" toggle for original quality in the app

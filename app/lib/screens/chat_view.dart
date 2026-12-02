@@ -14,6 +14,7 @@ import '../widgets/composer.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/time_format.dart';
 import 'call_screen.dart';
+import 'forward.dart';
 import 'profile_screen.dart';
 import 'room_info_screen.dart';
 
@@ -31,10 +32,14 @@ class ChatView extends StatefulWidget {
     this.onOpenRoom,
     this.onLeft,
     this.shared,
+    this.chats,
   });
 
   final TesseraClient client;
   final ChatListEntry room;
+
+  /// The chats to forward messages to (the chat list as it is now).
+  final List<ChatListEntry> Function()? chats;
 
   /// Files shared from another app, sent here after the user confirms them.
   final ShareRequest? shared;
@@ -66,6 +71,37 @@ class _ChatViewState extends State<ChatView> {
   Timer? _highlightTimer;
   bool _jumping = false;
 
+  /// Keys of the selected messages (to forward, share or copy them together).
+  final _selected = <String>{};
+
+  void _toggleSelected(ChatMessage m) => setState(() {
+    if (!_selected.remove(m.key)) _selected.add(m.key);
+  });
+
+  /// The selected messages still in the chat, oldest first.
+  List<ChatMessage> get _selectedMessages => [
+    for (final r in _c.rows)
+      if (r.message case final m? when _selected.contains(m.key)) m,
+  ];
+
+  void _forward(List<ChatMessage> messages) {
+    final chats = widget.chats;
+    if (chats == null) return;
+    setState(_selected.clear);
+    forwardMessages(
+      context,
+      controller: _c,
+      messages: messages,
+      rooms: chats(),
+      onOpenRoom: widget.onOpenRoom,
+    );
+  }
+
+  void _share(List<ChatMessage> messages) {
+    setState(_selected.clear);
+    shareMessages(context, messages);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -77,6 +113,7 @@ class _ChatViewState extends State<ChatView> {
     _c = TimelineController(client: widget.client, roomId: widget.room.id)
       ..addListener(_onChange);
     _lastNewestKey = null;
+    _selected.clear();
   }
 
   @override
@@ -233,80 +270,139 @@ class _ChatViewState extends State<ChatView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final room = widget.room;
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: widget.showBack,
-        titleSpacing: widget.showBack ? 0 : 16,
-        title: InkWell(
-          key: const ValueKey('chat-header'),
-          onTap: _openInfo,
-          borderRadius: BorderRadius.circular(8),
-          child: Row(
-            children: [
-              InitialsAvatar(
-                name: room.name,
-                seed: room.id,
-                size: 36,
-                image: room.avatarUrl,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  room.name.isEmpty ? 'Unnamed chat' : room.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+    final selecting = _selected.isNotEmpty;
+    return PopScope(
+      // Back ends the selection first.
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_selected.clear);
+      },
+      child: Scaffold(
+        appBar: selecting
+            ? _selectionBar(context)
+            : AppBar(
+                automaticallyImplyLeading: widget.showBack,
+                titleSpacing: widget.showBack ? 0 : 16,
+                title: InkWell(
+                  key: const ValueKey('chat-header'),
+                  onTap: _openInfo,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Row(
+                    children: [
+                      InitialsAvatar(
+                        name: room.name,
+                        seed: room.id,
+                        size: 36,
+                        image: room.avatarUrl,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          room.name.isEmpty ? 'Unnamed chat' : room.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  if (room.callParticipants > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilledButton.icon(
+                        key: const ValueKey('join-call'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF2E7D32),
+                          // The theme's buttons are full width.
+                          minimumSize: const Size(0, 40),
+                        ),
+                        onPressed: () => _call(video: true),
+                        icon: const Icon(Icons.call),
+                        label: Text('Join · ${room.callParticipants}'),
+                      ),
+                    )
+                  else if (!room.isInvite) ...[
+                    IconButton(
+                      key: const ValueKey('voice-call'),
+                      tooltip: 'Voice call',
+                      onPressed: () => _call(video: false),
+                      icon: const Icon(Icons.call_outlined),
+                    ),
+                    IconButton(
+                      key: const ValueKey('video-call'),
+                      tooltip: 'Video call',
+                      onPressed: () => _call(video: true),
+                      icon: const Icon(Icons.videocam_outlined),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                ],
+                shape: Border(
+                  bottom: BorderSide(
+                    color: theme.dividerColor.withValues(alpha: 0.4),
+                  ),
                 ),
               ),
-            ],
-          ),
-        ),
-        actions: [
-          if (room.callParticipants > 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: FilledButton.icon(
-                key: const ValueKey('join-call'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF2E7D32),
-                  // The theme's buttons are full width.
-                  minimumSize: const Size(0, 40),
-                ),
-                onPressed: () => _call(video: true),
-                icon: const Icon(Icons.call),
-                label: Text('Join · ${room.callParticipants}'),
-              ),
-            )
-          else if (!room.isInvite) ...[
-            IconButton(
-              key: const ValueKey('voice-call'),
-              tooltip: 'Voice call',
-              onPressed: () => _call(video: false),
-              icon: const Icon(Icons.call_outlined),
+        body: Column(
+          children: [
+            Expanded(child: _messages(context)),
+            Composer(
+              controller: _c,
+              shared: widget.shared?.roomId == widget.room.id
+                  ? widget.shared
+                  : null,
             ),
-            IconButton(
-              key: const ValueKey('video-call'),
-              tooltip: 'Video call',
-              onPressed: () => _call(video: true),
-              icon: const Icon(Icons.videocam_outlined),
-            ),
-            const SizedBox(width: 4),
           ],
-        ],
-        shape: Border(
-          bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
         ),
       ),
-      body: Column(
-        children: [
-          Expanded(child: _messages(context)),
-          Composer(
-            controller: _c,
-            shared: widget.shared?.roomId == widget.room.id
-                ? widget.shared
+    );
+  }
+
+  /// The app bar while messages are selected: how many, and what to do with
+  /// them.
+  PreferredSizeWidget _selectionBar(BuildContext context) {
+    final messages = _selectedMessages;
+    final theme = Theme.of(context);
+    return AppBar(
+      leading: IconButton(
+        tooltip: 'Cancel selection',
+        onPressed: () => setState(_selected.clear),
+        icon: const Icon(Icons.close),
+      ),
+      title: Text('${messages.length} selected'),
+      actions: [
+        IconButton(
+          tooltip: 'Copy',
+          onPressed: messages.isEmpty
+              ? null
+              : () {
+                  copyMessages(context, messages);
+                  setState(_selected.clear);
+                },
+          icon: const Icon(Icons.copy_outlined),
+        ),
+        if (ShareOut.available)
+          IconButton(
+            tooltip: 'Share',
+            onPressed: messages.isNotEmpty && messages.every(canShare)
+                ? () => _share(messages)
                 : null,
+            icon: const Icon(Icons.share_outlined),
           ),
-        ],
+        if (widget.chats != null)
+          IconButton(
+            tooltip: 'Forward',
+            onPressed: messages.isNotEmpty && messages.every(canForward)
+                ? () => _forward(messages)
+                : null,
+            icon: const Icon(Icons.shortcut_outlined),
+          ),
+        const SizedBox(width: 4),
+      ],
+      shape: Border(
+        bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
       ),
     );
   }
@@ -335,6 +431,10 @@ class _ChatViewState extends State<ChatView> {
       onDelete: (m) => _confirmDelete(context, m),
       onOpenUser: _openUser,
       onOpenReply: _jumpTo,
+      onForward: widget.chats == null ? null : (m) => _forward([m]),
+      onShare: ShareOut.available ? (m) => _share([m]) : null,
+      onSelect: _toggleSelected,
+      selecting: _selected.isNotEmpty,
     );
     final showSender = !widget.room.isDirect;
     final read = _readByOthers(rows);
@@ -379,6 +479,7 @@ class _ChatViewState extends State<ChatView> {
                 ownUserId: _ownUserId,
                 readByOthers: read[index],
                 showReaders: showSender,
+                selected: _selected.contains(row.message!.key),
               ),
             ),
           },
@@ -451,12 +552,14 @@ class ChatScreen extends StatelessWidget {
     this.onOpenRoom,
     this.onLeft,
     this.shared,
+    this.chats,
   });
   final TesseraClient client;
   final ChatListEntry room;
   final void Function(String roomId)? onOpenRoom;
   final VoidCallback? onLeft;
   final ShareRequest? shared;
+  final List<ChatListEntry> Function()? chats;
 
   @override
   Widget build(BuildContext context) => ChatView(
@@ -466,6 +569,7 @@ class ChatScreen extends StatelessWidget {
     onOpenRoom: onOpenRoom,
     onLeft: onLeft,
     shared: shared,
+    chats: chats,
   );
 }
 

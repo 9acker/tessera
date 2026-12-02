@@ -40,6 +40,10 @@ abstract class ChatTimeline implements RustOpaqueInterface {
 
   Future<void> editText({required String key, required String body});
 
+  /// Sends copies of the messages `keys` to the chat `room_id` (forwarding);
+  /// returns how many could be forwarded.
+  Future<int> forward({required List<String> keys, required String roomId});
+
   /// Loads older messages; returns `true` once the start of the chat is reached.
   Future<bool> loadOlder({required int count});
 

@@ -71,6 +71,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// A share from another app, for the chat the user chose.
   ShareRequest? _share;
 
+  /// The chats as last listed: where messages can be forwarded to.
+  List<ChatListEntry> _lastRooms = const [];
+  List<ChatListEntry> _chats() => _lastRooms;
+
   /// The chat picker for a share is open.
   bool _choosingShareTarget = false;
 
@@ -156,6 +160,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
             final rooms? => _changes.apply(rooms),
             null => null,
           };
+          if (rooms != null) _lastRooms = rooms;
           _openPendingWhenListed(context, rooms, wide: wide);
           if (rooms != null &&
               SharedFiles.pending.value != null &&
@@ -217,6 +222,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                 onOpenRoom: _openRoom,
                                 onLeft: _left,
                                 shared: _share,
+                                chats: _chats,
                               ),
                       ),
               ),
@@ -301,6 +307,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               onOpenRoom: _openRoom,
               onLeft: _left,
               shared: _share,
+              chats: _chats,
             ),
           ),
         )

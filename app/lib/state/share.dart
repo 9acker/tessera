@@ -73,3 +73,26 @@ class ShareRequest {
     return shared;
   }
 }
+
+/// A file for [ShareOut]: its path and MIME type, if known.
+typedef OutgoingFile = ({String path, String? type});
+
+/// Hands messages to another app through the system's share sheet. Android
+/// only; desktops copy instead. Tests replace [send].
+class ShareOut {
+  ShareOut._();
+
+  static bool available = Platform.isAndroid;
+
+  static Future<void> Function({String? text, List<OutgoingFile> files}) send =
+      _send;
+
+  static Future<void> _send({
+    String? text,
+    List<OutgoingFile> files = const [],
+  }) => SharedFiles._channel.invokeMethod<void>('send', {
+    'text': text,
+    'paths': [for (final f in files) f.path],
+    'types': [for (final f in files) f.type],
+  });
+}
