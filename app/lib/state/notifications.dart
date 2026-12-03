@@ -22,7 +22,11 @@ class CallNotice {
     required this.video,
     required this.expiresAt,
     this.action = CallNoticeAction.open,
+    this.account,
   });
+
+  /// The called account's user ID (`null` from before there were several).
+  final String? account;
 
   final String roomId;
 
@@ -46,6 +50,7 @@ class CallNotice {
     video: video,
     expiresAt: expiresAt,
     action: a,
+    account: account,
   );
 
   static const _prefix = 'call|';
@@ -61,6 +66,7 @@ class CallNotice {
         'senderName': senderName,
         'video': video,
         'expires': expiresAt,
+        'account': ?account,
       });
 
   static CallNotice? fromPayload(String? payload, String? actionId) {
@@ -80,6 +86,7 @@ class CallNotice {
           'decline' => CallNoticeAction.decline,
           _ => CallNoticeAction.open,
         },
+        account: m['account'] as String?,
       );
     } catch (_) {
       return null;
@@ -93,10 +100,11 @@ enum CallNoticeAction { open, answer, decline }
 abstract class NotificationPlatform {
   static NotificationPlatform instance = SystemNotifications();
 
-  /// [onOpen] gets the room ID of a clicked notification, [onCall] what the
-  /// user did with a call's (also when that started the app).
+  /// [onOpen] gets the account and room of a clicked notification (account
+  /// `null`: shown before there were several), [onCall] what the user did
+  /// with a call's (also when that started the app).
   Future<void> init(
-    void Function(String roomId) onOpen, {
+    void Function(String? account, String roomId) onOpen, {
     void Function(CallNotice call)? onCall,
   });
 
@@ -109,10 +117,26 @@ abstract class NotificationPlatform {
     required String title,
     required String body,
     required String roomId,
+    required String account,
     required bool sound,
   });
 
   Future<void> cancel(int id);
+}
+
+/// A message notification's payload: `room|<account>|<room ID>`. Before
+/// there were several accounts it was just the room ID.
+String roomPayload(String account, String roomId) => 'room|$account|$roomId';
+
+({String? account, String roomId})? parseRoomPayload(String? payload) {
+  if (payload == null || payload.isEmpty) return null;
+  if (payload.startsWith('room|')) {
+    final parts = payload.split('|');
+    if (parts.length != 3) return null;
+    return (account: parts[1], roomId: parts[2]);
+  }
+  if (payload.startsWith('!')) return (account: null, roomId: payload);
+  return null;
 }
 
 /// Notifications through the OS (D-Bus on Linux, the notification centre on
@@ -123,7 +147,7 @@ class SystemNotifications implements NotificationPlatform {
 
   @override
   Future<void> init(
-    void Function(String roomId) onOpen, {
+    void Function(String? account, String roomId) onOpen, {
     void Function(CallNotice call)? onCall,
   }) async {
     void respond(NotificationResponse r) {
@@ -132,8 +156,9 @@ class SystemNotifications implements NotificationPlatform {
         onCall?.call(call);
         return;
       }
-      final room = r.payload;
-      if (room != null && room.isNotEmpty) onOpen(room);
+      if (parseRoomPayload(r.payload) case final room?) {
+        onOpen(room.account, room.roomId);
+      }
     }
 
     try {
@@ -182,6 +207,7 @@ class SystemNotifications implements NotificationPlatform {
     required String title,
     required String body,
     required String roomId,
+    required String account,
     required bool sound,
   }) async {
     if (!_ready) return;
@@ -189,7 +215,7 @@ class SystemNotifications implements NotificationPlatform {
       id: id,
       title: title,
       body: body,
-      payload: roomId,
+      payload: roomPayload(account, roomId),
       notificationDetails: NotificationDetails(
         linux: LinuxNotificationDetails(
           category: LinuxNotificationCategory.imReceived,
@@ -210,7 +236,7 @@ class SystemNotifications implements NotificationPlatform {
           importance: Importance.high,
           priority: Priority.high,
           playSound: sound,
-          groupKey: roomId,
+          groupKey: '$account|$roomId',
           category: AndroidNotificationCategory.message,
         ),
       ),
@@ -294,7 +320,38 @@ class NotificationController {
     this.settings,
     this.headless = false,
   }) : _platform = platform ?? NotificationPlatform.instance {
+    _account = _client.userId();
     _started = _start();
+  }
+
+  /// Own user ID: notifications carry it, so a click reaches its account.
+  late final String _account;
+
+  /// The running controllers by account, for clicks on notifications.
+  static final _live = <String, NotificationController>{};
+
+  /// The platform [_live] belongs to, and its `init` (once per process).
+  static NotificationPlatform? _platformInUse;
+  static Future<void>? _platformReady;
+
+  /// Clicks for an account not running yet (it is still being restored).
+  static final _waiting =
+      <String?, List<void Function(NotificationController)>>{};
+
+  /// Event IDs shown already, by any account: a message can come both by
+  /// sync and by push, and a chat shared by two own accounts notifies once.
+  static final _seen = <String>{};
+
+  static void _route(
+    String? account,
+    void Function(NotificationController) deliver,
+  ) {
+    final target = account == null ? _live.values.firstOrNull : _live[account];
+    if (target != null) {
+      deliver(target);
+    } else {
+      _waiting.putIfAbsent(account, () => []).add(deliver);
+    }
   }
 
   /// Showing waits for this: a push that started the app comes at once.
@@ -346,10 +403,25 @@ class NotificationController {
         (WidgetsBinding.instance.lifecycleState == null ||
             WidgetsBinding.instance.lifecycleState ==
                 AppLifecycleState.resumed);
-    await _platform.init(
-      (room) => openRequests.value = room,
-      onCall: (call) => callRequests.value = call,
-    );
+    if (_platformInUse != _platform) {
+      // Tests swap the platform; nothing from the previous one carries over.
+      _platformInUse = _platform;
+      _live.clear();
+      _waiting.clear();
+      _seen.clear();
+      _platformReady = _platform.init(
+        (account, room) => _route(account, (c) => c.openRequests.value = room),
+        onCall: (call) =>
+            _route(call.account, (c) => c.callRequests.value = call),
+      );
+    }
+    _live[_account] = this;
+    await _platformReady;
+    for (final key in [_account, null]) {
+      for (final deliver in _waiting.remove(key) ?? const []) {
+        deliver(this);
+      }
+    }
     _sub = _client.watchNotifications().listen(
       _show,
       onError: (Object e) => debugPrint('notifications: $e'),
@@ -361,20 +433,19 @@ class NotificationController {
     );
   }
 
-  /// A stable notification ID per chat, so new messages replace the old ones.
-  static int idFor(String roomId) {
+  /// A stable notification ID per account and chat, so new messages replace
+  /// the old ones.
+  static int idFor(String account, String roomId) {
     var h = 0;
-    for (final c in roomId.codeUnits) {
+    for (final c in '$account|$roomId'.codeUnits) {
       h = (h * 31 + c) & 0x7fffffff;
     }
     return h;
   }
 
   /// The call notification's ID per chat (apart from its messages').
-  static int callIdFor(String roomId) => idFor('call:$roomId');
-
-  /// Event IDs shown already: a message can come both by sync and by push.
-  final _seen = <String>{};
+  static int callIdFor(String account, String roomId) =>
+      idFor(account, 'call:$roomId');
 
   /// A notification that came by push rather than through sync.
   Future<void> showPush(NewNotification n) => _show(n);
@@ -391,6 +462,8 @@ class NotificationController {
     await _started;
     if (settings?.notifications == false) return;
     if (_focused && n.roomId == _visibleRoom) return;
+    // Written by another of the user's own accounts.
+    if (_live.containsKey(n.senderId)) return;
     final id = n.eventId;
     if (id != null) {
       if (!_seen.add(id)) return;
@@ -400,8 +473,9 @@ class NotificationController {
       // While the app is open its card rings; no second alert.
       if (_focused || id == null) return;
       await _platform.showCall(
-        id: callIdFor(n.roomId),
+        id: callIdFor(_account, n.roomId),
         call: CallNotice(
+          account: _account,
           roomId: n.roomId,
           eventId: id,
           roomName: n.roomName,
@@ -430,31 +504,34 @@ class NotificationController {
     final lines = _lines.putIfAbsent(n.roomId, () => [])..add(line);
     if (lines.length > maxLines) lines.removeAt(0);
     await _platform.show(
-      id: idFor(n.roomId),
+      id: idFor(_account, n.roomId),
       title: title,
       body: lines.join('\n'),
       roomId: n.roomId,
+      account: _account,
       sound: n.isNoisy || n.isMention,
     );
   }
 
   /// Removes the chat's call notification (the ring is over, or rings in the
   /// app now).
-  void clearCall(String roomId) => _platform.cancel(callIdFor(roomId));
+  void clearCall(String roomId) =>
+      _platform.cancel(callIdFor(_account, roomId));
 
   /// Removes the chat's notification (it was opened or read). Also one this
   /// controller didn't show itself (a push while the app was closed).
   void clear(String roomId) {
     _lines.remove(roomId);
-    _platform.cancel(idFor(roomId));
+    _platform.cancel(idFor(_account, roomId));
   }
 
   void dispose() {
     _sub?.cancel();
     _readsSub?.cancel();
     _lifecycle.dispose();
+    if (_live[_account] == this) _live.remove(_account);
     for (final room in _lines.keys) {
-      _platform.cancel(idFor(room));
+      _platform.cancel(idFor(_account, room));
     }
     _lines.clear();
     openRequests.dispose();

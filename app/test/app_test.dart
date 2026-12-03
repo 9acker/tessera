@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/screens/settings_screen.dart';
 import 'package:tessera/app.dart';
+import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 
 import 'fake_rust.dart';
@@ -22,7 +23,7 @@ Future<SessionController> pumpApp(
   bool restore = true,
 }) async {
   final session = newSession();
-  await tester.pumpWidget(TesseraApp(session: session));
+  await tester.pumpWidget(TesseraApp(accounts: Accounts.single(session)));
   if (restore) await session.restore();
   await settle(tester);
   return session;

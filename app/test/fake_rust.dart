@@ -23,12 +23,16 @@ class FakeRust implements RustLibApi {
   onLogin;
   Future<TesseraClient?> Function()? onRestore;
 
+  /// Per account folder; wins over [onRestore].
+  Future<TesseraClient?> Function(String dataDir)? onRestoreIn;
+
   var client = FakeClient();
   final logins = <({String server, String user, String password})>[];
 
   void reset() {
     onLogin = null;
     onRestore = null;
+    onRestoreIn = null;
     client = FakeClient();
     logins.clear();
     NotificationPlatform.instance = notificationsShown = FakeNotifications();
@@ -52,7 +56,7 @@ class FakeRust implements RustLibApi {
 
   @override
   Future<TesseraClient?> crateApiClientRestore({required String dataDir}) =>
-      onRestore?.call() ?? Future.value(null);
+      onRestoreIn?.call(dataDir) ?? onRestore?.call() ?? Future.value(null);
 
   @override
   Future<void> crateApiClientTesseraClientLogout({
@@ -137,13 +141,19 @@ AnyhowException rustError(String context, String cause) =>
     AnyhowException('$context\n\nCaused by:\n    $cause');
 
 class FakeClient implements TesseraClient {
+  FakeClient({this.id = '@alice:example.org', this.name = 'Alice'});
+
+  /// Own user ID and display name.
+  final String id;
+  final String name;
+
   final rooms = StreamController<List<ChatListEntry>>.broadcast();
   int watchCalls = 0;
   int syncStarts = 0;
   int logouts = 0;
 
   @override
-  String userId() => '@alice:example.org';
+  String userId() => id;
 
   /// Whether the server is reachable, as the sync reports it.
   final online = StreamController<bool>.broadcast();
@@ -518,7 +528,7 @@ class FakeClient implements TesseraClient {
     return UserProfile(
       userId: userId,
       displayName: userId == this.userId()
-          ? displayNames.lastOrNull ?? 'Alice'
+          ? displayNames.lastOrNull ?? name
           : m?.displayName,
       isMe: userId == this.userId(),
       ignored: false,
@@ -958,7 +968,7 @@ FakeRust installFakeRust() {
 late FakeNotifications notificationsShown;
 
 class FakeNotifications implements NotificationPlatform {
-  void Function(String roomId)? onOpen;
+  void Function(String? account, String roomId)? onOpen;
   void Function(CallNotice call)? onCall;
 
   /// Call notification ID → the call, what's showing now.
@@ -968,9 +978,12 @@ class FakeNotifications implements NotificationPlatform {
   final showing =
       <int, ({String title, String body, String roomId, bool sound})>{};
 
+  /// The account of each notification in [showing].
+  final accounts = <int, String>{};
+
   @override
   Future<void> init(
-    void Function(String roomId) onOpen, {
+    void Function(String? account, String roomId) onOpen, {
     void Function(CallNotice call)? onCall,
   }) async {
     this.onOpen = onOpen;
@@ -995,10 +1008,12 @@ class FakeNotifications implements NotificationPlatform {
     required String title,
     required String body,
     required String roomId,
+    required String account,
     required bool sound,
   }) async {
     if (ready) {
       showing[id] = (title: title, body: body, roomId: roomId, sound: sound);
+      accounts[id] = account;
     }
   }
 

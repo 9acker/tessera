@@ -9,6 +9,7 @@ import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/notifications.dart';
 import 'package:tessera/state/notifications.dart';
 import 'package:tessera/state/push.dart';
+import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 
 import 'fake_rust.dart';
@@ -76,7 +77,7 @@ Future<void> loggedIn(WidgetTester tester) async {
   session = SessionController(dataDir: () async => dataDir.path);
   distributor = FakeDistributor();
   await PushService(session, distributor: distributor).start();
-  await tester.pumpWidget(TesseraApp(session: session));
+  await tester.pumpWidget(TesseraApp(accounts: Accounts.single(session)));
   await session.restore();
   await settle(tester);
   rust.client.rooms.add([room('Family', id: '!family:example.org')]);
@@ -189,7 +190,10 @@ void main() {
     );
     distributor.message(Uint8List.fromList(payload));
     await settle(tester);
-    final id = NotificationController.idFor('!family:example.org');
+    final id = NotificationController.idFor(
+      '@alice:example.org',
+      '!family:example.org',
+    );
     expect(notificationsShown.showing[id]?.body, 'Bob: Dinner at 7?');
 
     notificationsShown.showing.clear();
@@ -221,7 +225,7 @@ void main() {
     distributor = FakeDistributor()..available = false;
     final push = PushService(session, distributor: distributor);
     await push.start();
-    await tester.pumpWidget(TesseraApp(session: session));
+    await tester.pumpWidget(TesseraApp(accounts: Accounts.single(session)));
     await session.restore();
     await settle(tester);
     expect(push.missingDistributor.value, isTrue);

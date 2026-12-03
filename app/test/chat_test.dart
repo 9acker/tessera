@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
+import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 
 import 'fake_rust.dart';
@@ -33,7 +34,7 @@ final family = room(
 Future<void> home(WidgetTester tester) async {
   rust.onRestore = () async => rust.client;
   final session = SessionController(dataDir: () async => '/tmp/tessera-test');
-  await tester.pumpWidget(TesseraApp(session: session));
+  await tester.pumpWidget(TesseraApp(accounts: Accounts.single(session)));
   await session.restore();
   await settle(tester);
   rust.client.rooms.add([

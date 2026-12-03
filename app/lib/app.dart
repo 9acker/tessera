@@ -6,6 +6,7 @@ import 'screens/call_screen.dart';
 import 'screens/chat_list_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/security_screens.dart';
+import 'state/accounts.dart';
 import 'state/call.dart';
 import 'state/connection.dart';
 import 'state/files.dart';
@@ -13,12 +14,13 @@ import 'state/pack_usage.dart';
 import 'state/security.dart';
 import 'state/session.dart';
 import 'theme.dart';
+import 'widgets/account_switcher.dart';
 import 'widgets/mxc_image.dart';
 
 class TesseraApp extends StatefulWidget {
-  const TesseraApp({super.key, required this.session});
+  const TesseraApp({super.key, required this.accounts});
 
-  final SessionController session;
+  final Accounts accounts;
 
   @override
   State<TesseraApp> createState() => _TesseraAppState();
@@ -27,17 +29,20 @@ class TesseraApp extends StatefulWidget {
 class _TesseraAppState extends State<TesseraApp> {
   final _navigator = GlobalKey<NavigatorState>();
 
-  SessionController get session => widget.session;
+  Accounts get accounts => widget.accounts;
+
+  /// The account on screen.
+  SessionController get session => accounts.active;
 
   /// Stops syncing before the app exits, so no request is cut off half-way
   /// (the Linux runner then leaves without exit handlers, see main.cc).
   late final _lifecycle = AppLifecycleListener(
     // Back in front (a phone wakes the app): sync now instead of waiting for the
     // offline check to notice the network is back. A no-op while running.
-    onResume: () => session.client?.startSync(),
+    onResume: accounts.startSync,
     onExitRequested: () async {
       try {
-        await session.client?.stopSync().timeout(const Duration(seconds: 2));
+        await accounts.stopSync().timeout(const Duration(seconds: 2));
       } catch (_) {
         // Slow or failed: exit anyway.
       }
@@ -45,26 +50,39 @@ class _TesseraAppState extends State<TesseraApp> {
     },
   );
 
+  /// What was on screen, to notice a switch.
+  late SessionController _shown = session;
+
   @override
   void initState() {
     super.initState();
     _lifecycle; // start listening
+    accounts.addListener(_onAccounts);
   }
 
   @override
   void dispose() {
+    accounts.removeListener(_onAccounts);
     _lifecycle.dispose();
     super.dispose();
   }
 
+  /// Another account on screen: what was open (a chat, settings) belongs to
+  /// the old one.
+  void _onAccounts() {
+    if (session == _shown) return;
+    _shown = session;
+    _navigator.currentState?.popUntil((r) => r.isFirst);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: session.appearance,
+    listenable: accounts.appearance,
     builder: (context, _) => _app(),
   );
 
   Widget _app() {
-    final look = session.appearance;
+    final look = accounts.appearance;
     return MaterialApp(
       navigatorKey: _navigator,
       title: 'Tessera',
@@ -74,7 +92,7 @@ class _TesseraAppState extends State<TesseraApp> {
       themeMode: look.mode,
       // Above the navigator, so pushed routes (chats on phones, image viewer) see it.
       builder: (context, child) => ListenableBuilder(
-        listenable: session,
+        listenable: accounts,
         builder: (context, _) {
           final media = session.media;
           final security = session.security;
@@ -105,12 +123,14 @@ class _TesseraAppState extends State<TesseraApp> {
               ),
             ],
           );
-          final incoming = session.incomingCalls;
-          if (incoming != null) {
+          // Every account rings, not just the one on screen.
+          final incoming = [for (final s in accounts.all) ?s.incomingCalls];
+          if (incoming.isNotEmpty) {
             content = Stack(
               children: [
                 content,
-                IncomingCallCard(calls: incoming, navigator: _navigator),
+                for (final calls in incoming)
+                  IncomingCallCard(calls: calls, navigator: _navigator),
               ],
             );
           }
@@ -128,13 +148,28 @@ class _TesseraAppState extends State<TesseraApp> {
         },
       ),
       home: ListenableBuilder(
-        listenable: session,
+        listenable: accounts,
         builder: (context, _) => AnimatedSwitcher(
           duration: const Duration(milliseconds: 250),
-          child: switch (session.status) {
-            SessionStatus.restoring => const _Splash(),
-            SessionStatus.loggedOut => LoginScreen(session: session),
-            SessionStatus.loggedIn => ChatListScreen(session: session),
+          child: switch ((accounts.adding, session.status)) {
+            (final adding?, _) => PopScope(
+              key: ObjectKey(adding),
+              canPop: false,
+              onPopInvokedWithResult: (didPop, _) {
+                if (!didPop) accounts.cancelAdd();
+              },
+              child: LoginScreen(session: adding, onCancel: accounts.cancelAdd),
+            ),
+            (null, SessionStatus.restoring) => const _Splash(),
+            (null, SessionStatus.loggedOut) => LoginScreen(
+              key: ObjectKey(session),
+              session: session,
+            ),
+            (null, SessionStatus.loggedIn) => ChatListScreen(
+              key: ObjectKey(session),
+              session: session,
+              accountButton: AccountButton(accounts: accounts),
+            ),
           },
         ),
       ),

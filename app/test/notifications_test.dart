@@ -4,6 +4,7 @@ import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/client.dart';
 import 'package:tessera/src/rust/api/notifications.dart';
 import 'package:tessera/state/notifications.dart';
+import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 
 import 'fake_rust.dart';
@@ -24,7 +25,7 @@ Future<void> home(WidgetTester tester, {List<ChatListEntry>? rooms}) async {
   addTearDown(tester.view.reset);
   rust.onRestore = () async => rust.client;
   final session = SessionController(dataDir: () async => '/tmp/tessera-test');
-  await tester.pumpWidget(TesseraApp(session: session));
+  await tester.pumpWidget(TesseraApp(accounts: Accounts.single(session)));
   await session.restore();
   await settle(tester);
   rust.client.rooms.add(rooms ?? [family, carol]);
@@ -68,7 +69,11 @@ Future<void> arrives(WidgetTester tester, NewNotification n) async {
 
 ({String title, String body, String roomId, bool sound})? shownFor(
   String roomId,
-) => notificationsShown.showing[NotificationController.idFor(roomId)];
+) =>
+    notificationsShown.showing[NotificationController.idFor(
+      '@alice:example.org',
+      roomId,
+    )];
 
 void main() {
   setUp(() => rust = installFakeRust());
@@ -171,8 +176,11 @@ void main() {
       tester,
       note('!family:example.org', '📞 Incoming call', call: true),
     );
-    final call = notificationsShown
-        .calls[NotificationController.callIdFor('!family:example.org')]!;
+    final call =
+        notificationsShown.calls[NotificationController.callIdFor(
+          '@alice:example.org',
+          '!family:example.org',
+        )]!;
     expect((call.roomId, call.senderName), ('!family:example.org', 'Bob'));
     expect(
       shownFor('!family:example.org'),
@@ -218,7 +226,7 @@ void main() {
   testWidgets('clicking a notification opens its chat', (tester) async {
     await home(tester);
     await arrives(tester, note('!carol:example.org', 'ok!', direct: true));
-    notificationsShown.onOpen!('!carol:example.org');
+    notificationsShown.onOpen!('@alice:example.org', '!carol:example.org');
     await settle(tester);
     expect(rust.client.timelines.keys, contains('!carol:example.org'));
     expect(shownFor('!carol:example.org'), isNull);
@@ -237,7 +245,7 @@ void main() {
       ),
     );
     expect(shownFor('!party:example.org')!.body, 'Bob invited you');
-    notificationsShown.onOpen!('!party:example.org');
+    notificationsShown.onOpen!(null, '!party:example.org');
     await settle(tester);
     await settle(tester); // opens in the frame after, then loads who invited
     expect(find.text('Bob invited you.'), findsOneWidget);

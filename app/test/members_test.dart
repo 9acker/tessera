@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/members.dart';
 import 'package:tessera/src/rust/api/security.dart';
+import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 
 import 'fake_rust.dart';
@@ -35,7 +36,7 @@ Future<void> openFamily(WidgetTester tester) async {
     ),
   ];
   final session = SessionController(dataDir: () async => '/tmp/tessera-test');
-  await tester.pumpWidget(TesseraApp(session: session));
+  await tester.pumpWidget(TesseraApp(accounts: Accounts.single(session)));
   await session.restore();
   await settle(tester);
   rust.client.rooms.add([room('Family', id: '!family:example.org')]);

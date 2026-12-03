@@ -23,9 +23,12 @@ const twoPaneMinWidth = 720.0;
 
 /// The logged-in home: chat list, plus the open chat on wide screens.
 class ChatListScreen extends StatefulWidget {
-  const ChatListScreen({super.key, required this.session});
+  const ChatListScreen({super.key, required this.session, this.accountButton});
 
   final SessionController session;
+
+  /// Opens the accounts, in the app bar's corner.
+  final Widget? accountButton;
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -162,6 +165,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
     _spacesSub = client.watchSpaces().listen((spaces) {
       if (mounted) setState(() => _spaces = spaces);
     }, onError: (Object e) => debugPrint('spaces: $e'));
+    // Switched here by a click on one of this account's notifications.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openFromNotification();
+    });
   }
 
   void _onSettings() {
@@ -192,9 +199,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
   @override
   void dispose() {
     widget.session.security?.removeListener(_offerConfirmation);
-    widget.session.notifications?.openRequests.removeListener(
-      _openFromNotification,
-    );
+    widget.session.notifications
+      ?..openRequests.removeListener(_openFromNotification)
+      ..visibleRoom = null;
     SharedFiles.pending.removeListener(_onShared);
     widget.session.settings?.removeListener(_onSettings);
     _spacesSub?.cancel();
@@ -265,6 +272,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               wide && _spaces.isNotEmpty && (settings?.spaceRail ?? true);
           final list = _ChatList(
             session: widget.session,
+            accountButton: widget.accountButton,
             client: client,
             rooms: rooms == null ? null : chatsIn(space, rooms),
             spaceName: space?.name,
@@ -579,6 +587,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 class _ChatList extends StatelessWidget {
   const _ChatList({
     required this.session,
+    required this.accountButton,
     required this.client,
     required this.rooms,
     required this.spaceName,
@@ -600,6 +609,7 @@ class _ChatList extends StatelessWidget {
   });
 
   final VoidCallback onNewChat;
+  final Widget? accountButton;
 
   /// The space the list is narrowed to (`null` = all chats).
   final String? spaceName;
@@ -670,7 +680,7 @@ class _ChatList extends StatelessWidget {
                 icon: const Icon(Icons.close),
                 onPressed: onAllChats,
               )
-            : null,
+            : accountButton,
         title: switch ((lowPriorityOpen, onPickSpace)) {
           (true, _) => const Text(
             'Low priority',

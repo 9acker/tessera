@@ -40,6 +40,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (c == null) return;
     try {
       final me = await c.userProfile(userId: c.userId());
+      _session.profile.value = me;
       if (mounted) setState(() => _me = me);
     } catch (e) {
       if (mounted) showError(context, e);

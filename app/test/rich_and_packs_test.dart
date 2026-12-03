@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
+import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 import 'package:tessera/widgets/animated_frames.dart';
 import 'package:tessera/widgets/mxc_image.dart';
@@ -48,7 +49,7 @@ Future<FakeTimeline> chat(
   rust.client.packs = packs ?? [catPack];
   rust.onRestore = () async => rust.client;
   final session = SessionController(dataDir: () async => '/tmp/tessera-test');
-  await tester.pumpWidget(TesseraApp(session: session));
+  await tester.pumpWidget(TesseraApp(accounts: Accounts.single(session)));
   await session.restore();
   await settle(tester);
   rust.client.rooms.add([room('Family', id: '!f:example.org')]);
