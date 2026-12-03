@@ -22,6 +22,13 @@ paths:
   chat is read elsewhere. Synapse's sliding sync counts are always 0, so
   receipts it is; a push asks the server once (own sliding sync with receipts
   on a notification client, 5 s at most; unsure means notify).
+- **Several accounts**: notification IDs and payloads carry the account's user ID
+  (`room|<account>|<room>`; a bare room ID is from before and goes to the first
+  account); the plugin is initialised once and clicks are routed to the
+  account's controller (kept until it is restored). A click on another
+  account's notification switches to it. Messages from another own account
+  don't notify, and an event seen by two own accounts (a shared chat) notifies
+  once. Every account's incoming calls ring in the app.
 - Notifications on/off per device live in `settings.json`; turning them off also
   removes the pusher.
 - Push (UnifiedPush, Android only) and headless starts: see `android.md`. Call

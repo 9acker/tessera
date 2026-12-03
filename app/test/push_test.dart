@@ -9,6 +9,7 @@ import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/notifications.dart';
 import 'package:tessera/state/notifications.dart';
 import 'package:tessera/state/push.dart';
+import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 
 import 'fake_rust.dart';
@@ -16,34 +17,42 @@ import 'fake_rust.dart';
 late FakeRust rust;
 
 class FakeDistributor implements PushDistributor {
-  late void Function(String) newEndpoint;
-  late void Function() unregistered;
-  late void Function(Uint8List) message;
+  late void Function(String instance, String endpoint) newEndpointFor;
+  late void Function(String instance) dropped;
+  late void Function(String instance, Uint8List message) messageFor;
   bool available = true;
   String? chosen = 'io.heckel.ntfy';
   final used = <String>[];
-  int registrations = 0;
-  int unregistrations = 0;
+
+  /// Instances registered / unregistered, in order.
+  final registered = <String>[];
+  final unregistered = <String>[];
+  int get registrations => registered.length;
+  int get unregistrations => unregistered.length;
+
+  /// For the first account.
+  void newEndpoint(String endpoint) => newEndpointFor('default', endpoint);
+  void message(Uint8List m) => messageFor('default', m);
 
   @override
   Future<void> initialize({
-    required void Function(String endpoint) onNewEndpoint,
-    required void Function() onUnregistered,
-    required void Function(Uint8List message) onMessage,
+    required void Function(String instance, String endpoint) onNewEndpoint,
+    required void Function(String instance) onUnregistered,
+    required void Function(String instance, Uint8List message) onMessage,
   }) async {
-    newEndpoint = onNewEndpoint;
-    unregistered = onUnregistered;
-    message = onMessage;
+    newEndpointFor = onNewEndpoint;
+    dropped = onUnregistered;
+    messageFor = onMessage;
   }
 
   @override
-  Future<bool> register() async {
-    registrations++;
+  Future<bool> register(String instance) async {
+    registered.add(instance);
     return available;
   }
 
   @override
-  Future<void> unregister() async => unregistrations++;
+  Future<void> unregister(String instance) async => unregistered.add(instance);
 
   @override
   Future<List<String>> installed() async =>
@@ -69,14 +78,20 @@ Future<void> settle(WidgetTester tester) async {
 
 late Directory dataDir;
 late SessionController session;
+late Accounts accounts;
 late FakeDistributor distributor;
 
 Future<void> loggedIn(WidgetTester tester) async {
   rust.onRestore = () async => rust.client;
   session = SessionController(dataDir: () async => dataDir.path);
+  accounts = Accounts.single(
+    session,
+    create: (dir) =>
+        SessionController(dataDir: () async => '${dataDir.path}/$dir'),
+  );
   distributor = FakeDistributor();
-  await PushService(session, distributor: distributor).start();
-  await tester.pumpWidget(TesseraApp(session: session));
+  await PushService(accounts, distributor: distributor).start();
+  await tester.pumpWidget(TesseraApp(accounts: accounts));
   await session.restore();
   await settle(tester);
   rust.client.rooms.add([room('Family', id: '!family:example.org')]);
@@ -189,7 +204,10 @@ void main() {
     );
     distributor.message(Uint8List.fromList(payload));
     await settle(tester);
-    final id = NotificationController.idFor('!family:example.org');
+    final id = NotificationController.idFor(
+      '@alice:example.org',
+      '!family:example.org',
+    );
     expect(notificationsShown.showing[id]?.body, 'Bob: Dinner at 7?');
 
     notificationsShown.showing.clear();
@@ -218,13 +236,58 @@ void main() {
   ) async {
     rust.onRestore = () async => rust.client;
     session = SessionController(dataDir: () async => dataDir.path);
+    accounts = Accounts.single(session);
     distributor = FakeDistributor()..available = false;
-    final push = PushService(session, distributor: distributor);
+    final push = PushService(accounts, distributor: distributor);
     await push.start();
-    await tester.pumpWidget(TesseraApp(session: session));
+    await tester.pumpWidget(TesseraApp(accounts: accounts));
     await session.restore();
     await settle(tester);
     expect(push.missingDistributor.value, isTrue);
     expect(rust.client.pushers, isEmpty);
+  });
+  testWidgets('every account has its own registration and pusher', (
+    tester,
+  ) async {
+    await loggedIn(tester);
+    final alice = rust.client;
+    final dave = FakeClient(id: '@dave:example.org', name: 'Dave');
+    rust.onLogin = (_, _, _) async => dave;
+    accounts.add();
+    await tester.runAsync(
+      () => accounts.adding!.login(
+        server: 'example.org',
+        user: 'dave',
+        password: 'pw',
+      ),
+    );
+    await settle(tester);
+    final daves = distributor.registered.last;
+    expect(distributor.registered, ['default', daves]);
+    expect(daves, startsWith('accounts-'));
+
+    distributor.newEndpoint('https://ntfy.example.org/upAlice?up=1');
+    distributor.newEndpointFor(daves, 'https://ntfy.example.org/upDave?up=1');
+    await settle(tester);
+    expect(alice.pushers.single.$1, 'https://ntfy.example.org/upAlice?up=1');
+    expect(dave.pushers.single.$1, 'https://ntfy.example.org/upDave?up=1');
+
+    // A push for Dave is fetched by Dave's account.
+    dave.onPush = (_) => note('For Dave');
+    alice.onPush = (_) => fail('not for Alice');
+    distributor.messageFor(daves, Uint8List.fromList(utf8.encode('{}')));
+    await settle(tester);
+    final id = NotificationController.idFor(
+      '@dave:example.org',
+      '!family:example.org',
+    );
+    expect(notificationsShown.showing[id]?.body, 'Bob: For Dave');
+
+    // Signing Dave out leaves Alice's pushes alone.
+    await tester.runAsync(accounts.active.logout);
+    await settle(tester);
+    expect(distributor.unregistered, [daves]);
+    expect(dave.removedPushers, ['https://ntfy.example.org/upDave?up=1']);
+    expect(alice.removedPushers, isEmpty);
   });
 }

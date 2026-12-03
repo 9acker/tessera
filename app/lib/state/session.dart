@@ -1,12 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/client.dart' as rust;
+import '../src/rust/api/members.dart' as members;
 import '../widgets/mxc_image.dart';
 import 'appearance.dart';
 import 'call.dart';
+import 'chat_list_changes.dart';
 import 'files.dart';
 import 'incoming_calls.dart';
 import 'notifications.dart';
@@ -20,17 +22,16 @@ enum SessionStatus { restoring, loggedOut, loggedIn }
 
 /// Owns the logged-in Rust client and tells the UI which screen to show.
 class SessionController extends ChangeNotifier {
-  /// [dataDir] overrides where the account lives (tests).
+  /// One account, living in `dataDir` (`Accounts` picks the folder).
   ///
-  /// Pack usage (recent packs first in the picker) is saved in the account folder;
-  /// with a custom [dataDir] it stays in memory unless [savePackUsage] is set.
+  /// Pack usage (recent packs first in the picker), device settings and the
+  /// media cache are saved in the account folder only with `savePackUsage`;
+  /// otherwise they stay in memory (tests).
   SessionController({
-    Future<String> Function()? dataDir,
-    bool? savePackUsage,
+    required this._dataDir,
+    this._savePackUsage = false,
     Appearance? appearance,
-  }) : _dataDir = dataDir ?? _defaultDataDir,
-       _savePackUsage = savePackUsage ?? dataDir == null,
-       appearance = appearance ?? Appearance();
+  }) : appearance = appearance ?? Appearance();
 
   /// Accent colour and light/dark mode; there whether logged in or not.
   final Appearance appearance;
@@ -65,6 +66,19 @@ class SessionController extends ChangeNotifier {
   /// Pushes (Android only); set when the push service starts.
   PushService? push;
 
+  /// Own name and picture, for the account switcher; `null` until loaded.
+  final profile = ValueNotifier<members.UserProfile?>(null);
+
+  /// Chats with something new (low priority ones only for mentions); counted
+  /// only after [watchNews], i.e. when there is more than one account.
+  final news = ValueNotifier<int>(0);
+  StreamSubscription<List<rust.ChatListEntry>>? _newsWatch;
+
+  /// Asked after a password login, before the account is used; throwing
+  /// signs the new session out again (`Accounts` refuses a second login of
+  /// the same account).
+  Future<void> Function(rust.TesseraClient)? checkLogin;
+
   /// Set right after a password login, so the app can offer to confirm the new
   /// session once. Restored sessions don't get the prompt again.
   bool freshLogin = false;
@@ -77,11 +91,12 @@ class SessionController extends ChangeNotifier {
   /// Run before logging out, while the client still works (e.g. to stop pushes).
   final beforeLogout = <Future<void> Function(rust.TesseraClient)>[];
 
-  /// `TESSERA_ACCOUNT_DIR` puts the account elsewhere: test accounts next to
-  /// the real one (`scripts/run-desktop --account`).
-  static Future<String> _defaultDataDir() async =>
-      Platform.environment['TESSERA_ACCOUNT_DIR'] ??
-      '${(await getApplicationSupportDirectory()).path}/account';
+  /// A notification of this account was clicked (set by `Accounts`, which
+  /// puts the account on screen).
+  VoidCallback? onOpenRequest;
+
+  /// Called after [logout], once the account is gone (set by `Accounts`).
+  Future<void> Function()? onLoggedOut;
 
   Future<void> restore() async {
     try {
@@ -109,6 +124,12 @@ class SessionController extends ChangeNotifier {
       user: user,
       password: password,
     );
+    try {
+      await checkLogin?.call(c);
+    } catch (_) {
+      await c.logout().catchError((Object e) => debugPrint('logout: $e'));
+      rethrow;
+    }
     freshLogin = true;
     await _activate(c);
   }
@@ -121,6 +142,10 @@ class SessionController extends ChangeNotifier {
       }
     }
     client = null;
+    await _newsWatch?.cancel();
+    _newsWatch = null;
+    news.value = 0;
+    profile.value = null;
     media = null;
     downloads = null;
     // Calls first: they listen to the notifications.
@@ -140,7 +165,11 @@ class SessionController extends ChangeNotifier {
     freshLogin = false;
     status = SessionStatus.loggedOut;
     notifyListeners();
-    await c?.logout();
+    try {
+      await c?.logout();
+    } finally {
+      await onLoggedOut?.call();
+    }
   }
 
   Future<void> _activate(rust.TesseraClient c) async {
@@ -161,12 +190,44 @@ class SessionController extends ChangeNotifier {
           c.saveMedia(handle: handle, dir: dir, filename: filename),
       cacheDir: _savePackUsage ? () async => mediaDir : null,
     );
-    notifications = NotificationController(c, settings: settings);
+    final notifications = this.notifications = NotificationController(
+      c,
+      settings: settings,
+    );
+    notifications.openRequests.addListener(() {
+      if (notifications.openRequests.value != null) onOpenRequest?.call();
+    });
     incomingCalls = IncomingCalls(c, notifications: notifications);
     security = SecurityController(c);
     connection = ConnectionController(c.watchOnline());
     status = SessionStatus.loggedIn;
     notifyListeners();
+    unawaited(refreshProfile());
     await c.startSync();
+  }
+
+  /// Loads own name and picture again (after changing them).
+  Future<void> refreshProfile() async {
+    final c = client;
+    if (c == null) return;
+    try {
+      final me = await c.userProfile(userId: c.userId());
+      if (client == c) profile.value = me;
+    } catch (e) {
+      debugPrint('profile: $e');
+    }
+  }
+
+  /// Starts counting [news]; each watch costs a room list in Rust, so only
+  /// while there are other accounts to compare with.
+  void watchNews() {
+    final c = client;
+    if (c == null || _newsWatch != null) return;
+    _newsWatch = c.watchRooms().listen(
+      (rooms) => news.value = rooms
+          .where((r) => r.isLowPriority ? r.unreadMentions > 0 : r.hasNews)
+          .length,
+      onError: (Object e) => debugPrint('news: $e'),
+    );
   }
 }

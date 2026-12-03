@@ -53,7 +53,11 @@ paths:
   text leaves the server); the message is fetched and decrypted on the device, also
   when a push starts the app headless (`--unifiedpush-bg`). One `Tessera` per data
   folder per process (registry in `app/rust/src/api/client.rs`), because two
-  engines must never open the store twice. Desktop needs no push: the running app
+  engines must never open the store twice. Several accounts: one UnifiedPush
+  registration ("instance") and pusher per account, `push.json` in each
+  account folder; the first account (`account/`) keeps the instance
+  `default` from before, others are named after their folder. A push wakes
+  only its own account. Desktop needs no push: the running app
   syncs. Verified end to end (messages and calls to a closed app) 2026-12-01.
 - **Sharing into the app**: `ShareActivity` (translucent, its own entry for
   `SEND`/`SEND_MULTIPLE` of `image/*` and `video/*`, `SEND` of `text/plain` for
@@ -62,7 +66,9 @@ paths:
   (singleTop, so no second engine) with the paths; channel `tessera/share` →
   `SharedFiles.pending`. The chat list asks for the chat (`ShareTargetScreen`), the
   chat's composer shows the usual attachment dialog (`ShareRequest`, taken once);
-  shared text goes into the composer unsent (with files: their caption). Copies
+  shared text goes into the composer unsent (with files: their caption). With
+  several accounts the chat picker has the sending account in its corner;
+  picking another puts the share back and switches, whose chat list asks again. Copies
   older than a day are removed on the next share.
 - **Sharing out** (`ShareOut`, Android only; desktops copy) uses the share sheet:
   `MainActivity.shareOut` copies the files into `cache/outgoing/` and hands them out

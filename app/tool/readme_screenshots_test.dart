@@ -21,6 +21,7 @@ import 'package:tessera/src/rust/api/members.dart';
 import 'package:tessera/src/rust/api/security.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/state/call.dart';
+import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 
 import '../test/fake_rust.dart';
@@ -969,7 +970,7 @@ Future<void> openApp(
   await tester.pumpWidget(
     RepaintBoundary(
       key: shotKey,
-      child: TesseraApp(session: session),
+      child: TesseraApp(accounts: Accounts.single(session)),
     ),
   );
   await session.restore();

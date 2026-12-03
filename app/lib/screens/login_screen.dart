@@ -4,9 +4,12 @@ import '../state/session.dart';
 
 /// Deliberately minimal: username + password, the server tucked away.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.session});
+  const LoginScreen({super.key, required this.session, this.onCancel});
 
   final SessionController session;
+
+  /// Adding another account: a way back to the chats.
+  final VoidCallback? onCancel;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -72,7 +75,13 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final adding = widget.onCancel != null;
     return Scaffold(
+      appBar: adding
+          ? AppBar(
+              leading: CloseButton(onPressed: _busy ? null : widget.onCancel),
+            )
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -90,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Welcome to Tessera',
+                      adding ? 'Add an account' : 'Welcome to Tessera',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w700,
@@ -98,7 +107,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Private, open chat. Sign in with your Matrix account.',
+                      adding
+                          ? 'Sign in with another Matrix account. All of them '
+                                'stay signed in and notify you.'
+                          : 'Private, open chat. Sign in with your Matrix account.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,

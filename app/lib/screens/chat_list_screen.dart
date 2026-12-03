@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../perf.dart';
 import '../src/rust/api/client.dart';
+import '../state/accounts.dart';
 import '../state/chat_list_changes.dart';
 import '../state/security.dart';
 import '../state/share.dart';
 import '../state/session.dart';
+import '../widgets/account_switcher.dart';
 import '../widgets/avatar.dart';
 import '../widgets/spaces.dart';
 import '../widgets/time_format.dart';
@@ -23,9 +25,13 @@ const twoPaneMinWidth = 720.0;
 
 /// The logged-in home: chat list, plus the open chat on wide screens.
 class ChatListScreen extends StatefulWidget {
-  const ChatListScreen({super.key, required this.session});
+  const ChatListScreen({super.key, required this.session, this.accounts});
 
   final SessionController session;
+
+  /// All accounts, for the switcher in the app bar's corner (`null`: tests
+  /// of the screen alone).
+  final Accounts? accounts;
 
   @override
   State<ChatListScreen> createState() => _ChatListScreenState();
@@ -162,6 +168,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
     _spacesSub = client.watchSpaces().listen((spaces) {
       if (mounted) setState(() => _spaces = spaces);
     }, onError: (Object e) => debugPrint('spaces: $e'));
+    // Switched here by a click on one of this account's notifications.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openFromNotification();
+    });
   }
 
   void _onSettings() {
@@ -192,9 +202,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
   @override
   void dispose() {
     widget.session.security?.removeListener(_offerConfirmation);
-    widget.session.notifications?.openRequests.removeListener(
-      _openFromNotification,
-    );
+    widget.session.notifications
+      ?..openRequests.removeListener(_openFromNotification)
+      ..visibleRoom = null;
     SharedFiles.pending.removeListener(_onShared);
     widget.session.settings?.removeListener(_onSettings);
     _spacesSub?.cancel();
@@ -247,7 +257,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
           _openPendingWhenListed(context, rooms, wide: wide);
           if (rooms != null &&
               SharedFiles.pending.value != null &&
-              !_choosingShareTarget) {
+              !_choosingShareTarget &&
+              // Not the account being switched away from.
+              (widget.accounts?.active ?? widget.session) == widget.session) {
             _choosingShareTarget = true;
             WidgetsBinding.instance.addPostFrameCallback(
               (_) => _chooseShareTarget(rooms, wide: wide),
@@ -265,6 +277,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
               wide && _spaces.isNotEmpty && (settings?.spaceRail ?? true);
           final list = _ChatList(
             session: widget.session,
+            accountButton: switch (widget.accounts) {
+              final accounts? => AccountButton(accounts: accounts),
+              null => null,
+            },
             client: client,
             rooms: rooms == null ? null : chatsIn(space, rooms),
             spaceName: space?.name,
@@ -506,6 +522,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               if (!r.isInvite) r,
           ],
           shared: shared,
+          account: _shareAccount(shared),
         ),
       ),
     );
@@ -522,6 +539,21 @@ class _ChatListScreenState extends State<ChatListScreen> {
       _push(context, room);
     }
     if (SharedFiles.pending.value != null) setState(() {});
+  }
+
+  /// With several accounts, sharing can move to another one: its chat list
+  /// then asks for the chat again.
+  Widget? _shareAccount(Shared shared) {
+    final accounts = widget.accounts;
+    if (accounts == null || accounts.all.length < 2) return null;
+    return AccountPickerButton(
+      accounts: accounts,
+      onPick: (other) {
+        if (other == widget.session) return;
+        SharedFiles.pending.value = shared;
+        accounts.activate(other);
+      },
+    );
   }
 
   /// Opens [roomId] from a screen on top (a profile, chat info): back to the
@@ -579,6 +611,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 class _ChatList extends StatelessWidget {
   const _ChatList({
     required this.session,
+    required this.accountButton,
     required this.client,
     required this.rooms,
     required this.spaceName,
@@ -600,6 +633,7 @@ class _ChatList extends StatelessWidget {
   });
 
   final VoidCallback onNewChat;
+  final Widget? accountButton;
 
   /// The space the list is narrowed to (`null` = all chats).
   final String? spaceName;
@@ -670,7 +704,7 @@ class _ChatList extends StatelessWidget {
                 icon: const Icon(Icons.close),
                 onPressed: onAllChats,
               )
-            : null,
+            : accountButton,
         title: switch ((lowPriorityOpen, onPickSpace)) {
           (true, _) => const Text(
             'Low priority',
@@ -818,6 +852,8 @@ class _ChatList extends StatelessWidget {
       floatingActionButton: lowPriorityOpen
           ? null
           : FloatingActionButton(
+              // While switching accounts both chat lists are on screen.
+              heroTag: ObjectKey(session),
               onPressed: onNewChat,
               tooltip: 'New chat',
               child: const Icon(Icons.edit_outlined),

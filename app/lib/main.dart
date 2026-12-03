@@ -6,9 +6,9 @@ import 'package:video_player_media_kit/video_player_media_kit.dart';
 import 'app.dart';
 import 'perf.dart';
 import 'src/rust/frb_generated.dart';
+import 'state/accounts.dart';
 import 'state/appearance.dart';
 import 'state/push.dart';
-import 'state/session.dart';
 import 'state/share.dart';
 import 'widgets/about.dart';
 
@@ -17,12 +17,12 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   Perf.mark('rust ready', Perf.appStart);
-  final session = SessionController(appearance: await Appearance.open());
+  final accounts = await Accounts.open(appearance: await Appearance.open());
 
   // On Android, a push can start the app without UI: then only show it.
   final background = args.contains(backgroundArg);
   if (Platform.isAndroid) {
-    await PushService(session, background: background).start();
+    await PushService(accounts, background: background).start();
   }
   if (background) return;
 
@@ -31,7 +31,7 @@ Future<void> main(List<String> args) async {
   VideoPlayerMediaKit.ensureInitialized(linux: true);
   registerLicenses();
   Perf.watchFrames();
-  runApp(TesseraApp(session: session));
+  runApp(TesseraApp(accounts: accounts));
   SharedFiles.start();
-  await session.restore();
+  await accounts.restore();
 }

@@ -16,7 +16,11 @@ class ShareTargetScreen extends StatefulWidget {
     required this.rooms,
     required this.shared,
     this.title,
+    this.account,
   });
+
+  /// Which account sends it, to pick another (when there are several).
+  final Widget? account;
 
   /// The app bar's title; by default "Send … to…" for what's shared.
   final String? title;
@@ -45,6 +49,7 @@ class _ShareTargetScreenState extends State<ShareTargetScreen> {
       appBar: AppBar(
         leading: const CloseButton(),
         title: Text(widget.title ?? 'Send ${_describe(widget.shared)} to…'),
+        actions: [?widget.account],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
           child: Padding(

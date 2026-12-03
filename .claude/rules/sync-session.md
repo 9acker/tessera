@@ -14,6 +14,8 @@ paths:
   - crates/tessera-core/tests/core/verification.rs
   - app/rust/src/api/client.rs
   - app/lib/state/session.dart
+  - app/lib/state/accounts.dart
+  - app/lib/widgets/account_switcher.dart
   - app/lib/state/connection.dart
   - app/lib/state/security.dart
   - app/lib/state/timeline_controller.dart
@@ -70,3 +72,14 @@ paths:
   in ("More in this space": `space_children`, the server's `/hierarchy`, direct
   children only, up to 10 pages), with Join (through the space's `via`
   servers) or "Invite only"; joined ones drop out at once, a joined room opens.
+- **Several accounts** (`Accounts`, one `SessionController` each): all of them
+  sync and notify at once, one is on screen. `accounts.json` in the support
+  folder keeps order and the active one; the first account stays in `account/`
+  (where the only account lived before, so nothing moves), new ones go to
+  `accounts/<id>`. `TESSERA_ACCOUNT_DIR` is that base folder for test accounts
+  (an old test account in it moves into `account/`). Switcher: the own avatar
+  in the chat list's corner, with a dot for news on the others (each account
+  then watches its room list; with one account nobody does). Signing in to the
+  same account twice is refused; signing out drops the account, the last one
+  stays for the login screen. Switching pops everything above the chat list.
+  Appearance is shared, the rest (settings, pack usage, media) per account.
