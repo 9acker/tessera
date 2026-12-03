@@ -157,6 +157,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<List<SpaceEntry>> dco_decode_StreamSink_list_space_entry_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<List<TimelineChange>>
   dco_decode_StreamSink_list_timeline_change_Sse(dynamic raw);
 
@@ -298,6 +303,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RichSpan> dco_decode_list_rich_span(dynamic raw);
 
   @protected
+  List<SpaceEntry> dco_decode_list_space_entry(dynamic raw);
+
+  @protected
   List<TimelineChange> dco_decode_list_timeline_change(dynamic raw);
 
   @protected
@@ -401,6 +409,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignOutResult dco_decode_sign_out_result(dynamic raw);
+
+  @protected
+  SpaceEntry dco_decode_space_entry(dynamic raw);
 
   @protected
   TimelineChange dco_decode_timeline_change(dynamic raw);
@@ -557,6 +568,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<List<SpaceEntry>> sse_decode_StreamSink_list_space_entry_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   RustStreamSink<List<TimelineChange>>
   sse_decode_StreamSink_list_timeline_change_Sse(SseDeserializer deserializer);
 
@@ -708,6 +724,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RichSpan> sse_decode_list_rich_span(SseDeserializer deserializer);
 
   @protected
+  List<SpaceEntry> sse_decode_list_space_entry(SseDeserializer deserializer);
+
+  @protected
   List<TimelineChange> sse_decode_list_timeline_change(
     SseDeserializer deserializer,
   );
@@ -825,6 +844,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignOutResult sse_decode_sign_out_result(SseDeserializer deserializer);
+
+  @protected
+  SpaceEntry sse_decode_space_entry(SseDeserializer deserializer);
 
   @protected
   TimelineChange sse_decode_timeline_change(SseDeserializer deserializer);
@@ -1003,6 +1025,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_list_image_pack_Sse(
     RustStreamSink<List<ImagePack>> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_list_space_entry_Sse(
+    RustStreamSink<List<SpaceEntry>> self,
     SseSerializer serializer,
   );
 
@@ -1197,6 +1225,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_rich_span(List<RichSpan> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_space_entry(
+    List<SpaceEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_timeline_change(
     List<TimelineChange> self,
     SseSerializer serializer,
@@ -1337,6 +1371,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_sign_out_result(SignOutResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_space_entry(SpaceEntry self, SseSerializer serializer);
 
   @protected
   void sse_encode_timeline_change(

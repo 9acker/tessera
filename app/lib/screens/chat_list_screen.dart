@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +10,7 @@ import '../state/security.dart';
 import '../state/share.dart';
 import '../state/session.dart';
 import '../widgets/avatar.dart';
+import '../widgets/spaces.dart';
 import '../widgets/time_format.dart';
 import 'chat_view.dart';
 import 'new_chat_screen.dart';
@@ -78,6 +81,23 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// The chat picker for a share is open.
   bool _choosingShareTarget = false;
 
+  /// The joined spaces, each top-level one followed by its sub-spaces.
+  List<SpaceEntry> _spaces = const [];
+  StreamSubscription<List<SpaceEntry>>? _spacesSub;
+
+  /// The space the list is narrowed to; `null` = all chats. Not kept across
+  /// restarts: the app always opens on all chats.
+  String? _spaceId;
+
+  SpaceEntry? get _space => _spaces.where((s) => s.id == _spaceId).firstOrNull;
+
+  /// Back to all chats when [roomId] isn't in the chosen space, so a chat
+  /// opened from elsewhere is in the list.
+  void _showAllUnlessIn(String roomId) {
+    final space = _space;
+    if (space != null && !space.roomIds.contains(roomId)) _spaceId = null;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -86,6 +106,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
       _openFromNotification,
     );
     SharedFiles.pending.addListener(_onShared);
+    widget.session.settings?.addListener(_onSettings);
+    _spacesSub = client.watchSpaces().listen((spaces) {
+      if (mounted) setState(() => _spaces = spaces);
+    }, onError: (Object e) => debugPrint('spaces: $e'));
+  }
+
+  void _onSettings() {
+    if (mounted) setState(() {});
   }
 
   /// Something was shared from another app: choose a chat once the list is there.
@@ -103,6 +131,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     }
     if (_pushedId == room) return;
     setState(() {
+      _showAllUnlessIn(room);
       _pendingOpen = room;
       _pendingMayInvite = true;
     });
@@ -115,6 +144,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
       _openFromNotification,
     );
     SharedFiles.pending.removeListener(_onShared);
+    widget.session.settings?.removeListener(_onSettings);
+    _spacesSub?.cancel();
     _search.dispose();
     _searchFocus.dispose();
     super.dispose();
@@ -173,10 +204,24 @@ class _ChatListScreenState extends State<ChatListScreen> {
           widget.session.notifications?.visibleRoom = wide
               ? _openId
               : _pushedId;
+          final space = _space;
+          final byId = {
+            for (final r in rooms ?? const <ChatListEntry>[]) r.id: r,
+          };
+          final settings = widget.session.settings;
+          final railOpen =
+              wide && _spaces.isNotEmpty && (settings?.spaceRail ?? true);
           final list = _ChatList(
             session: widget.session,
             client: client,
-            rooms: rooms,
+            rooms: rooms == null ? null : chatsIn(space, rooms),
+            spaceName: space?.name,
+            onPickSpace: _spaces.isEmpty || railOpen
+                ? null
+                : (anchor) => _pickSpace(anchor, byId, wide: wide),
+            onAllChats: space == null
+                ? null
+                : () => setState(() => _spaceId = null),
             error: snap.error,
             selectedId: wide ? _openId : null,
             search: _search,
@@ -195,6 +240,17 @@ class _ChatListScreenState extends State<ChatListScreen> {
           final listWidth = (constraints.maxWidth * 0.32).clamp(300.0, 400.0);
           return Row(
             children: [
+              if (railOpen)
+                SpaceRail(
+                  spaces: _spaces,
+                  rooms: byId,
+                  selected: space?.id,
+                  onSelect: (id) => setState(() {
+                    _spaceId = id;
+                    _lowPriorityOpen = false;
+                  }),
+                  onHide: () => settings?.spaceRail = false,
+                ),
               SizedBox(width: listWidth, child: list),
               VerticalDivider(
                 width: 1,
@@ -211,8 +267,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                 client: client,
                                 room: open,
                                 onAnswered: (accepted) => setState(() {
-                                  // Accepted: it turns into a normal chat here.
-                                  if (!accepted) _openId = null;
+                                  // Accepted: it turns into a normal chat
+                                  // here; a space instead shows its chats.
+                                  if (!accepted || open.isSpace) _openId = null;
+                                  if (accepted && open.isSpace) {
+                                    _spaceId = open.id;
+                                  }
                                 }),
                               )
                             : ChatView(
@@ -231,6 +291,32 @@ class _ChatListScreenState extends State<ChatListScreen> {
         },
       ),
     );
+  }
+
+  /// Asks which space to show (the title's ▾).
+  Future<void> _pickSpace(
+    BuildContext anchor,
+    Map<String, ChatListEntry> rooms, {
+    required bool wide,
+  }) async {
+    final choice = await pickSpace(
+      anchor,
+      spaces: _spaces,
+      rooms: rooms,
+      selected: _space?.id,
+      wide: wide,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case ChoseSpace(:final id):
+        setState(() {
+          _spaceId = id;
+          _lowPriorityOpen = false;
+        });
+      case ShowSpaceRail():
+        widget.session.settings?.spaceRail = true;
+      case null:
+    }
   }
 
   /// Runs a chat-list action, showing its result right away.
@@ -290,7 +376,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
             showBack: true,
             onAnswered: (accepted) {
               Navigator.of(ctx).pop();
-              if (accepted) setState(() => _pendingOpen = room.id);
+              if (!accepted) return;
+              setState(() {
+                // A space isn't opened like a chat: show its chats instead.
+                if (room.isSpace) {
+                  _spaceId = room.id;
+                } else {
+                  _pendingOpen = room.id;
+                }
+              });
             },
           ),
         ),
@@ -364,7 +458,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
   /// list first, then the chat once it's listed.
   void _openRoom(String roomId) {
     Navigator.of(context).popUntil((r) => r.isFirst);
-    setState(() => _pendingOpen = roomId);
+    setState(() {
+      _showAllUnlessIn(roomId);
+      _pendingOpen = roomId;
+    });
   }
 
   /// The open chat was left: back to the list.
@@ -377,7 +474,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final roomId = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => NewChatScreen(client: client)),
     );
-    if (roomId != null && mounted) setState(() => _pendingOpen = roomId);
+    if (roomId != null && mounted) {
+      setState(() {
+        _showAllUnlessIn(roomId);
+        _pendingOpen = roomId;
+      });
+    }
   }
 
   void _openPendingWhenListed(
@@ -409,6 +511,9 @@ class _ChatList extends StatelessWidget {
     required this.session,
     required this.client,
     required this.rooms,
+    required this.spaceName,
+    required this.onPickSpace,
+    required this.onAllChats,
     required this.error,
     required this.selectedId,
     required this.search,
@@ -421,6 +526,16 @@ class _ChatList extends StatelessWidget {
   });
 
   final VoidCallback onNewChat;
+
+  /// The space the list is narrowed to (`null` = all chats).
+  final String? spaceName;
+
+  /// Opens the space choice under the given title; `null` when there's
+  /// nothing to choose or the spaces have their own bar.
+  final void Function(BuildContext anchor)? onPickSpace;
+
+  /// Goes back from a space to all chats.
+  final VoidCallback? onAllChats;
 
   /// Showing the low-priority chats instead of the main list.
   final bool lowPriorityOpen;
@@ -443,10 +558,16 @@ class _ChatList extends StatelessWidget {
     final low = rooms?.lowPriority ?? const [];
     final lowNews = low.where((r) => r.hasNews).toList();
     // Back (button or gesture) leaves the low-priority view first.
+    // Back (button or gesture) leaves a space too, before leaving the app.
     return PopScope(
-      canPop: !lowPriorityOpen,
+      canPop: !lowPriorityOpen && onAllChats == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) onLowPriorityOpen(false);
+        if (didPop) return;
+        if (lowPriorityOpen) {
+          onLowPriorityOpen(false);
+        } else {
+          onAllChats?.call();
+        }
       },
       child: _scaffold(context, rooms, low, lowNews),
     );
@@ -462,11 +583,32 @@ class _ChatList extends StatelessWidget {
       appBar: AppBar(
         leading: lowPriorityOpen
             ? BackButton(onPressed: () => onLowPriorityOpen(false))
+            : onAllChats != null && onPickSpace != null
+            ? IconButton(
+                key: const ValueKey('all-chats'),
+                tooltip: 'Show all chats',
+                icon: const Icon(Icons.close),
+                onPressed: onAllChats,
+              )
             : null,
-        title: Text(
-          lowPriorityOpen ? 'Low priority' : 'Chats',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
+        title: switch ((lowPriorityOpen, onPickSpace)) {
+          (true, _) => const Text(
+            'Low priority',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          (false, final pick?) => Builder(
+            builder: (anchor) => SpaceTitle(
+              title: spaceName ?? 'Chats',
+              onTap: () => pick(anchor),
+            ),
+          ),
+          _ => Text(
+            spaceName ?? 'Chats',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        },
         actions: [
           if (lowPriorityOpen && lowNews.isNotEmpty)
             IconButton(
@@ -538,7 +680,7 @@ class _ChatList extends StatelessWidget {
                     child: CircularProgressIndicator(),
                   ),
                   (_, final List<ChatListEntry> r, _) when r.isEmpty =>
-                    const _EmptyState(),
+                    _EmptyState(inSpace: spaceName != null),
                   (_, _, final List<ChatListEntry> s)
                       when s.isEmpty && searching =>
                     _NoMatches(query: query.trim()),
@@ -913,7 +1055,9 @@ class _ChatTile extends StatelessWidget {
 
   /// "Alice: see you" in groups, "You: ok" for own messages, plain text in DMs.
   String get _subtitle {
-    if (room.isInvite) return 'Invitation';
+    if (room.isInvite) {
+      return room.isSpace ? 'Invitation to a space' : 'Invitation';
+    }
     final text = room.lastMessage;
     if (text == null) return room.isDirect ? 'Direct message' : 'Group';
     final sender = room.lastMessageSender;
@@ -1127,7 +1271,10 @@ class _NoChatOpen extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState();
+  const _EmptyState({this.inSpace = false});
+
+  /// A space is chosen: its chats aren't joined (yet).
+  final bool inSpace;
 
   @override
   Widget build(BuildContext context) {
@@ -1142,7 +1289,10 @@ class _EmptyState extends StatelessWidget {
             color: theme.colorScheme.outline,
           ),
           const SizedBox(height: 12),
-          Text('No chats yet', style: theme.textTheme.titleMedium),
+          Text(
+            inSpace ? 'No chats from this space yet' : 'No chats yet',
+            style: theme.textTheme.titleMedium,
+          ),
         ],
       ),
     );

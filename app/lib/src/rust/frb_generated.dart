@@ -77,7 +77,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1736194494;
+  int get rustContentHash => -1559958553;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -516,6 +516,10 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Stream<SecurityInfo> crateApiClientTesseraClientWatchSecurity({
+    required TesseraClient that,
+  });
+
+  Stream<List<SpaceEntry>> crateApiClientTesseraClientWatchSpaces({
     required TesseraClient that,
   });
 
@@ -3998,6 +4002,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Stream<List<SpaceEntry>> crateApiClientTesseraClientWatchSpaces({
+    required TesseraClient that,
+  }) {
+    final sink = RustStreamSink<List<SpaceEntry>>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTesseraClient(
+              that,
+              serializer,
+            );
+            sse_encode_StreamSink_list_space_entry_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 90,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiClientTesseraClientWatchSpacesConstMeta,
+          argValues: [that, sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiClientTesseraClientWatchSpacesConstMeta =>
+      const TaskConstMeta(
+        debugName: "TesseraClient_watch_spaces",
+        argNames: ["that", "sink"],
+      );
+
+  @override
   Stream<SessionVerification>
   crateApiClientTesseraClientWatchVerificationRequests({
     required TesseraClient that,
@@ -4019,7 +4064,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 90,
+              funcId: 91,
               port: port_,
             );
           },
@@ -4061,7 +4106,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 91,
+            funcId: 92,
             port: port_,
           );
         },
@@ -4094,7 +4139,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 92,
+            funcId: 93,
             port: port_,
           );
         },
@@ -4139,7 +4184,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 93,
+            funcId: 94,
             port: port_,
           );
         },
@@ -4168,7 +4213,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 94,
+            funcId: 95,
             port: port_,
           );
         },
@@ -4204,7 +4249,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 95,
+            funcId: 96,
             port: port_,
           );
         },
@@ -4235,7 +4280,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 96,
+            funcId: 97,
             port: port_,
           );
         },
@@ -4260,7 +4305,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_unicode_emoji,
@@ -4287,7 +4332,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(query, serializer);
           sse_encode_u_32(limit, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_emoji_match,
@@ -4511,6 +4556,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<List<SpaceEntry>> dco_decode_StreamSink_list_space_entry_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   RustStreamSink<List<TimelineChange>>
   dco_decode_StreamSink_list_timeline_change_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -4677,23 +4730,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChatListEntry dco_decode_chat_list_entry(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
     return ChatListEntry(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
       avatarUrl: dco_decode_opt_String(arr[2]),
       isDirect: dco_decode_bool(arr[3]),
       isInvite: dco_decode_bool(arr[4]),
-      unreadMessages: dco_decode_u_32(arr[5]),
-      unreadMentions: dco_decode_u_32(arr[6]),
-      markedUnread: dco_decode_bool(arr[7]),
-      isFavourite: dco_decode_bool(arr[8]),
-      isLowPriority: dco_decode_bool(arr[9]),
-      lastActivity: dco_decode_opt_box_autoadd_i_64(arr[10]),
-      lastMessage: dco_decode_opt_String(arr[11]),
-      lastMessageSender: dco_decode_opt_String(arr[12]),
-      callParticipants: dco_decode_u_32(arr[13]),
+      isSpace: dco_decode_bool(arr[5]),
+      unreadMessages: dco_decode_u_32(arr[6]),
+      unreadMentions: dco_decode_u_32(arr[7]),
+      markedUnread: dco_decode_bool(arr[8]),
+      isFavourite: dco_decode_bool(arr[9]),
+      isLowPriority: dco_decode_bool(arr[10]),
+      lastActivity: dco_decode_opt_box_autoadd_i_64(arr[11]),
+      lastMessage: dco_decode_opt_String(arr[12]),
+      lastMessageSender: dco_decode_opt_String(arr[13]),
+      callParticipants: dco_decode_u_32(arr[14]),
     );
   }
 
@@ -4888,6 +4942,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<RichSpan> dco_decode_list_rich_span(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_rich_span).toList();
+  }
+
+  @protected
+  List<SpaceEntry> dco_decode_list_space_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_space_entry).toList();
   }
 
   @protected
@@ -5222,6 +5282,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SignOutResult dco_decode_sign_out_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return SignOutResult.values[raw as int];
+  }
+
+  @protected
+  SpaceEntry dco_decode_space_entry(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return SpaceEntry(
+      id: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      avatarUrl: dco_decode_opt_String(arr[2]),
+      level: dco_decode_u_8(arr[3]),
+      roomIds: dco_decode_list_String(arr[4]),
+    );
   }
 
   @protected
@@ -5570,6 +5645,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RustStreamSink<List<SpaceEntry>> sse_decode_StreamSink_list_space_entry_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   RustStreamSink<List<TimelineChange>>
   sse_decode_StreamSink_list_timeline_change_Sse(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -5759,6 +5842,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_avatarUrl = sse_decode_opt_String(deserializer);
     var var_isDirect = sse_decode_bool(deserializer);
     var var_isInvite = sse_decode_bool(deserializer);
+    var var_isSpace = sse_decode_bool(deserializer);
     var var_unreadMessages = sse_decode_u_32(deserializer);
     var var_unreadMentions = sse_decode_u_32(deserializer);
     var var_markedUnread = sse_decode_bool(deserializer);
@@ -5774,6 +5858,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       avatarUrl: var_avatarUrl,
       isDirect: var_isDirect,
       isInvite: var_isInvite,
+      isSpace: var_isSpace,
       unreadMessages: var_unreadMessages,
       unreadMentions: var_unreadMentions,
       markedUnread: var_markedUnread,
@@ -6081,6 +6166,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <RichSpan>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_rich_span(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SpaceEntry> sse_decode_list_space_entry(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SpaceEntry>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_space_entry(deserializer));
     }
     return ans_;
   }
@@ -6545,6 +6642,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SpaceEntry sse_decode_space_entry(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_avatarUrl = sse_decode_opt_String(deserializer);
+    var var_level = sse_decode_u_8(deserializer);
+    var var_roomIds = sse_decode_list_String(deserializer);
+    return SpaceEntry(
+      id: var_id,
+      name: var_name,
+      avatarUrl: var_avatarUrl,
+      level: var_level,
+      roomIds: var_roomIds,
+    );
+  }
+
+  @protected
   TimelineChange sse_decode_timeline_change(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_op = sse_decode_change_op(deserializer);
@@ -6987,6 +7101,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_StreamSink_list_space_entry_Sse(
+    RustStreamSink<List<SpaceEntry>> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_space_entry,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_StreamSink_list_timeline_change_Sse(
     RustStreamSink<List<TimelineChange>> self,
     SseSerializer serializer,
@@ -7206,6 +7337,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.avatarUrl, serializer);
     sse_encode_bool(self.isDirect, serializer);
     sse_encode_bool(self.isInvite, serializer);
+    sse_encode_bool(self.isSpace, serializer);
     sse_encode_u_32(self.unreadMessages, serializer);
     sse_encode_u_32(self.unreadMentions, serializer);
     sse_encode_bool(self.markedUnread, serializer);
@@ -7457,6 +7589,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_rich_span(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_space_entry(
+    List<SpaceEntry> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_space_entry(item, serializer);
     }
   }
 
@@ -7830,6 +7974,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_space_entry(SpaceEntry self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.avatarUrl, serializer);
+    sse_encode_u_8(self.level, serializer);
+    sse_encode_list_String(self.roomIds, serializer);
   }
 
   @protected
@@ -8567,6 +8721,11 @@ class TesseraClientImpl extends RustOpaque implements TesseraClient {
   /// Emits the current security status, then every change.
   Stream<SecurityInfo> watchSecurity() =>
       RustLib.instance.api.crateApiClientTesseraClientWatchSecurity(that: this);
+
+  /// Emits the joined spaces whenever they change: each top-level space
+  /// followed by its sub-spaces, with the chats each one covers.
+  Stream<List<SpaceEntry>> watchSpaces() =>
+      RustLib.instance.api.crateApiClientTesseraClientWatchSpaces(that: this);
 
   /// Emits every verification request: from the user's other sessions, and
   /// from other people.

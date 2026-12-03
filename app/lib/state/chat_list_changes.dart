@@ -84,6 +84,7 @@ class _Change {
     avatarUrl: r.avatarUrl,
     isDirect: r.isDirect,
     isInvite: r.isInvite,
+    isSpace: r.isSpace,
     unreadMessages: read == true ? 0 : r.unreadMessages,
     unreadMentions: read == true ? 0 : r.unreadMentions,
     markedUnread: read == true ? false : (unread ?? r.markedUnread),

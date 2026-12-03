@@ -6,6 +6,7 @@ use std::sync::{Arc, LazyLock, Weak};
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
+use tessera_core::spaces::SpaceSummary;
 use tessera_core::{RoomSummary, Tessera};
 
 use crate::frb_generated::StreamSink;
@@ -152,6 +153,23 @@ impl TesseraClient {
         .await
     }
 
+    /// Emits the joined spaces whenever they change: each top-level space
+    /// followed by its sub-spaces, with the chats each one covers.
+    pub async fn watch_spaces(&self, sink: StreamSink<Vec<SpaceEntry>>) -> Result<()> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            inner
+                .watch_spaces(move |spaces| {
+                    match sink.add(spaces.into_iter().map(SpaceEntry::from).collect()) {
+                        Ok(()) => ControlFlow::Continue(()),
+                        Err(_) => ControlFlow::Break(()),
+                    }
+                })
+                .await
+        })
+        .await
+    }
+
     /// Marks a chat as read up to its newest message.
     pub async fn mark_room_read(&self, room_id: String) -> Result<()> {
         let inner = self.inner.clone();
@@ -216,6 +234,23 @@ impl TesseraClient {
     }
 }
 
+/// A space the chat list can be narrowed to.
+pub struct SpaceEntry {
+    pub id: String,
+    pub name: String,
+    pub avatar_url: Option<String>,
+    /// 0 = top level, 1 = a space inside the one before it.
+    pub level: u8,
+    /// The chats it covers (a top-level space: those of its sub-spaces too).
+    pub room_ids: Vec<String>,
+}
+
+impl From<SpaceSummary> for SpaceEntry {
+    fn from(s: SpaceSummary) -> Self {
+        Self { id: s.id, name: s.name, avatar_url: s.avatar_url, level: s.level, room_ids: s.room_ids }
+    }
+}
+
 /// One row of the chat list.
 pub struct ChatListEntry {
     pub id: String,
@@ -223,6 +258,8 @@ pub struct ChatListEntry {
     pub avatar_url: Option<String>,
     pub is_direct: bool,
     pub is_invite: bool,
+    /// A space (only invitations to spaces are listed).
+    pub is_space: bool,
     pub unread_messages: u32,
     pub unread_mentions: u32,
     /// Marked as unread by the user.
@@ -249,6 +286,7 @@ impl From<RoomSummary> for ChatListEntry {
             avatar_url: r.avatar_url,
             is_direct: r.is_direct,
             is_invite: r.is_invite,
+            is_space: r.is_space,
             unread_messages: r.unread_messages.try_into().unwrap_or(u32::MAX),
             unread_mentions: r.unread_mentions.try_into().unwrap_or(u32::MAX),
             marked_unread: r.marked_unread,

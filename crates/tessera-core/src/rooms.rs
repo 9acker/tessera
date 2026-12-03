@@ -13,7 +13,8 @@ use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
 use matrix_sdk::ruma::events::receipt::ReceiptThread;
 use matrix_sdk_ui::room_list_service::RoomListItem;
 use matrix_sdk_ui::room_list_service::filters::{
-    new_filter_all, new_filter_deduplicate_versions, new_filter_non_left,
+    new_filter_all, new_filter_any, new_filter_deduplicate_versions, new_filter_invite, new_filter_non_left,
+    new_filter_not, new_filter_space,
 };
 
 use crate::Tessera;
@@ -27,6 +28,8 @@ pub struct RoomSummary {
     pub avatar_url: Option<String>,
     pub is_direct: bool,
     pub is_invite: bool,
+    /// A space (only invitations to spaces are listed).
+    pub is_space: bool,
     pub unread_messages: u64,
     pub unread_mentions: u64,
     /// Marked as unread by the user (`m.marked_unread`), whatever the counts say.
@@ -61,6 +64,12 @@ impl Tessera {
         controller.set_filter(Box::new(new_filter_all(vec![
             Box::new(new_filter_non_left()),
             Box::new(new_filter_deduplicate_versions()),
+            // Spaces aren't chats: they filter the list instead (`watch_spaces`).
+            // Invitations to them still show, so they can be answered.
+            Box::new(new_filter_any(vec![
+                Box::new(new_filter_invite()),
+                Box::new(new_filter_not(Box::new(new_filter_space()))),
+            ])),
         ])));
 
         // Summaries are kept in step with the room list, so an update only
@@ -202,6 +211,7 @@ async fn summarize(room: &RoomListItem) -> RoomSummary {
         avatar_url: room.avatar_url().map(|u| u.to_string()),
         is_direct: room.is_direct().await.unwrap_or(false),
         is_invite: room.state() == matrix_sdk::RoomState::Invited,
+        is_space: room.is_space(),
         unread_messages: room.num_unread_messages(),
         unread_mentions: counts.highlight_count,
         marked_unread: room.is_marked_unread(),

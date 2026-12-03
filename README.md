@@ -59,6 +59,8 @@ call, and the fun parts too, from stickers to your community's own emoji.
   its Matrix authorisation service).
 - **Groups and direct chats**: start a chat with anyone, create groups, join by address
   or link, accept invitations, invite and remove people.
+- **Spaces**: narrow the chat list to one of your spaces, from a sidebar on the
+  desktop (hide it when you don't need it) or from the list's title.
 - **Security without the jargon**: confirm a new login from your other device, get your
   message history back with a recovery key, and see a warning when someone's identity
   changes.

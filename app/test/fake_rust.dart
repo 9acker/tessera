@@ -79,6 +79,11 @@ class FakeRust implements RustLibApi {
   }) => that.watchRooms();
 
   @override
+  Stream<List<SpaceEntry>> crateApiClientTesseraClientWatchSpaces({
+    required TesseraClient that,
+  }) => that.watchSpaces();
+
+  @override
   Stream<bool> crateApiClientTesseraClientWatchOnline({
     required TesseraClient that,
   }) => that.watchOnline();
@@ -151,6 +156,12 @@ class FakeClient implements TesseraClient {
     watchCalls++;
     return rooms.stream;
   }
+
+  /// The joined spaces, as the space service reports them.
+  final spaces = StreamController<List<SpaceEntry>>.broadcast();
+
+  @override
+  Stream<List<SpaceEntry>> watchSpaces() => spaces.stream;
 
   @override
   Future<void> startSync() async => syncStarts++;
@@ -852,6 +863,7 @@ ChatListEntry room(
   int mentions = 0,
   bool direct = false,
   bool invite = false,
+  bool space = false,
   int? lastActivity,
   String? lastMessage,
   String? lastSender,
@@ -865,6 +877,7 @@ ChatListEntry room(
   name: name,
   isDirect: direct,
   isInvite: invite,
+  isSpace: space,
   unreadMessages: unread,
   unreadMentions: mentions,
   markedUnread: markedUnread,
@@ -875,6 +888,20 @@ ChatListEntry room(
   lastMessageSender: lastSender,
   avatarUrl: avatar,
   callParticipants: inCall,
+);
+
+SpaceEntry space(
+  String name, {
+  String? id,
+  int level = 0,
+  List<String> rooms = const [],
+  String? avatar,
+}) => SpaceEntry(
+  id: id ?? '!$name:example.org',
+  name: name,
+  avatarUrl: avatar,
+  level: level,
+  roomIds: rooms,
 );
 
 FakeRust? _installed;
