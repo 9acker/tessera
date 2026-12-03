@@ -60,6 +60,17 @@ class Accounts extends ChangeNotifier {
   /// The account on screen.
   SessionController get active => _active;
 
+  /// A stable name for [session] (its folder), e.g. for push registrations.
+  String keyOf(SessionController session) => _dirs[session]!;
+
+  /// The account named [key] by [keyOf].
+  SessionController? byKey(String key) {
+    for (final MapEntry(key: s, value: dir) in _dirs.entries) {
+      if (dir == key) return s;
+    }
+    return null;
+  }
+
   /// An account being signed in; the login screen shows while it is set.
   SessionController? get adding => _adding;
   SessionController? _adding;

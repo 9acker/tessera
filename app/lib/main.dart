@@ -22,8 +22,7 @@ Future<void> main(List<String> args) async {
   // On Android, a push can start the app without UI: then only show it.
   final background = args.contains(backgroundArg);
   if (Platform.isAndroid) {
-    // TODO(multi-account): one registration per account.
-    await PushService(accounts.active, background: background).start();
+    await PushService(accounts, background: background).start();
   }
   if (background) return;
 
