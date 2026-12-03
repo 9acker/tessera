@@ -21,6 +21,7 @@ pub mod rooms;
 pub mod secrets;
 pub mod security;
 pub mod session;
+pub mod spaces;
 pub mod std_emoji;
 pub mod timeline;
 

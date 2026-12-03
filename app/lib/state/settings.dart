@@ -12,6 +12,7 @@ class DeviceSettings extends ChangeNotifier {
       if (f != null && f.existsSync()) {
         final json = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
         _notifications = json['notifications'] as bool? ?? true;
+        _spaceRail = json['spaceRail'] as bool? ?? true;
       }
     } catch (e) {
       debugPrint('settings: $e');
@@ -33,6 +34,18 @@ class DeviceSettings extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _spaceRail = true;
+
+  /// Wide windows show the spaces as a bar left of the chat list; hidden, the
+  /// list's title picks them instead.
+  bool get spaceRail => _spaceRail;
+  set spaceRail(bool on) {
+    if (on == _spaceRail) return;
+    _spaceRail = on;
+    _save();
+    notifyListeners();
+  }
+
   /// Stops saving (on sign-out, so the deleted account folder isn't recreated).
   void close() => _closed = true;
 
@@ -42,7 +55,9 @@ class DeviceSettings extends ChangeNotifier {
     if (f == null || _closed) return;
     try {
       f.parent.createSync(recursive: true);
-      f.writeAsStringSync(jsonEncode({'notifications': _notifications}));
+      f.writeAsStringSync(
+        jsonEncode({'notifications': _notifications, 'spaceRail': _spaceRail}),
+      );
     } catch (e) {
       debugPrint('settings: could not save: $e');
     }

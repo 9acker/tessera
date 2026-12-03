@@ -12,6 +12,7 @@ app/                 Flutter UI: screens, layout, animation. No Matrix logic.
 crates/tessera-core  all Matrix logic, plain Rust, testable on its own
  ├─ session.rs       login / restore / logout, sync service, keyring secrets
  ├─ rooms.rs         chat list (sliding sync room list)
+ ├─ spaces.rs        joined spaces as chat list filters
  ├─ timeline.rs      messages, replies, edits, reactions, receipts, typing, sending
  ├─ attachments.rs   photos and files: metadata stripping, thumbnails, saving
  ├─ directory.rs     people search, new chats and groups, joining, invitations

@@ -2,6 +2,8 @@
 paths:
   - crates/tessera-core/src/session.rs
   - crates/tessera-core/src/rooms.rs
+  - crates/tessera-core/src/spaces.rs
+  - app/lib/widgets/spaces.dart
   - crates/tessera-core/src/timeline.rs
   - crates/tessera-core/src/secrets.rs
   - crates/tessera-core/src/security.rs
@@ -54,3 +56,17 @@ paths:
   chats with news, no counts; mentions still red), `m.marked_unread`. Long press /
   right click opens the actions; `ChatListChanges` shows them before the sync
   confirms (dropped when confirmed or after 15 s).
+- **Spaces filter the chat list**, they aren't chats: `rooms.rs` drops them
+  (invitations to them stay, "Invitation to a space"; accepting one selects it).
+  `watch_spaces` (SDK `SpaceService` filters, 2 levels) gives each space its
+  chats; a top-level space also covers its sub-spaces' chats (the SDK gives only
+  direct children). Dart filters the one room-list snapshot; badges sum the
+  chats (mentions in red, dot for other news outside low priority). Desktop: a bar
+  left of the list (sub-spaces of the chosen one below it), hideable, kept in
+  `DeviceSettings.spaceRail`; hidden and on phones the title (▾) picks, with ✕ /
+  back for all chats. The choice isn't kept across restarts (the owner mostly
+  wants all chats); opening a chat outside the space goes back to all.
+  A chosen space also lists, below its chats, what it holds that the user isn't
+  in ("More in this space": `space_children`, the server's `/hierarchy`, direct
+  children only, up to 10 pages), with Join (through the space's `via`
+  servers) or "Invite only"; joined ones drop out at once, a joined room opens.

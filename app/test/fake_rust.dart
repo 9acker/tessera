@@ -79,6 +79,11 @@ class FakeRust implements RustLibApi {
   }) => that.watchRooms();
 
   @override
+  Stream<List<SpaceEntry>> crateApiClientTesseraClientWatchSpaces({
+    required TesseraClient that,
+  }) => that.watchSpaces();
+
+  @override
   Stream<bool> crateApiClientTesseraClientWatchOnline({
     required TesseraClient that,
   }) => that.watchOnline();
@@ -151,6 +156,12 @@ class FakeClient implements TesseraClient {
     watchCalls++;
     return rooms.stream;
   }
+
+  /// The joined spaces, as the space service reports them.
+  final spaces = StreamController<List<SpaceEntry>>.broadcast();
+
+  @override
+  Stream<List<SpaceEntry>> watchSpaces() => spaces.stream;
 
   @override
   Future<void> startSync() async => syncStarts++;
@@ -373,6 +384,27 @@ class FakeClient implements TesseraClient {
       encrypted: encrypted,
     ));
     return '!group:example.org';
+  }
+
+  /// What each space holds, joined or not, by space ID.
+  final childrenOfSpace = <String, List<SpaceChildEntry>>{};
+
+  /// Rooms joined from a space: (room ID, via).
+  final spaceJoins = <(String, List<String>)>[];
+
+  @override
+  Future<List<SpaceChildEntry>> spaceChildren({
+    required String spaceId,
+  }) async => childrenOfSpace[spaceId] ?? const [];
+
+  @override
+  Future<String> joinSpaceChild({
+    required String roomId,
+    required List<String> via,
+  }) async {
+    spaceJoins.add((roomId, via));
+    if (joinError != null) throw rustError(joinError!, 'M_FORBIDDEN');
+    return roomId;
   }
 
   @override
@@ -852,6 +884,7 @@ ChatListEntry room(
   int mentions = 0,
   bool direct = false,
   bool invite = false,
+  bool space = false,
   int? lastActivity,
   String? lastMessage,
   String? lastSender,
@@ -865,6 +898,7 @@ ChatListEntry room(
   name: name,
   isDirect: direct,
   isInvite: invite,
+  isSpace: space,
   unreadMessages: unread,
   unreadMentions: mentions,
   markedUnread: markedUnread,
@@ -875,6 +909,41 @@ ChatListEntry room(
   lastMessageSender: lastSender,
   avatarUrl: avatar,
   callParticipants: inCall,
+);
+
+SpaceEntry space(
+  String name, {
+  String? id,
+  int level = 0,
+  List<String> rooms = const [],
+  String? avatar,
+}) => SpaceEntry(
+  id: id ?? '!$name:example.org',
+  name: name,
+  avatarUrl: avatar,
+  level: level,
+  roomIds: rooms,
+);
+
+SpaceChildEntry spaceChild(
+  String name, {
+  String? id,
+  String? topic,
+  int members = 3,
+  bool isSpace = false,
+  bool suggested = false,
+  bool joined = false,
+  bool canJoin = true,
+}) => SpaceChildEntry(
+  id: id ?? '!$name:example.org',
+  name: name,
+  topic: topic,
+  members: members,
+  isSpace: isSpace,
+  suggested: suggested,
+  joined: joined,
+  canJoin: canJoin,
+  via: const ['example.org'],
 );
 
 FakeRust? _installed;

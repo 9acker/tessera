@@ -17,5 +17,6 @@ mod push;
 mod recovery;
 mod rooms;
 mod session;
+mod spaces;
 mod timeline;
 mod verification;

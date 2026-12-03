@@ -16,7 +16,7 @@ import 'security.dart';
 import 'timeline.dart';
 
 // These functions are ignored because they are not marked as `pub`: `block_on_runtime`, `on_runtime`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`
 
 /// Logs in with a password. `server` is a server name or homeserver URL.
 Future<TesseraClient> login({
@@ -75,6 +75,12 @@ abstract class TesseraClient implements RustOpaqueInterface {
 
   /// Joins by `#alias:server`, `!id:server` or a matrix.to / matrix: link.
   Future<String> joinRoom({required String address});
+
+  /// Joins a room found in a space. Returns its room ID.
+  Future<String> joinSpaceChild({
+    required String roomId,
+    required List<String> via,
+  });
 
   Future<void> leaveRoom({required String roomId});
 
@@ -188,6 +194,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
     String? password,
   });
 
+  /// The rooms and spaces directly inside a space, joined or not.
+  Future<List<SpaceChildEntry>> spaceChildren({required String spaceId});
+
   Future<void> startSync();
 
   Future<void> stopSync();
@@ -238,6 +247,10 @@ abstract class TesseraClient implements RustOpaqueInterface {
   /// Emits the current security status, then every change.
   Stream<SecurityInfo> watchSecurity();
 
+  /// Emits the joined spaces whenever they change: each top-level space
+  /// followed by its sub-spaces, with the chats each one covers.
+  Stream<List<SpaceEntry>> watchSpaces();
+
   /// Emits every verification request: from the user's other sessions, and
   /// from other people.
   Stream<SessionVerification> watchVerificationRequests();
@@ -253,6 +266,9 @@ class ChatListEntry {
   final String? avatarUrl;
   final bool isDirect;
   final bool isInvite;
+
+  /// A space (only invitations to spaces are listed).
+  final bool isSpace;
   final int unreadMessages;
   final int unreadMentions;
 
@@ -283,6 +299,7 @@ class ChatListEntry {
     this.avatarUrl,
     required this.isDirect,
     required this.isInvite,
+    required this.isSpace,
     required this.unreadMessages,
     required this.unreadMentions,
     required this.markedUnread,
@@ -301,6 +318,7 @@ class ChatListEntry {
       avatarUrl.hashCode ^
       isDirect.hashCode ^
       isInvite.hashCode ^
+      isSpace.hashCode ^
       unreadMessages.hashCode ^
       unreadMentions.hashCode ^
       markedUnread.hashCode ^
@@ -321,6 +339,7 @@ class ChatListEntry {
           avatarUrl == other.avatarUrl &&
           isDirect == other.isDirect &&
           isInvite == other.isInvite &&
+          isSpace == other.isSpace &&
           unreadMessages == other.unreadMessages &&
           unreadMentions == other.unreadMentions &&
           markedUnread == other.markedUnread &&
@@ -330,4 +349,106 @@ class ChatListEntry {
           lastMessage == other.lastMessage &&
           lastMessageSender == other.lastMessageSender &&
           callParticipants == other.callParticipants;
+}
+
+/// A room (or space) inside a space, joined or not.
+class SpaceChildEntry {
+  final String id;
+  final String name;
+  final String? topic;
+  final String? avatarUrl;
+  final int members;
+  final bool isSpace;
+
+  /// Recommended by the space's admins.
+  final bool suggested;
+  final bool joined;
+
+  /// Can be joined without an invitation.
+  final bool canJoin;
+
+  /// Servers to join through.
+  final List<String> via;
+
+  const SpaceChildEntry({
+    required this.id,
+    required this.name,
+    this.topic,
+    this.avatarUrl,
+    required this.members,
+    required this.isSpace,
+    required this.suggested,
+    required this.joined,
+    required this.canJoin,
+    required this.via,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      topic.hashCode ^
+      avatarUrl.hashCode ^
+      members.hashCode ^
+      isSpace.hashCode ^
+      suggested.hashCode ^
+      joined.hashCode ^
+      canJoin.hashCode ^
+      via.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpaceChildEntry &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          topic == other.topic &&
+          avatarUrl == other.avatarUrl &&
+          members == other.members &&
+          isSpace == other.isSpace &&
+          suggested == other.suggested &&
+          joined == other.joined &&
+          canJoin == other.canJoin &&
+          via == other.via;
+}
+
+/// A space the chat list can be narrowed to.
+class SpaceEntry {
+  final String id;
+  final String name;
+  final String? avatarUrl;
+
+  /// 0 = top level, 1 = a space inside the one before it.
+  final int level;
+
+  /// The chats it covers (a top-level space: those of its sub-spaces too).
+  final List<String> roomIds;
+
+  const SpaceEntry({
+    required this.id,
+    required this.name,
+    this.avatarUrl,
+    required this.level,
+    required this.roomIds,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      avatarUrl.hashCode ^
+      level.hashCode ^
+      roomIds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpaceEntry &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          avatarUrl == other.avatarUrl &&
+          level == other.level &&
+          roomIds == other.roomIds;
 }
