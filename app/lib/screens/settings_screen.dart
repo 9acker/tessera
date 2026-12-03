@@ -6,6 +6,7 @@ import '../state/call.dart' show CallPlatform;
 import '../state/files.dart';
 import '../state/session.dart';
 import '../widgets/about.dart';
+import '../widgets/accent_picker.dart';
 import '../widgets/avatar.dart';
 import '../widgets/text_dialog.dart';
 import '../widgets/time_format.dart';
@@ -227,6 +228,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
           ),
+          const _Section('Appearance'),
+          AppearanceSettings(appearance: _session.appearance),
           const _Section('Notifications'),
           if (settings != null)
             ListenableBuilder(

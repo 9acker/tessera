@@ -4,6 +4,8 @@ import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/account.dart';
 import 'package:tessera/state/files.dart';
 import 'package:tessera/state/session.dart';
+import 'package:tessera/theme.dart';
+import 'package:tessera/widgets/accent_picker.dart';
 
 import 'fake_rust.dart';
 
@@ -30,6 +32,50 @@ Future<void> openSettings(WidgetTester tester) async {
 
 void main() {
   setUp(() => rust = installFakeRust());
+
+  testWidgets('accent colour and dark mode change the whole app', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    Color own(BuildContext c) => TesseraColors.of(c).ownBubble;
+    final context = tester.element(find.byType(AppearanceSettings));
+    expect(own(context), defaultAccent);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('accent-Copper')));
+    await tester.tap(find.byKey(const ValueKey('accent-Copper')));
+    await settle(tester);
+    expect(session.appearance.accent, const Color(0xFFB5562B));
+    expect(
+      own(tester.element(find.byType(AppearanceSettings))),
+      const Color(0xFFB5562B),
+    );
+
+    await tester.tap(find.text('Dark'));
+    await settle(tester);
+    expect(session.appearance.mode, ThemeMode.dark);
+    expect(
+      Theme.of(tester.element(find.byType(AppearanceSettings))).brightness,
+      Brightness.dark,
+    );
+
+    // Any colour: the picker's sliders.
+    await tester.ensureVisible(find.byKey(const ValueKey('accent-custom')));
+    await tester.tap(find.byKey(const ValueKey('accent-custom')));
+    await settle(tester);
+    await tester.drag(
+      find.descendant(
+        of: find.byKey(const ValueKey('accent-hue')),
+        matching: find.byType(Slider),
+      ),
+      const Offset(-60, 0),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Use'));
+    await settle(tester);
+    final picked = session.appearance.accent;
+    expect(picked, isNot(const Color(0xFFB5562B)));
+    expect(own(tester.element(find.byType(AppearanceSettings))), picked);
+  });
 
   testWidgets(
     'own name and picture can be changed; notifications switched off',

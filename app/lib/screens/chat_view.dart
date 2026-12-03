@@ -9,6 +9,7 @@ import '../state/call.dart';
 import '../state/media_player.dart';
 import '../state/share.dart';
 import '../state/timeline_controller.dart';
+import '../theme.dart';
 import '../widgets/avatar.dart';
 import '../widgets/composer.dart';
 import '../widgets/message_bubble.dart';
@@ -352,9 +353,17 @@ class _ChatViewState extends State<ChatView> {
                   ),
                 ),
               ),
+        backgroundColor: TesseraColors.of(context).chatBackground,
         body: Column(
           children: [
-            Expanded(child: _messages(context)),
+            Expanded(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _Grid(TesseraColors.of(context).chatGrid),
+                  child: RepaintBoundary(child: _messages(context)),
+                ),
+              ),
+            ),
             Composer(
               controller: _c,
               shared: widget.shared?.roomId == widget.room.id
@@ -798,4 +807,28 @@ class _Top extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The fine grid behind the timeline: joints between mosaic tiles.
+class _Grid extends CustomPainter {
+  _Grid(this.color);
+  final Color color;
+  static const step = 24.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    for (var x = step; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+    // From the bottom, like the timeline, so the composer's edge stays clean.
+    for (var y = size.height - step; y > 0; y -= step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Grid old) => old.color != color;
 }

@@ -58,13 +58,20 @@ class _TesseraAppState extends State<TesseraApp> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: session.appearance,
+    builder: (context, _) => _app(),
+  );
+
+  Widget _app() {
+    final look = session.appearance;
     return MaterialApp(
       navigatorKey: _navigator,
       title: 'Tessera',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
+      theme: buildTheme(Brightness.light, accent: look.accent),
+      darkTheme: buildTheme(Brightness.dark, accent: look.accent),
+      themeMode: look.mode,
       // Above the navigator, so pushed routes (chats on phones, image viewer) see it.
       builder: (context, child) => ListenableBuilder(
         listenable: session,

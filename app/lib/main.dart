@@ -6,6 +6,7 @@ import 'package:video_player_media_kit/video_player_media_kit.dart';
 import 'app.dart';
 import 'perf.dart';
 import 'src/rust/frb_generated.dart';
+import 'state/appearance.dart';
 import 'state/push.dart';
 import 'state/session.dart';
 import 'state/share.dart';
@@ -16,7 +17,7 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   Perf.mark('rust ready', Perf.appStart);
-  final session = SessionController();
+  final session = SessionController(appearance: await Appearance.open());
 
   // On Android, a push can start the app without UI: then only show it.
   final background = args.contains(backgroundArg);

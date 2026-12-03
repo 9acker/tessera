@@ -67,8 +67,10 @@ timeline (replies, edits, reactions, redactions, receipts, typing, jump to
 quote), media, photos/files/video/audio, galleries, forward/share/select,
 verification + recovery, image packs (incl. legacy) and custom reactions, new
 chats/groups/join/invites, notifications, UnifiedPush, chat info and profiles,
-settings (profile, sessions, notifications), calls (see `calls.md`). Android runs
-on a real phone.
+settings (profile, sessions, notifications, appearance), calls (see
+`calls.md`). Android runs on a real phone. Look: "Mosaik" (square tiles, rounded
+square avatars, grid behind the chat, compact), any accent colour (`theme.dart`,
+`state/appearance.dart`; Lapis by default).
 
 Open / next ideas: bring window to front on notification click. Postponed by the
 user: own pack creation/editing, drag & drop / paste of files, OIDC login.

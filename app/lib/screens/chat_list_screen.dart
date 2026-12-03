@@ -942,11 +942,13 @@ class _ChatTile extends StatelessWidget {
       onSecondaryTapUp: (d) => _menu(context, at: d.globalPosition),
       child: ListTile(
         selected: selected,
-        selectedTileColor: scheme.secondaryContainer.withValues(alpha: 0.6),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        selectedTileColor: scheme.primary.withValues(alpha: 0.12),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+        visualDensity: const VisualDensity(vertical: -2),
         leading: InitialsAvatar(
           name: room.name,
           seed: room.id,
+          size: 44,
           image: room.avatarUrl,
         ),
         title: Text(

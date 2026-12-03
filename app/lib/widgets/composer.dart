@@ -7,6 +7,7 @@ import '../src/rust/api/timeline.dart';
 import '../state/timeline_controller.dart';
 import '../state/files.dart';
 import '../state/share.dart';
+import '../theme.dart';
 import 'attachment_dialog.dart';
 import 'data_saver.dart';
 import 'emoji_data.dart';
@@ -376,6 +377,11 @@ class _ComposerState extends State<Composer> {
                   ),
                   const SizedBox(width: 8),
                   IconButton.filled(
+                    style: IconButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(tileRadius),
+                      ),
+                    ),
                     tooltip: mode is Editing ? 'Save' : 'Send',
                     onPressed: canSend ? _send : null,
                     icon: Icon(
@@ -388,7 +394,7 @@ class _ComposerState extends State<Composer> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(tileRadius),
                     child: EmojiPicker(
                       packs: c.packs,
                       onEmoji: _insertStandard,
