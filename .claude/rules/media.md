@@ -60,6 +60,12 @@ paths:
   that way). Each tile keeps its own menu; reactions are shown added up; selecting
   takes the gallery as a unit. Display only: each photo is still its own event (no
   MSC4274 `m.gallery`).
+- **Image viewer** (`widgets/image_viewer.dart`): pages through the chat's
+  loaded photos (`ChatImages` above the timeline; videos not included), by swipe,
+  mouse wheel (Ctrl+wheel zooms), ←/→ and arrow buttons on desktops. Paging is off
+  while zoomed in. On mobile data only the tapped photo asks for its original;
+  the others load their original only if that needs no asking (< 5 MB), else the
+  800 px thumbnail.
 - **Forwarding** (`RoomTimeline::forward`) sends the original content (as last
   edited, no reply/thread/mentions) through the target room's send queue: media
   keep their file and key, nothing is downloaded or uploaded again, and it works on

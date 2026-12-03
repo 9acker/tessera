@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
@@ -109,6 +112,48 @@ void main() {
         expect(find.byType(InteractiveViewer), findsOneWidget);
       },
     );
+
+    testWidgets('the viewer pages through the chat’s photos', (tester) async {
+      // Desktop: arrow buttons beside the photo.
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await open(tester, [
+        msg(r'$1', 'one.jpg', kind: MessageKind.image, media: 'mxc://x/1'),
+        msg(r'$2', 'hello'),
+        msg(r'$3', 'two.jpg', kind: MessageKind.image, media: 'mxc://x/2'),
+        msg(r'$4', 'three.jpg', kind: MessageKind.image, media: 'mxc://x/3'),
+      ]);
+      await settle(tester); // three photos take a little longer to decode
+      await tester.tap(imageWithLabel('two.jpg'));
+      await settle(tester);
+      await settle(tester);
+      expect(find.text('2 / 3'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(find.text('3 / 3'), findsOneWidget);
+      expect(
+        rust.client.mediaRequests.where((r) => r.handle == 'mxc://x/3'),
+        contains(predicate<dynamic>((r) => r.maxSize == null)),
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(find.text('3 / 3'), findsOneWidget, reason: 'the last stays');
+
+      // The mouse wheel turns pages too.
+      final center = tester.getCenter(find.byType(PageView));
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(center));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, -40)));
+      await settle(tester);
+      expect(find.text('2 / 3'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Previous'));
+      await settle(tester);
+      expect(find.text('1 / 3'), findsOneWidget);
+      expect(find.byTooltip('Previous'), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
 
     testWidgets('stickers load animated, without a bubble', (tester) async {
       await open(tester, [
