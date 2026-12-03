@@ -9,6 +9,7 @@ import 'package:tessera/src/rust/api/notifications.dart';
 import 'package:tessera/state/appearance.dart';
 import 'package:tessera/state/notifications.dart';
 import 'package:tessera/state/session.dart';
+import 'package:tessera/state/share.dart';
 
 import 'fake_rust.dart';
 
@@ -259,6 +260,45 @@ void main() {
       bob.notifications.add(note('@carol:example.org', r'$shared'));
       await settle(tester);
       expect(notificationsShown.showing, hasLength(1));
+    });
+
+    testWidgets('sharing can move to another account', (tester) async {
+      SharedFiles.pending.value = null;
+      addTearDown(() => SharedFiles.pending.value = null);
+      await start(tester);
+      final bob = FakeClient(id: '@bob:example.org', name: 'Bob');
+      await addAccount(tester, bob);
+      await tester.tap(find.byKey(const ValueKey('accounts')));
+      await settle(tester);
+      await tester.tap(find.text('Alice'));
+      await settle(tester);
+      alice.rooms.add([room('Family', id: '!family:example.org')]);
+      await settle(tester);
+
+      SharedFiles.pending.value = const Shared(text: 'https://example.org/a');
+      await settle(tester);
+      await settle(tester);
+      expect(find.text('Send link to…'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Family'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('pick-account')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('add-account')), findsNothing);
+      await tester.tap(find.text('Bob'));
+      await settle(tester);
+      expect(accounts.active.client, bob);
+      bob.rooms.add([room('Work', id: '!work:example.org')]);
+      await settle(tester);
+      await settle(tester);
+
+      expect(find.text('Send link to…'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Family'), findsNothing);
+      await tester.tap(find.widgetWithText(ListTile, 'Work'));
+      await settle(tester);
+      await settle(tester);
+      expect(bob.timelines.keys, contains('!work:example.org'));
+      expect(alice.timelines, isEmpty);
+      expect(SharedFiles.pending.value, isNull);
     });
   });
 }

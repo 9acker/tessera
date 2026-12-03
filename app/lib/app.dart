@@ -14,7 +14,6 @@ import 'state/pack_usage.dart';
 import 'state/security.dart';
 import 'state/session.dart';
 import 'theme.dart';
-import 'widgets/account_switcher.dart';
 import 'widgets/mxc_image.dart';
 
 class TesseraApp extends StatefulWidget {
@@ -168,7 +167,7 @@ class _TesseraAppState extends State<TesseraApp> {
             (null, SessionStatus.loggedIn) => ChatListScreen(
               key: ObjectKey(session),
               session: session,
-              accountButton: AccountButton(accounts: accounts),
+              accounts: accounts,
             ),
           },
         ),

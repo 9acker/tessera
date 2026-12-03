@@ -66,7 +66,9 @@ paths:
   (singleTop, so no second engine) with the paths; channel `tessera/share` →
   `SharedFiles.pending`. The chat list asks for the chat (`ShareTargetScreen`), the
   chat's composer shows the usual attachment dialog (`ShareRequest`, taken once);
-  shared text goes into the composer unsent (with files: their caption). Copies
+  shared text goes into the composer unsent (with files: their caption). With
+  several accounts the chat picker has the sending account in its corner;
+  picking another puts the share back and switches, whose chat list asks again. Copies
   older than a day are removed on the next share.
 - **Sharing out** (`ShareOut`, Android only; desktops copy) uses the share sheet:
   `MainActivity.shareOut` copies the files into `cache/outgoing/` and hands them out

@@ -21,7 +21,8 @@ class AccountButton extends StatelessWidget {
     return IconButton(
       key: const ValueKey('accounts'),
       tooltip: 'Accounts',
-      onPressed: () => showAccounts(context, accounts),
+      onPressed: () =>
+          showAccounts(context, accounts, onPick: accounts.activate),
       icon: ListenableBuilder(
         listenable: Listenable.merge([active.profile, ...others]),
         builder: (context, _) => Badge(
@@ -34,43 +35,70 @@ class AccountButton extends StatelessWidget {
   }
 }
 
-/// Lists the accounts: tap one to switch, or add another.
-Future<void> showAccounts(BuildContext context, Accounts accounts) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final s in accounts.all)
-              _AccountTile(
-                session: s,
-                active: s == accounts.active,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  accounts.activate(s);
-                },
-              ),
-            ListTile(
-              key: const ValueKey('add-account'),
-              leading: const SizedBox(
-                width: 40,
-                child: Icon(Icons.person_add_alt_1_outlined),
-              ),
-              title: const Text('Add account'),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              onTap: () {
-                Navigator.of(ctx).pop();
-                accounts.add();
-              },
+/// The active account's picture, to pick one of the accounts (no adding):
+/// e.g. which one sends something shared.
+class AccountPickerButton extends StatelessWidget {
+  const AccountPickerButton({
+    super.key,
+    required this.accounts,
+    required this.onPick,
+  });
+
+  final Accounts accounts;
+  final void Function(SessionController) onPick;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    key: const ValueKey('pick-account'),
+    tooltip: 'Send from another account',
+    onPressed: () =>
+        showAccounts(context, accounts, onPick: onPick, canAdd: false),
+    icon: _Avatar(session: accounts.active, size: 32),
+  );
+}
+
+/// Lists the accounts: tap one for [onPick], or add another ([canAdd]).
+Future<void> showAccounts(
+  BuildContext context,
+  Accounts accounts, {
+  required void Function(SessionController) onPick,
+  bool canAdd = true,
+}) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  builder: (ctx) => SafeArea(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final s in accounts.all)
+          _AccountTile(
+            session: s,
+            active: s == accounts.active,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              onPick(s);
+            },
+          ),
+        if (canAdd)
+          ListTile(
+            key: const ValueKey('add-account'),
+            leading: const SizedBox(
+              width: 40,
+              child: Icon(Icons.person_add_alt_1_outlined),
             ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
+            title: const Text('Add account'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            onTap: () {
+              Navigator.of(ctx).pop();
+              accounts.add();
+            },
+          ),
+        const SizedBox(height: 8),
+      ],
+    ),
+  ),
+);
 
 class _AccountTile extends StatelessWidget {
   const _AccountTile({

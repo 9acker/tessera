@@ -68,6 +68,8 @@ call, and the fun parts too, from stickers to your community's own emoji.
   per chat. On Android they arrive through [UnifiedPush](https://unifiedpush.org)
   with a distributor app of your choice: no Google services, and no message text
   on any push server.
+- **Several accounts**: add as many as you like; all stay signed in and notify you,
+  and the avatar in the corner switches between them.
 - **Your colour**: pick any accent colour; light, dark or following your system.
 - **Phone and desktop alike**: on a wide screen the chat list and the chat sit side by
   side.
