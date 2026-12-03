@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock, Weak};
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
-use tessera_core::spaces::SpaceSummary;
+use tessera_core::spaces::{SpaceChild, SpaceSummary};
 use tessera_core::{RoomSummary, Tessera};
 
 use crate::frb_generated::StreamSink;
@@ -170,6 +170,21 @@ impl TesseraClient {
         .await
     }
 
+    /// The rooms and spaces directly inside a space, joined or not.
+    pub async fn space_children(&self, space_id: String) -> Result<Vec<SpaceChildEntry>> {
+        let inner = self.inner.clone();
+        on_runtime(async move {
+            Ok(inner.space_children(&space_id).await?.into_iter().map(SpaceChildEntry::from).collect())
+        })
+        .await
+    }
+
+    /// Joins a room found in a space. Returns its room ID.
+    pub async fn join_space_child(&self, room_id: String, via: Vec<String>) -> Result<String> {
+        let inner = self.inner.clone();
+        on_runtime(async move { inner.join_space_child(&room_id, &via).await }).await
+    }
+
     /// Marks a chat as read up to its newest message.
     pub async fn mark_room_read(&self, room_id: String) -> Result<()> {
         let inner = self.inner.clone();
@@ -248,6 +263,40 @@ pub struct SpaceEntry {
 impl From<SpaceSummary> for SpaceEntry {
     fn from(s: SpaceSummary) -> Self {
         Self { id: s.id, name: s.name, avatar_url: s.avatar_url, level: s.level, room_ids: s.room_ids }
+    }
+}
+
+/// A room (or space) inside a space, joined or not.
+pub struct SpaceChildEntry {
+    pub id: String,
+    pub name: String,
+    pub topic: Option<String>,
+    pub avatar_url: Option<String>,
+    pub members: u32,
+    pub is_space: bool,
+    /// Recommended by the space's admins.
+    pub suggested: bool,
+    pub joined: bool,
+    /// Can be joined without an invitation.
+    pub can_join: bool,
+    /// Servers to join through.
+    pub via: Vec<String>,
+}
+
+impl From<SpaceChild> for SpaceChildEntry {
+    fn from(c: SpaceChild) -> Self {
+        Self {
+            id: c.id,
+            name: c.name,
+            topic: c.topic,
+            avatar_url: c.avatar_url,
+            members: c.members.try_into().unwrap_or(u32::MAX),
+            is_space: c.is_space,
+            suggested: c.suggested,
+            joined: c.joined,
+            can_join: c.can_join,
+            via: c.via,
+        }
     }
 }
 

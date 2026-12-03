@@ -386,6 +386,27 @@ class FakeClient implements TesseraClient {
     return '!group:example.org';
   }
 
+  /// What each space holds, joined or not, by space ID.
+  final childrenOfSpace = <String, List<SpaceChildEntry>>{};
+
+  /// Rooms joined from a space: (room ID, via).
+  final spaceJoins = <(String, List<String>)>[];
+
+  @override
+  Future<List<SpaceChildEntry>> spaceChildren({
+    required String spaceId,
+  }) async => childrenOfSpace[spaceId] ?? const [];
+
+  @override
+  Future<String> joinSpaceChild({
+    required String roomId,
+    required List<String> via,
+  }) async {
+    spaceJoins.add((roomId, via));
+    if (joinError != null) throw rustError(joinError!, 'M_FORBIDDEN');
+    return roomId;
+  }
+
   @override
   Future<String> joinRoom({required String address}) async {
     joins.add(address);
@@ -902,6 +923,27 @@ SpaceEntry space(
   avatarUrl: avatar,
   level: level,
   roomIds: rooms,
+);
+
+SpaceChildEntry spaceChild(
+  String name, {
+  String? id,
+  String? topic,
+  int members = 3,
+  bool isSpace = false,
+  bool suggested = false,
+  bool joined = false,
+  bool canJoin = true,
+}) => SpaceChildEntry(
+  id: id ?? '!$name:example.org',
+  name: name,
+  topic: topic,
+  members: members,
+  isSpace: isSpace,
+  suggested: suggested,
+  joined: joined,
+  canJoin: canJoin,
+  via: const ['example.org'],
 );
 
 FakeRust? _installed;

@@ -303,6 +303,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RichSpan> dco_decode_list_rich_span(dynamic raw);
 
   @protected
+  List<SpaceChildEntry> dco_decode_list_space_child_entry(dynamic raw);
+
+  @protected
   List<SpaceEntry> dco_decode_list_space_entry(dynamic raw);
 
   @protected
@@ -409,6 +412,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignOutResult dco_decode_sign_out_result(dynamic raw);
+
+  @protected
+  SpaceChildEntry dco_decode_space_child_entry(dynamic raw);
 
   @protected
   SpaceEntry dco_decode_space_entry(dynamic raw);
@@ -724,6 +730,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RichSpan> sse_decode_list_rich_span(SseDeserializer deserializer);
 
   @protected
+  List<SpaceChildEntry> sse_decode_list_space_child_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SpaceEntry> sse_decode_list_space_entry(SseDeserializer deserializer);
 
   @protected
@@ -844,6 +855,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SignOutResult sse_decode_sign_out_result(SseDeserializer deserializer);
+
+  @protected
+  SpaceChildEntry sse_decode_space_child_entry(SseDeserializer deserializer);
 
   @protected
   SpaceEntry sse_decode_space_entry(SseDeserializer deserializer);
@@ -1225,6 +1239,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_rich_span(List<RichSpan> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_space_child_entry(
+    List<SpaceChildEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_space_entry(
     List<SpaceEntry> self,
     SseSerializer serializer,
@@ -1371,6 +1391,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_sign_out_result(SignOutResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_space_child_entry(
+    SpaceChildEntry self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_space_entry(SpaceEntry self, SseSerializer serializer);

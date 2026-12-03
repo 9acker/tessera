@@ -91,6 +91,53 @@ void main() {
     });
   });
 
+  group('rooms not joined yet', () {
+    testWidgets('show below the chats and can be joined', (tester) async {
+      chat_list.rust.client.childrenOfSpace['!club:x'] = [
+        spaceChild('Lobby', id: '!lobby:x', joined: true),
+        spaceChild('Team', id: '!team:x', isSpace: true, joined: true),
+        spaceChild('Games', id: '!games:x', suggested: true, topic: 'Fridays'),
+        spaceChild('Board', id: '!board:x', canJoin: false),
+        spaceChild('Archive', id: '!archive:x', isSpace: true),
+      ];
+      await withSpaces(tester);
+      expect(find.text('More in this space'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('space-title')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('pick-!club:x')));
+      await settle(tester);
+      expect(find.text('More in this space'), findsOneWidget);
+      // Joined rooms and spaces aren't offered again.
+      expect(find.byKey(const ValueKey('space-child-!lobby:x')), findsNothing);
+      expect(find.byKey(const ValueKey('space-child-!team:x')), findsNothing);
+      expect(find.text('Suggested · Fridays'), findsOneWidget);
+      expect(find.text('Space · 3 members'), findsOneWidget);
+      expect(find.text('Invite only'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('join-!games:x')));
+      await settle(tester);
+      final joins = chat_list.rust.client.spaceJoins;
+      expect(joins.map((j) => j.$1), ['!games:x']);
+      expect(joins.single.$2, ['example.org']);
+      // Gone from the offer at once, before the sync lists it.
+      expect(find.byKey(const ValueKey('space-child-!games:x')), findsNothing);
+    });
+
+    testWidgets('a space with only unjoined rooms lists them', (tester) async {
+      chat_list.rust.client.childrenOfSpace['!empty:x'] = [
+        spaceChild('Welcome', id: '!welcome:x'),
+      ];
+      await withSpaces(tester);
+      await tester.tap(find.byKey(const ValueKey('space-title')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('pick-!empty:x')));
+      await settle(tester);
+      expect(find.text('No chats from this space yet'), findsNothing);
+      expect(find.byKey(const ValueKey('join-!welcome:x')), findsOneWidget);
+    });
+  });
+
   group('desktop', () {
     const wide = Size(1200, 800);
 

@@ -16,7 +16,7 @@ import 'security.dart';
 import 'timeline.dart';
 
 // These functions are ignored because they are not marked as `pub`: `block_on_runtime`, `on_runtime`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`
 
 /// Logs in with a password. `server` is a server name or homeserver URL.
 Future<TesseraClient> login({
@@ -75,6 +75,12 @@ abstract class TesseraClient implements RustOpaqueInterface {
 
   /// Joins by `#alias:server`, `!id:server` or a matrix.to / matrix: link.
   Future<String> joinRoom({required String address});
+
+  /// Joins a room found in a space. Returns its room ID.
+  Future<String> joinSpaceChild({
+    required String roomId,
+    required List<String> via,
+  });
 
   Future<void> leaveRoom({required String roomId});
 
@@ -187,6 +193,9 @@ abstract class TesseraClient implements RustOpaqueInterface {
     required String deviceId,
     String? password,
   });
+
+  /// The rooms and spaces directly inside a space, joined or not.
+  Future<List<SpaceChildEntry>> spaceChildren({required String spaceId});
 
   Future<void> startSync();
 
@@ -340,6 +349,68 @@ class ChatListEntry {
           lastMessage == other.lastMessage &&
           lastMessageSender == other.lastMessageSender &&
           callParticipants == other.callParticipants;
+}
+
+/// A room (or space) inside a space, joined or not.
+class SpaceChildEntry {
+  final String id;
+  final String name;
+  final String? topic;
+  final String? avatarUrl;
+  final int members;
+  final bool isSpace;
+
+  /// Recommended by the space's admins.
+  final bool suggested;
+  final bool joined;
+
+  /// Can be joined without an invitation.
+  final bool canJoin;
+
+  /// Servers to join through.
+  final List<String> via;
+
+  const SpaceChildEntry({
+    required this.id,
+    required this.name,
+    this.topic,
+    this.avatarUrl,
+    required this.members,
+    required this.isSpace,
+    required this.suggested,
+    required this.joined,
+    required this.canJoin,
+    required this.via,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      topic.hashCode ^
+      avatarUrl.hashCode ^
+      members.hashCode ^
+      isSpace.hashCode ^
+      suggested.hashCode ^
+      joined.hashCode ^
+      canJoin.hashCode ^
+      via.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpaceChildEntry &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          topic == other.topic &&
+          avatarUrl == other.avatarUrl &&
+          members == other.members &&
+          isSpace == other.isSpace &&
+          suggested == other.suggested &&
+          joined == other.joined &&
+          canJoin == other.canJoin &&
+          via == other.via;
 }
 
 /// A space the chat list can be narrowed to.

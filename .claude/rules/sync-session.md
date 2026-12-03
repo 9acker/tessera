@@ -66,3 +66,7 @@ paths:
   `DeviceSettings.spaceRail`; hidden and on phones the title (▾) picks, with ✕ /
   back for all chats. The choice isn't kept across restarts (the owner mostly
   wants all chats); opening a chat outside the space goes back to all.
+  A chosen space also lists, below its chats, what it holds that the user isn't
+  in ("More in this space": `space_children`, the server's `/hierarchy`, direct
+  children only, up to 10 pages), with Join (through the space's `via`
+  servers) or "Invite only"; joined ones drop out at once, a joined room opens.

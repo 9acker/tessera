@@ -84,3 +84,46 @@ async fn spaces_are_not_listed_as_chats() {
     .await;
     assert_eq!(listed, ["!a:localhost"]);
 }
+
+#[tokio::test]
+async fn space_children_include_rooms_not_joined_yet() {
+    let (server, tessera, _dir) = logged_in().await;
+    sync_spaces(&server, &tessera).await;
+    let child = |id: &str, via: &str| {
+        serde_json::json!({
+            "type": "m.space.child", "state_key": id, "sender": "@example:localhost",
+            "origin_server_ts": 1, "content": { "via": [via], "suggested": id == "!b:localhost" }
+        })
+    };
+    server
+        .mock_get_hierarchy()
+        .ok_json(serde_json::json!({ "rooms": [
+            { "room_id": "!s:localhost", "room_type": "m.space", "name": "Club",
+              "num_joined_members": 5, "world_readable": false, "guest_can_join": false,
+              "children_state": [child("!a:localhost", "localhost"), child("!b:localhost", "other.org"),
+                                 child("!c:localhost", "localhost")] },
+            { "room_id": "!a:localhost", "name": "Lobby", "num_joined_members": 4,
+              "world_readable": false, "guest_can_join": false, "join_rule": "public", "children_state": [] },
+            { "room_id": "!b:localhost", "name": "Dev", "topic": "code talk", "num_joined_members": 2,
+              "world_readable": false, "guest_can_join": false,
+              "join_rule": "restricted", "allowed_room_ids": ["!s:localhost"], "children_state": [] },
+            { "room_id": "!c:localhost", "name": "Admins", "num_joined_members": 1,
+              "world_readable": false, "guest_can_join": false, "join_rule": "invite", "children_state": [] },
+        ]}))
+        .mount()
+        .await;
+
+    let children = tessera.space_children("!s:localhost").await.unwrap();
+    let by_id = |id: &str| children.iter().find(|c| c.id == id).unwrap();
+    assert_eq!(children.len(), 3);
+    assert!(by_id("!a:localhost").joined);
+    let dev = by_id("!b:localhost");
+    assert!(!dev.joined && dev.can_join && dev.suggested);
+    assert_eq!(dev.topic.as_deref(), Some("code talk"));
+    assert_eq!(dev.via, ["other.org"]);
+    assert!(!by_id("!c:localhost").can_join);
+
+    server.mock_room_join_by_id_or_alias(id("!b:localhost")).ok(id("!b:localhost")).expect(1).mount().await;
+    let joined = tessera.join_space_child("!b:localhost", &dev.via).await.unwrap();
+    assert_eq!(joined, "!b:localhost");
+}

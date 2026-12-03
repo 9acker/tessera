@@ -455,3 +455,150 @@ class _PickerRow extends StatelessWidget {
     );
   }
 }
+
+/// What a space holds beyond the user's chats, for the end of the list.
+class SpaceMore {
+  const SpaceMore(this.rooms) : loading = false, failed = false;
+  const SpaceMore.loading() : rooms = const [], loading = true, failed = false;
+  const SpaceMore.failed() : rooms = const [], loading = false, failed = true;
+
+  /// Rooms (and sub-spaces) the user isn't in, in the space's order.
+  final List<SpaceChildEntry> rooms;
+  final bool loading;
+  final bool failed;
+}
+
+class SpaceMoreHeader extends StatelessWidget {
+  const SpaceMoreHeader({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+      child: Text(
+        'More in this space',
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+class SpaceMoreLoading extends StatelessWidget {
+  const SpaceMoreLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.all(20),
+    child: Center(
+      child: SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+    ),
+  );
+}
+
+class SpaceMoreFailed extends StatelessWidget {
+  const SpaceMoreFailed({super.key, required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Couldn’t load the other rooms of this space.',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Try again')),
+        ],
+      ),
+    );
+  }
+}
+
+/// A room of the chosen space the user isn't in yet, with a way to join.
+class SpaceChildTile extends StatelessWidget {
+  const SpaceChildTile({
+    super.key,
+    required this.room,
+    required this.joining,
+    required this.onJoin,
+  });
+
+  final SpaceChildEntry room;
+  final bool joining;
+  final VoidCallback onJoin;
+
+  String get _subtitle {
+    final members = room.members == 1 ? '1 member' : '${room.members} members';
+    return [
+      if (room.suggested) 'Suggested',
+      if (room.isSpace) 'Space',
+      room.topic ?? members,
+    ].join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final canTap = room.canJoin && !joining;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+      visualDensity: const VisualDensity(vertical: -2),
+      leading: Opacity(
+        opacity: 0.75,
+        child: InitialsAvatar(
+          name: room.name,
+          seed: room.id,
+          size: 44,
+          image: room.avatarUrl,
+        ),
+      ),
+      title: Text(
+        room.name.isEmpty ? 'Unnamed chat' : room.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w500),
+      ),
+      subtitle: Text(
+        _subtitle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: scheme.onSurfaceVariant),
+      ),
+      trailing: joining
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : room.canJoin
+          ? FilledButton.tonal(
+              key: ValueKey('join-${room.id}'),
+              onPressed: onJoin,
+              style: FilledButton.styleFrom(
+                // The theme's filled buttons fill the width.
+                minimumSize: const Size(64, 36),
+                textStyle: Theme.of(context).textTheme.labelLarge,
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              child: const Text('Join'),
+            )
+          : Text(
+              'Invite only',
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+            ),
+      onTap: canTap ? onJoin : null,
+    );
+  }
+}
