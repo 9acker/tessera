@@ -333,6 +333,13 @@ class TimelineController extends ChangeNotifier {
         .catchError((Object e) => debugPrint('typing: $e'));
   }
 
+  /// Sends [body] as a new message, whatever the composer is doing.
+  Future<void> sendPlain(String body) async {
+    final t = _timeline;
+    if (t == null) throw StateError('the chat is still loading');
+    await t.sendText(body: body);
+  }
+
   Future<void> submit(String text) async {
     stopTyping();
     final t = _timeline;

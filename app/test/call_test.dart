@@ -209,6 +209,46 @@ void main() {
     await hangUp(tester);
   });
 
+  testWidgets('without a call service of our own, starting asks the other '
+      'one to call instead', (tester) async {
+    await home(tester);
+    rust.client.callService = false;
+    rust.client.rooms.add([
+      room('Florian', id: '!florian:example.org', direct: true),
+    ]);
+    await settle(tester);
+    await tester.tap(find.text('Florian').first);
+    await settle(tester);
+
+    await tester.tap(find.byKey(const ValueKey('voice-call')));
+    await settle(tester);
+    expect(rust.client.calls, isEmpty, reason: 'nothing to call through');
+    expect(find.text('Your server can’t start calls'), findsOneWidget);
+    expect(
+      find.textContaining('example.org has no call service'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('ask-to-call')));
+    await settle(tester);
+    final sent = rust.client.timelines['!florian:example.org']!.sent;
+    expect(sent.single.body, contains('Could you call me?'));
+  });
+
+  testWidgets(
+    'a running call can be joined without a call service of our own',
+    (tester) async {
+      await home(tester, inCall: 1);
+      rust.client.callService = false;
+      await tester.tap(find.text('Family').first);
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('join-call')));
+      await settle(tester);
+      expect(rust.client.calls, hasLength(1));
+      await hangUp(tester);
+    },
+  );
+
   testWidgets('a running call shows in the list and can be joined', (
     tester,
   ) async {

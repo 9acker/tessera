@@ -226,9 +226,13 @@ impl Tessera {
         let starting = participants(&room).is_empty();
         let service_url = match oldest_member_service_url(&room).await? {
             Some(url) => url,
-            None => own_service_url(self.client())
-                .await?
-                .context("your homeserver doesn't offer calls (no LiveKit service)")?,
+            None => own_service_url(self.client()).await?.with_context(|| {
+                let server = self.client().user_id().map(|u| u.server_name().to_string()).unwrap_or_default();
+                format!(
+                    "your server ({server}) can't start calls: it has no call service (LiveKit) set up. \
+                     Calls others start still work, so ask them to call you."
+                )
+            })?,
         };
         let access = livekit_access(&room, &service_url).await?;
 
@@ -485,9 +489,12 @@ async fn livekit_access(room: &Room, service_url: &str) -> Result<LiveKitAccess>
         .timeout(Duration::from_secs(15))
         .send()
         .await
-        .with_context(|| format!("can't reach the call service {service_url}"))?;
-    if !response.status().is_success() {
-        bail!("the call service refused ({})", response.status());
+        .with_context(|| format!("can't reach the call service at {}", host(service_url)))?;
+    let status = response.status();
+    if !status.is_success() {
+        let body = response.text().await.unwrap_or_default();
+        tracing::warn!(%status, %body, service_url, "call service refused");
+        bail!("{}", refusal(service_url, status.as_u16(), &body));
     }
     #[derive(Deserialize)]
     struct Access {
@@ -496,6 +503,34 @@ async fn livekit_access(room: &Room, service_url: &str) -> Result<LiveKitAccess>
     }
     let access: Access = response.json().await.context("unexpected answer from the call service")?;
     Ok(LiveKitAccess { url: access.url, jwt: access.jwt })
+}
+
+fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    rest.split('/').next().unwrap_or(rest)
+}
+
+/// Why the call service (lk-jwt-service) didn't hand out a token, in words.
+fn refusal(service_url: &str, status: u16, body: &str) -> String {
+    let host = host(service_url);
+    // lk-jwt-service answers with Matrix-style errors: {"errcode": …, "error": …}.
+    let detail = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_owned))
+        .filter(|e| !e.is_empty());
+    let why = match status {
+        401 | 403 => format!(
+            "the call service at {host} didn't let you in. It may only admit people from its own \
+             server, or only once the caller is connected; try again in a moment"
+        ),
+        404 => format!("there's no call service at {host} (it may have moved)"),
+        500..=599 => format!("the call service at {host} has a problem right now"),
+        _ => format!("the call service at {host} refused"),
+    };
+    match detail {
+        Some(detail) => format!("{why} ({status}: {detail})"),
+        None => format!("{why} ({status})"),
+    }
 }
 
 /// Lets the others know a call started: rings in a DM, notifies in a group.
@@ -521,6 +556,21 @@ async fn ring(room: &Room, membership_event: &EventId, kind: CallKind, direct: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refusals_name_the_service_and_its_reason() {
+        let text = refusal(
+            "https://livekit-jwt.example.org/",
+            403,
+            r#"{"errcode":"M_FORBIDDEN","error":"Remote users can't create rooms"}"#,
+        );
+        assert!(text.contains("livekit-jwt.example.org"), "{text}");
+        assert!(text.contains("(403: Remote users can't create rooms)"), "{text}");
+        assert_eq!(
+            refusal("https://x.org/jwt", 502, "Bad Gateway"),
+            "the call service at x.org has a problem right now (502)"
+        );
+    }
 
     #[test]
     fn reads_memberships_like_element_call_writes_them() {

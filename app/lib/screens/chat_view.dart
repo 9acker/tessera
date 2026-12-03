@@ -264,7 +264,18 @@ class _ChatViewState extends State<ChatView> {
   );
 
   /// Starts or joins this chat's call and shows it.
-  void _call({required bool video}) {
+  Future<void> _call({required bool video}) async {
+    // Joining works through the caller's call service; starting needs our own.
+    if (widget.room.callParticipants == 0) {
+      final available = await widget.client.callsAvailable().catchError((
+        Object e,
+      ) {
+        debugPrint('call service unknown: $e');
+        return true; // let joining find out and say why
+      });
+      if (!mounted) return;
+      if (!available) return _noCallService();
+    }
     final call = CallController.start(
       client: widget.client,
       roomId: widget.room.id,
@@ -272,6 +283,53 @@ class _ChatViewState extends State<ChatView> {
       video: video,
     );
     CallScreen.open(context, call);
+  }
+
+  /// Our server can't start calls: says so, and in a direct chat offers to ask
+  /// the other one to call instead (their call then works for us too).
+  Future<void> _noCallService() async {
+    final server = widget.client.userId().split(':').skip(1).join(':');
+    final other = widget.room.isDirect && widget.room.name.isNotEmpty
+        ? widget.room.name
+        : null;
+    final ask = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Your server can’t start calls'),
+        content: Text(
+          '$server has no call service (LiveKit) set up, so calls can’t start '
+          'from this account. Calls that others start still work: '
+          '${other ?? 'when someone else here'} calls you, you can answer.\n\n'
+          'The server’s admin can enable calls by setting up LiveKit for '
+          'MatrixRTC.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Close'),
+          ),
+          if (other != null)
+            FilledButton(
+              key: const ValueKey('ask-to-call'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text('Ask $other to call'),
+            ),
+        ],
+      ),
+    );
+    if (ask != true) return;
+    try {
+      await _c.sendPlain(
+        'I’d like to call you, but my server can’t start calls yet. '
+        'Could you call me?',
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Couldn’t send: $e')));
+      }
+    }
   }
 
   @override

@@ -214,6 +214,22 @@ void main() {
       expect(find.text('The short auth strings don\'t match'), findsOneWidget);
     });
 
+    testWidgets('a hint shows when the other device takes long', (
+      tester,
+    ) async {
+      final v = await start(tester);
+      expect(find.textContaining('Still nothing'), findsNothing);
+      await tester.pump(const Duration(seconds: 41));
+      expect(find.textContaining('Still nothing'), findsOneWidget);
+      v.step(VerificationStage.compare, emojis: sevenEmoji);
+      await settle(tester);
+      expect(
+        find.textContaining('Still nothing'),
+        findsNothing,
+        reason: 'a new step starts the wait over',
+      );
+    });
+
     testWidgets('going back mid-way cancels on the other device too', (
       tester,
     ) async {

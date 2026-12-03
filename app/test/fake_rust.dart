@@ -553,6 +553,12 @@ class FakeClient implements TesseraClient {
   /// Set to make joining a call fail.
   Object? callError;
 
+  /// Whether our server can start calls (has a LiveKit service).
+  bool callService = true;
+
+  @override
+  Future<bool> callsAvailable() async => callService;
+
   /// Calls joined from now on are end-to-end encrypted.
   bool encryptedCalls = false;
 

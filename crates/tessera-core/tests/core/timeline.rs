@@ -889,3 +889,63 @@ async fn forwarding_sends_copies_to_another_chat() {
     assert_eq!(bodies[1]["body"], "reply!");
     assert!(bodies[1].get("m.relates_to").is_none(), "no reply in the copy");
 }
+
+#[tokio::test]
+async fn calls_and_polls_have_readable_lines_and_call_membership_is_hidden() {
+    use matrix_sdk::ruma::MilliSecondsSinceUnixEpoch;
+    use matrix_sdk::ruma::events::rtc::notification::{
+        CallIntent, NotificationType, RtcNotificationEventContent,
+    };
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    let mut video = RtcNotificationEventContent::new(
+        MilliSecondsSinceUnixEpoch::now(),
+        Duration::from_secs(30),
+        NotificationType::Ring,
+    );
+    video.call_intent = Some(CallIntent::Video);
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .add_state_event(f.member(bob()).display_name("Bob").into_raw_sync_state())
+                .add_timeline_event(
+                    f.rtc_notification(NotificationType::Ring).sender(bob()).event_id(ev("$call")),
+                )
+                .add_timeline_event(f.call_decline(ev("$call")).sender(me()).event_id(ev("$decline")))
+                .add_timeline_event(f.event(video).sender(bob()).event_id(ev("$video")))
+                .add_timeline_event(
+                    f.call_membership_state(bob().to_owned(), "DEVICE".to_owned()).event_id(ev("$member")),
+                )
+                .add_timeline_event(
+                    f.poll_start("Lunch?", "Where to eat?", vec!["Pizza", "Sushi"])
+                        .sender(bob())
+                        .event_id(ev("$poll")),
+                )
+                .add_timeline_event(f.text_msg("after").sender(bob()).event_id(ev("$after"))),
+        )
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline);
+    let events = watched
+        .until("declined call", |e| {
+            e.iter().any(|e| matches!(&e.content, EventContent::Notice(t) if t.ends_with("declined")))
+                && e.iter().any(|e| e.key == "$after")
+        })
+        .await;
+    let content = |key: &str| events.iter().find(|e| e.key == key).map(|e| e.content.clone());
+    assert_eq!(content("$call"), Some(EventContent::Notice("Bob started a call · declined".into())));
+    assert_eq!(content("$video"), Some(EventContent::Notice("Bob started a video call".into())));
+    assert_eq!(content("$member"), None, "call membership isn't shown");
+    assert_eq!(content("$decline"), None);
+    assert_eq!(
+        content("$poll"),
+        Some(EventContent::Text {
+            body: "Poll: Where to eat?\n• Pizza (0)\n• Sushi (0)".into(),
+            html: None,
+            style: TextStyle::Normal,
+        })
+    );
+    assert!(!events.iter().any(|e| matches!(e.content, EventContent::Unsupported(_))));
+}

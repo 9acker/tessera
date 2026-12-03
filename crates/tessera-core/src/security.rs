@@ -20,10 +20,12 @@ use matrix_sdk::encryption::VerificationState;
 use matrix_sdk::encryption::recovery::{RecoveryError, RecoveryState};
 use matrix_sdk::encryption::secret_storage::SecretStorageError;
 use matrix_sdk::encryption::verification::{
-    SasState, SasVerification, Verification as SdkVerification, VerificationRequest, VerificationRequestState,
+    CancelInfo, SasState, SasVerification, Verification as SdkVerification, VerificationRequest,
+    VerificationRequestState,
 };
 use matrix_sdk::ruma::UserId;
 use matrix_sdk::ruma::events::key::verification::VerificationMethod;
+use matrix_sdk::ruma::events::key::verification::cancel::CancelCode;
 use matrix_sdk::ruma::events::key::verification::request::ToDeviceKeyVerificationRequestEvent;
 use matrix_sdk::ruma::events::room::message::{MessageType, OriginalSyncRoomMessageEvent};
 use tokio::sync::{Mutex, mpsc};
@@ -216,6 +218,14 @@ pub enum VerificationStep {
     Cancelled(String),
 }
 
+/// Emoji only, in both directions. Offering QR codes (the SDK's default) lets the
+/// other app wait for a code scan Tessera never does: Element then shows "scan
+/// this code" or keeps loading instead of going to the emoji.
+const METHODS: &[VerificationMethod] = &[VerificationMethod::SasV1];
+
+/// How long a request is valid (the spec's 10 minutes).
+const REQUEST_TIMEOUT_MINUTES: u32 = 10;
+
 /// A running verification with another of the user's sessions.
 pub struct Verification {
     request: VerificationRequest,
@@ -231,7 +241,7 @@ impl Verification {
             .request_user_identity(user)
             .await?
             .context("this account has no cross-signing identity yet")?;
-        let request = identity.request_verification().await?;
+        let request = identity.request_verification_with_methods(METHODS.to_vec()).await?;
         Ok(Self::new(request))
     }
 
@@ -246,7 +256,7 @@ impl Verification {
             .await?
             .context("they haven't set up secure messaging yet, so they can't be verified")?;
         // Emoji only: QR codes need a camera and aren't offered here.
-        let request = identity.request_verification_with_methods(vec![VerificationMethod::SasV1]).await?;
+        let request = identity.request_verification_with_methods(METHODS.to_vec()).await?;
         Ok(Self::new(request))
     }
 
@@ -257,7 +267,7 @@ impl Verification {
     ) -> Result<Verification> {
         let me = client.user_id().context("not logged in")?;
         let device = client.encryption().get_device(me, device_id).await?.context("unknown session")?;
-        let request = device.request_verification_with_methods(vec![VerificationMethod::SasV1]).await?;
+        let request = device.request_verification_with_methods(METHODS.to_vec()).await?;
         Ok(Self::new(request))
     }
 
@@ -266,13 +276,17 @@ impl Verification {
         (!self.request.is_self_verification()).then(|| self.request.other_user_id().to_string())
     }
 
+    fn is_self(&self) -> bool {
+        self.request.is_self_verification()
+    }
+
     fn new(request: VerificationRequest) -> Self {
         Self { request, sas: Mutex::new(None) }
     }
 
     /// Accepts an incoming request.
     pub async fn accept(&self) -> Result<()> {
-        Ok(self.request.accept().await?)
+        Ok(self.request.accept_with_methods(METHODS.to_vec()).await?)
     }
 
     /// The emoji match.
@@ -335,8 +349,26 @@ impl Verification {
                             // We asked, they accepted: we start the comparison.
                             match self.request.start_sas().await {
                                 Ok(Some(sas)) => break 'request sas,
-                                Ok(None) => {}
-                                Err(err) => tracing::warn!("could not start emoji verification: {err}"),
+                                Ok(None) => {
+                                    // They accepted without emoji (e.g. QR codes only).
+                                    let _ = self.request.cancel().await;
+                                    emit_new(
+                                        VerificationStep::Cancelled(no_emoji(self.is_self())),
+                                        &mut last,
+                                    );
+                                    return;
+                                }
+                                Err(err) => {
+                                    tracing::warn!("could not start emoji verification: {err}");
+                                    let _ = self.request.cancel().await;
+                                    emit_new(
+                                        VerificationStep::Cancelled(format!(
+                                            "Couldn’t start the emoji comparison ({err}). Try again."
+                                        )),
+                                        &mut last,
+                                    );
+                                    return;
+                                }
                             }
                         }
                         if emit_new(VerificationStep::Waiting, &mut last) {
@@ -348,10 +380,7 @@ impl Verification {
                             break 'request sas;
                         }
                         let _ = self.request.cancel().await;
-                        emit_new(
-                            VerificationStep::Cancelled("Only emoji verification is supported".into()),
-                            &mut last,
-                        );
+                        emit_new(VerificationStep::Cancelled(no_emoji(self.is_self())), &mut last);
                         return;
                     }
                     VerificationRequestState::Done => {
@@ -359,7 +388,7 @@ impl Verification {
                         return;
                     }
                     VerificationRequestState::Cancelled(info) => {
-                        emit_new(VerificationStep::Cancelled(info.reason().to_owned()), &mut last);
+                        emit_new(VerificationStep::Cancelled(cancel_text(&info, self.is_self())), &mut last);
                         return;
                     }
                 }
@@ -399,18 +428,66 @@ impl Verification {
                     ),
                     None => {
                         let _ = sas.cancel().await;
-                        VerificationStep::Cancelled("The other session can't show emoji".into())
+                        VerificationStep::Cancelled(no_emoji(self.is_self()))
                     }
                 },
                 SasState::Confirmed => VerificationStep::Confirmed,
                 SasState::Done { .. } => VerificationStep::Done,
-                SasState::Cancelled(info) => VerificationStep::Cancelled(info.reason().to_owned()),
+                SasState::Cancelled(info) => VerificationStep::Cancelled(cancel_text(&info, self.is_self())),
             };
             let finished = matches!(step, VerificationStep::Done | VerificationStep::Cancelled(_));
             if emit_new(step, &mut last) || finished {
                 return;
             }
         }
+    }
+}
+
+fn no_emoji(own_device: bool) -> String {
+    let other = if own_device { "Your other app" } else { "Their app" };
+    format!(
+        "{other} can’t compare emoji, and Tessera can’t use QR codes yet. Try it from another Matrix app."
+    )
+}
+
+/// Why a verification stopped, worded for the user (the SDK's reasons are terse
+/// and don't say who stopped it).
+fn cancel_text(info: &CancelInfo, own_device: bool) -> String {
+    tracing::info!(code = %info.cancel_code(), by_us = info.cancelled_by_us(), "verification cancelled: {}", info.reason());
+    let by_us = info.cancelled_by_us();
+    let other = if own_device { "your other device" } else { "they" };
+    let other_app = if own_device { "your other device’s app" } else { "their app" };
+    match info.cancel_code() {
+        CancelCode::User if by_us => "You stopped the verification.".into(),
+        CancelCode::User => {
+            if own_device {
+                "It was declined or closed on your other device.".into()
+            } else {
+                "They declined or closed the verification.".into()
+            }
+        }
+        CancelCode::Timeout => format!(
+            "No answer within {REQUEST_TIMEOUT_MINUTES} minutes. Start again while both apps are open and online."
+        ),
+        CancelCode::Accepted => "Another of your devices answered the request first.".into(),
+        CancelCode::MismatchedSas | CancelCode::KeyMismatch | CancelCode::MismatchedCommitment => {
+            "The emoji didn’t match, so nothing was confirmed. Try again; if they still differ, \
+             someone may be interfering with the connection."
+                .into()
+        }
+        CancelCode::UnknownMethod => no_emoji(own_device),
+        CancelCode::UnknownTransaction | CancelCode::UnexpectedMessage | CancelCode::InvalidMessage => {
+            format!(
+                "The two apps got out of step ({by}: {code}). This usually happens when one side \
+                 was restarted or answered an older request. Close the request on {other} and start again.",
+                by = if by_us { "noticed here" } else { "reported by the other side" },
+                code = info.cancel_code(),
+            )
+        }
+        CancelCode::UserMismatch => format!(
+            "The answer didn’t come from the expected account; {other_app} may be signed in to someone else."
+        ),
+        _ => format!("Stopped by {}: {}", if by_us { "Tessera" } else { other }, info.reason()),
     }
 }
 
