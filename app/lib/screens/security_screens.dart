@@ -353,16 +353,44 @@ class _VerificationScreenState extends State<VerificationScreen> {
   VerificationUpdate? _update;
   bool _busy = false;
 
+  /// The other side hasn't moved on for a while: [_stuckHint] shows.
+  bool _slow = false;
+  Timer? _slowTimer;
+
   @override
   void initState() {
     super.initState();
-    _sub = widget.verification.watch().listen(
-      (u) => setState(() => _update = u),
-    );
+    _restartSlowTimer();
+    _sub = widget.verification.watch().listen((u) {
+      if (u.stage != _update?.stage) _restartSlowTimer();
+      setState(() => _update = u);
+    });
   }
+
+  void _restartSlowTimer() {
+    _slow = false;
+    _slowTimer?.cancel();
+    _slowTimer = Timer(_slowAfter, () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  static const _slowAfter = Duration(seconds: 40);
+
+  /// Shown while waiting on the other side for longer than [_slowAfter].
+  Widget _stuckHint(String other) => _slow
+      ? Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: _Explainer(
+            'Still nothing from $other. Check that the request shows there and that both apps are online. '
+            'If the other app keeps loading, close the request on both sides and start again from Tessera.',
+          ),
+        )
+      : const SizedBox.shrink();
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
     _sub.cancel();
     final stage = _update?.stage;
     // Leaving mid-way cancels, so the other device doesn't keep waiting.
@@ -394,15 +422,16 @@ class _VerificationScreenState extends State<VerificationScreen> {
     final u = _update;
     final v = widget.verification;
     return switch (u?.stage) {
-      null || VerificationStage.waiting => const _Page(
+      null || VerificationStage.waiting => _Page(
         icon: Icons.devices_outlined,
         title: 'Check your other device',
         children: [
-          _Explainer(
+          const _Explainer(
             'Open Tessera (or another Matrix app) on a device where you’re signed in and accept the request.',
           ),
-          SizedBox(height: 28),
-          Center(child: CircularProgressIndicator()),
+          const SizedBox(height: 28),
+          const Center(child: CircularProgressIndicator()),
+          _stuckHint('your other device'),
         ],
       ),
       VerificationStage.incoming => _Page(
@@ -447,13 +476,14 @@ class _VerificationScreenState extends State<VerificationScreen> {
           ),
         ],
       ),
-      VerificationStage.confirmed => const _Page(
+      VerificationStage.confirmed => _Page(
         icon: Icons.hourglass_top,
         title: 'Almost there',
         children: [
-          _Explainer('Confirm on your other device too.'),
-          SizedBox(height: 28),
-          Center(child: CircularProgressIndicator()),
+          const _Explainer('Confirm on your other device too.'),
+          const SizedBox(height: 28),
+          const Center(child: CircularProgressIndicator()),
+          _stuckHint('your other device'),
         ],
       ),
       VerificationStage.done => _Page(
@@ -499,6 +529,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
           ),
           const SizedBox(height: 28),
           const Center(child: CircularProgressIndicator()),
+          _stuckHint(who),
           const SizedBox(height: 20),
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -555,6 +586,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
           _Explainer('Waiting for $who to confirm too.'),
           const SizedBox(height: 28),
           const Center(child: CircularProgressIndicator()),
+          _stuckHint(who),
         ],
       ),
       VerificationStage.done => _Page(

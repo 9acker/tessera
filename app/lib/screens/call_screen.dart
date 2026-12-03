@@ -62,8 +62,14 @@ class _CallScreenState extends State<CallScreen> {
             final error = call.error;
             final note = error != null ? 'Call failed: $error' : call.endNote;
             if (note != null) {
-              ScaffoldMessenger.maybeOf(context)
-                  ?.showSnackBar(SnackBar(content: Text(note)));
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(
+                  content: Text(note),
+                  // Errors explain what to do; give time to read them.
+                  duration: Duration(seconds: error != null ? 10 : 4),
+                  showCloseIcon: error != null,
+                ),
+              );
             }
             Navigator.of(context).maybePop();
           });

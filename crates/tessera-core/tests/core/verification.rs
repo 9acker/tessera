@@ -237,7 +237,7 @@ async fn a_mismatch_cancels_on_both_sides() {
             Ok(_) | Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
         }
     };
-    assert!(!cancelled.is_empty());
+    assert!(cancelled.contains("emoji didn’t match"), "{cancelled}");
     let phone_device = laptop.encryption().get_device(alice(), device("PHONE")).await.unwrap().unwrap();
     assert!(!phone_device.is_verified());
 }

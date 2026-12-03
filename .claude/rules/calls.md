@@ -44,6 +44,14 @@ when the other one leaves (after 2 s alone, a reconnect may follow), declines ou
 ring (`m.rtc.decline` from them, `CallRing.rejected`) or doesn't answer within the
 ring's 30 s ("No answer"); group calls go on.
 
+**No call service of our own** (homeserver without LiveKit): joining still works,
+through the oldest member's service. Starting doesn't, so the call buttons check
+`calls_available` first and explain it in a dialog; in DMs it offers to send "could
+you call me?" (only on the user's click, never automatically). Refusals from a
+call service name its host, status and its `error` text (`calls::refusal`).
+In the timeline, rings are a line ("Bob started a video call · declined") and
+call membership state is filtered out (it showed as "Chat settings changed").
+
 **Heartbeat**: Dart calls `ActiveCall.heartbeat()` every 5 s; once they stop for
 20 s, Rust stops restarting the delayed leave, so the server ends the membership.
 Needed on Android: swiping the app away kills the Flutter engine (media, UI) but

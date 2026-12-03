@@ -14,19 +14,20 @@ use eyeball_im::VectorDiff;
 use futures_util::StreamExt;
 use matrix_sdk::room::edit::EditedContent;
 use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
-use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
 use matrix_sdk::ruma::events::room::message::{
     MessageFormat, MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
     TextMessageEventContent,
 };
 use matrix_sdk::ruma::events::room::{ImageInfo, MediaSource};
+use matrix_sdk::ruma::events::rtc::notification::CallIntent;
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
 use matrix_sdk::ruma::events::sticker::StickerMediaSource;
+use matrix_sdk::ruma::events::{AnyMessageLikeEventContent, AnySyncTimelineEvent};
 use matrix_sdk::ruma::{EventId, OwnedEventId, OwnedMxcUri, OwnedTransactionId, OwnedUserId, RoomId};
 use matrix_sdk_ui::timeline::{
     AttachmentConfig, AttachmentSource, EventSendState, EventTimelineItem, MembershipChange, MsgLikeKind,
-    Profile, RoomExt, Timeline, TimelineDetails, TimelineEventItemId, TimelineItem, TimelineItemContent,
-    TimelineItemKind, VirtualTimelineItem,
+    PollState, Profile, RoomExt, Timeline, TimelineDetails, TimelineEventItemId, TimelineItem,
+    TimelineItemContent, TimelineItemKind, VirtualTimelineItem, default_event_filter,
 };
 
 use crate::image_pack::{ImagePack, PackImageView};
@@ -220,7 +221,12 @@ impl Tessera {
         let room_id = <&RoomId>::try_from(room_id)?;
         let room = self.client().get_room(room_id).context("unknown room")?;
         let started = std::time::Instant::now();
-        let timeline = room.timeline().await.context("could not open the timeline")?;
+        let timeline = room
+            .timeline_builder()
+            .event_filter(|event, rules| default_event_filter(event, rules) && !is_call_membership(event))
+            .build()
+            .await
+            .context("could not open the timeline")?;
         tracing::info!(target: "tessera::perf", ms = started.elapsed().as_millis(), "timeline opened");
         let own_user = self.client().user_id().context("not logged in")?.to_owned();
         Ok(RoomTimeline {
@@ -718,15 +724,16 @@ fn event_entry(event: &EventTimelineItem, ctx: &Ctx<'_>) -> EventEntry {
             own: senders.contains_key(own),
         })
         .collect();
+    let who = sender(event.sender().as_str(), event.sender_profile());
     EventEntry {
         key: match event.identifier() {
             TimelineEventItemId::EventId(id) => id.to_string(),
             TimelineEventItemId::TransactionId(id) => id.to_string(),
         },
-        sender: sender(event.sender().as_str(), event.sender_profile()),
+        content: call_notice(event.content(), &who.name).unwrap_or_else(|| content(event.content())),
+        sender: who,
         is_own: event.is_own(),
         timestamp: event.timestamp().0.into(),
-        content: content(event.content()),
         reply_to: msg.and_then(|m| m.in_reply_to.as_ref()).map(|reply| match &reply.event {
             TimelineDetails::Ready(embedded) => ReplyPreview {
                 event_id: reply.event_id.to_string(),
@@ -889,7 +896,7 @@ fn content(content: &TimelineItemContent) -> EventContent {
             }
             MsgLikeKind::Redacted => EventContent::Redacted,
             MsgLikeKind::UnableToDecrypt(_) => EventContent::Undecryptable,
-            MsgLikeKind::Poll(_) => EventContent::Unsupported("Poll".into()),
+            MsgLikeKind::Poll(poll) => self::poll(poll),
             MsgLikeKind::Other(other) => EventContent::Unsupported(other.event_type().to_string()),
             MsgLikeKind::LiveLocation(_) => location("Live location"),
         },
@@ -940,8 +947,55 @@ fn content(content: &TimelineItemContent) -> EventContent {
         TimelineItemContent::FailedToParseState { event_type, .. } => {
             EventContent::Unsupported(event_type.to_string())
         }
-        _ => EventContent::Unsupported("unknown".into()),
+        TimelineItemContent::CallInvite => EventContent::Notice("Call".into()),
+        TimelineItemContent::RtcNotification { call_intent, .. } => {
+            EventContent::Notice(if is_video(call_intent.as_ref()) { "Video call" } else { "Call" }.into())
+        }
     }
+}
+
+/// Calls in the timeline, worded with the caller's name; `None` for anything else.
+fn call_notice(content: &TimelineItemContent, caller: &str) -> Option<EventContent> {
+    let text = match content {
+        TimelineItemContent::CallInvite => format!("{caller} started a call"),
+        TimelineItemContent::RtcNotification { call_intent, declined_by, .. } => {
+            let kind = if is_video(call_intent.as_ref()) { "a video call" } else { "a call" };
+            let declined = if declined_by.is_empty() { "" } else { " · declined" };
+            format!("{caller} started {kind}{declined}")
+        }
+        _ => return None,
+    };
+    Some(EventContent::Notice(text))
+}
+
+fn is_video(intent: Option<&CallIntent>) -> bool {
+    matches!(intent, Some(CallIntent::Video))
+}
+
+/// MatrixRTC membership state (one per device joining or leaving a call): the call
+/// itself already has its own line, so these would only repeat "Chat settings changed".
+fn is_call_membership(event: &AnySyncTimelineEvent) -> bool {
+    matches!(
+        event,
+        AnySyncTimelineEvent::State(state)
+            if matches!(state.event_type().to_string().as_str(),
+                "org.matrix.msc3401.call.member" | "m.call.member" | "m.rtc.member")
+    )
+}
+
+/// A poll as readable text: question, then the answers with their votes. Voting
+/// isn't supported yet.
+fn poll(poll: &PollState) -> EventContent {
+    let results = poll.results();
+    let mut body = format!("Poll: {}", results.question);
+    for answer in &results.answers {
+        let votes = results.votes.get(&answer.id).map_or(0, Vec::len);
+        body.push_str(&format!("\n• {} ({votes})", answer.text));
+    }
+    if results.end_time.is_some() {
+        body.push_str("\nPoll ended");
+    }
+    EventContent::Text { body, html: None, style: TextStyle::Normal }
 }
 
 fn text(
