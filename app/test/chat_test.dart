@@ -412,6 +412,27 @@ void main() {
       expect(find.text('Replying to Bob'), findsNothing);
     });
 
+    testWidgets('swipe a message to the right to reply', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      final t = await openFamily(tester, [msg(r'$1', 'question?')]);
+
+      // A short drag springs back without replying.
+      await tester.drag(find.text('question?'), const Offset(30, 0));
+      await settle(tester);
+      expect(find.text('Replying to Bob'), findsNothing);
+
+      await tester.drag(find.text('question?'), const Offset(120, 0));
+      await settle(tester);
+      expect(find.text('Replying to Bob'), findsOneWidget);
+
+      await tester.enterText(composer, 'answer');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await settle(tester);
+      expect(t.sent.single, (body: 'answer', replyTo: r'$1'));
+    });
+
     testWidgets('cancelling a reply keeps it a plain message', (tester) async {
       setWindow(tester, const Size(400, 800));
       await home(tester);
