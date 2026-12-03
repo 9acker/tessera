@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tessera/screens/settings_screen.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/state/session.dart';
 
@@ -230,7 +231,16 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('settings')));
       await settle(tester);
       expect(find.text('@alice:example.org'), findsOneWidget);
-      await tester.ensureVisible(find.text('Sign out'));
+      await tester.scrollUntilVisible(
+        find.text('Sign out'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(SettingsScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await settle(tester);
       await tester.tap(find.text('Sign out'));
       await settle(tester);

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/timeline.dart';
 import '../state/files.dart';
+import '../theme.dart';
 import 'avatar.dart';
 import 'data_saver.dart';
 import 'media_players.dart';
@@ -146,12 +147,11 @@ class MessageBubble extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final own = m.isOwn;
-    final bubbleColor = own
-        ? scheme.primaryContainer
-        : scheme.surfaceContainerHigh;
-    final onBubble = own ? scheme.onPrimaryContainer : scheme.onSurface;
-    const r = Radius.circular(18);
-    const tight = Radius.circular(5);
+    final colors = TesseraColors.of(context);
+    final bubbleColor = own ? colors.ownBubble : colors.otherBubble;
+    final onBubble = own ? colors.onOwnBubble : colors.onOtherBubble;
+    const r = Radius.circular(tileRadius);
+    const tight = Radius.circular(tileRadiusTight);
     final radius = BorderRadius.only(
       topLeft: !own && !first ? tight : r,
       bottomLeft: !own && !last ? tight : r,
@@ -163,14 +163,18 @@ class MessageBubble extends StatelessWidget {
     // A gallery's reply and caption are on its first message.
     final head = gallery?.first ?? m;
 
-    final bubble = Container(
+    Widget bubble = Container(
       constraints: const BoxConstraints(maxWidth: 520),
       padding: isMedia
           ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          : const EdgeInsets.fromLTRB(10, 6, 10, 4),
       decoration: isMedia
           ? null
-          : BoxDecoration(color: bubbleColor, borderRadius: radius),
+          : BoxDecoration(
+              color: bubbleColor,
+              borderRadius: radius,
+              border: own ? null : Border.all(color: colors.otherBorder),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -219,6 +223,12 @@ class MessageBubble extends StatelessWidget {
       ),
     );
 
+    // Inside an own bubble (filled with the accent) links, quotes, file cards
+    // and ticks take the bubble's text colour, or they'd vanish in it.
+    if (own && !isMedia) {
+      bubble = Theme(data: onAccent(theme, onBubble), child: bubble);
+    }
+
     final reactions = gallery == null ? m.reactions : _mergedReactions();
 
     final avatarSlot = showSender && !own
@@ -243,8 +253,8 @@ class MessageBubble extends StatelessWidget {
       padding: EdgeInsets.only(
         left: 12,
         right: 12,
-        top: first ? 8 : 1.5,
-        bottom: 1.5,
+        top: first ? 6 : 1,
+        bottom: 1,
       ),
       child: Row(
         mainAxisAlignment: own
@@ -792,7 +802,7 @@ class FileCard extends StatelessWidget {
       label: 'Open ${m.text}',
       excludeSemantics: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(tileRadius),
         onTap: () => _open(context, downloads),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
@@ -832,7 +842,7 @@ class _Media extends StatelessWidget {
     this.animated = false,
     this.onTap,
     this.box,
-    this.radius = 12,
+    this.radius = tileRadius,
   });
 
   final ChatMessage message;
@@ -937,7 +947,7 @@ class _Gallery extends StatelessWidget {
     }
     return ClipRRect(
       key: const ValueKey('gallery'),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(tileRadius),
       child: Column(mainAxisSize: MainAxisSize.min, children: children),
     );
   }
@@ -1025,7 +1035,7 @@ class _Quote extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(tileRadiusTight * 2),
         border: Border(left: BorderSide(color: accent, width: 3)),
       ),
       child: Column(
@@ -1206,14 +1216,17 @@ class _Reactions extends StatelessWidget {
               color: r.own
                   ? scheme.primaryContainer
                   : scheme.surfaceContainerHighest,
-              shape: StadiumBorder(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(tileRadius),
                 side: BorderSide(
                   color: r.own ? scheme.primary : Colors.transparent,
                   width: 1.2,
                 ),
               ),
               child: InkWell(
-                customBorder: const StadiumBorder(),
+                customBorder: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(tileRadius),
+                ),
                 onTap: () => onTap(r.key),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
@@ -1300,3 +1313,16 @@ class _RoomEvent extends StatelessWidget {
     );
   }
 }
+
+/// [theme] for content on a bubble filled with the accent, whose text is [on].
+ThemeData onAccent(ThemeData theme, Color on) => theme.copyWith(
+  colorScheme: theme.colorScheme.copyWith(
+    primary: on,
+    tertiary: on,
+    onSurface: on,
+    onSurfaceVariant: on.withValues(alpha: 0.78),
+    surfaceContainerHighest: on.withValues(alpha: 0.14),
+    tertiaryContainer: on.withValues(alpha: 0.22),
+    onTertiaryContainer: on,
+  ),
+);

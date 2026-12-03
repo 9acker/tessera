@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tessera/screens/settings_screen.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/src/rust/api/notifications.dart';
 import 'package:tessera/state/notifications.dart';
@@ -151,6 +152,16 @@ void main() {
     await loggedIn(tester);
     await tester.tap(find.byKey(const ValueKey('settings')));
     await settle(tester);
+    await tester.scrollUntilVisible(
+      find.text('Push service'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('ntfy'), findsOneWidget);
     await tester.tap(find.text('Push service'));
     await settle(tester);

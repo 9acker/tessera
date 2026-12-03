@@ -46,7 +46,7 @@ void main() {
     final req = rust.client.mediaRequests.lastWhere(
       (r) => r.handle == 'mxc://example.org/fam',
     );
-    expect(req.maxSize, 48, reason: '48 px avatar at 1x');
+    expect(req.maxSize, 44, reason: '44 px avatar at 1x');
     expect(find.byType(Image), findsOneWidget);
   });
 

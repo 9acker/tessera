@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../src/rust/api/client.dart' as rust;
 import '../widgets/mxc_image.dart';
+import 'appearance.dart';
 import 'call.dart';
 import 'files.dart';
 import 'incoming_calls.dart';
@@ -23,9 +24,16 @@ class SessionController extends ChangeNotifier {
   ///
   /// Pack usage (recent packs first in the picker) is saved in the account folder;
   /// with a custom [dataDir] it stays in memory unless [savePackUsage] is set.
-  SessionController({Future<String> Function()? dataDir, bool? savePackUsage})
-    : _dataDir = dataDir ?? _defaultDataDir,
-      _savePackUsage = savePackUsage ?? dataDir == null;
+  SessionController({
+    Future<String> Function()? dataDir,
+    bool? savePackUsage,
+    Appearance? appearance,
+  }) : _dataDir = dataDir ?? _defaultDataDir,
+       _savePackUsage = savePackUsage ?? dataDir == null,
+       appearance = appearance ?? Appearance();
+
+  /// Accent colour and light/dark mode; there whether logged in or not.
+  final Appearance appearance;
 
   final bool _savePackUsage;
 

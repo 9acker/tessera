@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
 import 'mxc_image.dart';
 
-/// A round avatar: the picture at [image] (a media handle) when there is one,
+/// A rounded-square avatar: the picture at [image] (a media handle) when there is one,
 /// otherwise initials on a stable colour derived from [seed]. The initials also
 /// show while the picture loads or if it fails.
 class InitialsAvatar extends StatelessWidget {
@@ -55,9 +56,12 @@ class InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = colorFor(seed);
-    final initials = CircleAvatar(
-      radius: size / 2,
-      backgroundColor: color,
+    final shape = BorderRadius.circular(size * avatarRadiusFactor);
+    final initials = Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: color, borderRadius: shape),
       child: Text(
         _initials,
         style: TextStyle(
@@ -70,7 +74,8 @@ class InitialsAvatar extends StatelessWidget {
     final image = this.image;
     if (image == null || image.isEmpty) return initials;
     final px = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
-    return ClipOval(
+    return ClipRRect(
+      borderRadius: shape,
       child: MxcImage(
         handle: image,
         maxSize: px,
