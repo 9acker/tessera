@@ -290,7 +290,14 @@ class MessageBubble extends StatelessWidget {
       ),
     );
     final select = actions.onSelect;
-    if (!actions.selecting || select == null) return row;
+    if (!actions.selecting || select == null) {
+      if (!head.canReply || head.kind == MessageKind.deleted) return row;
+      return SwipeToReply(
+        key: ValueKey('swipe-${head.key}'),
+        onReply: () => actions.onReply(head),
+        child: row,
+      );
+    }
     // Selecting: the whole row toggles, nothing inside reacts.
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1326,3 +1333,113 @@ ThemeData onAccent(ThemeData theme, Color on) => theme.copyWith(
     onTertiaryContainer: on,
   ),
 );
+
+/// Drag a message to the right to reply to it (touch, mouse or trackpad).
+/// Past [threshold] a reply arrow fills in and a tick of haptics confirms;
+/// letting go there starts the reply, the message springs back either way.
+class SwipeToReply extends StatefulWidget {
+  const SwipeToReply({super.key, required this.onReply, required this.child});
+
+  final VoidCallback onReply;
+  final Widget child;
+
+  static const threshold = 64.0;
+  static const _max = 88.0;
+
+  @override
+  State<SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<SwipeToReply>
+    with SingleTickerProviderStateMixin {
+  late final _offset = AnimationController(
+    vsync: this,
+    upperBound: SwipeToReply._max,
+    duration: const Duration(milliseconds: 180),
+  );
+  double _drag = 0;
+
+  bool get _armed => _offset.value >= SwipeToReply.threshold;
+
+  @override
+  void dispose() {
+    _offset.dispose();
+    super.dispose();
+  }
+
+  void _start(DragStartDetails _) {
+    _offset.stop();
+    _drag = _offset.value;
+  }
+
+  void _update(DragUpdateDetails d) {
+    final wasArmed = _armed;
+    _drag = (_drag + d.delta.dx).clamp(0.0, double.infinity);
+    // Follows the finger up to the threshold, then gets stiffer.
+    final over = _drag - SwipeToReply.threshold;
+    _offset.value = over <= 0
+        ? _drag
+        : SwipeToReply.threshold +
+              (SwipeToReply._max - SwipeToReply.threshold) *
+                  (1 - 1 / (1 + over / 60));
+    if (_armed && !wasArmed) HapticFeedback.lightImpact();
+  }
+
+  void _end([DragEndDetails? _]) {
+    if (_armed) widget.onReply();
+    _offset.animateBack(0, curve: Curves.easeOutCubic);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: _start,
+      onHorizontalDragUpdate: _update,
+      onHorizontalDragEnd: _end,
+      onHorizontalDragCancel: _end,
+      child: AnimatedBuilder(
+        animation: _offset,
+        child: widget.child,
+        builder: (context, child) {
+          final dx = _offset.value;
+          final progress = (dx / SwipeToReply.threshold).clamp(0.0, 1.0);
+          return Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              if (dx > 0)
+                Positioned(
+                  left: 12,
+                  child: Opacity(
+                    opacity: progress,
+                    child: Transform.scale(
+                      scale: 0.6 + 0.4 * progress,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _armed
+                              ? scheme.primary
+                              : scheme.surfaceContainerHighest,
+                        ),
+                        child: Icon(
+                          Icons.reply,
+                          size: 18,
+                          color: _armed
+                              ? scheme.onPrimary
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Transform.translate(offset: Offset(dx, 0), child: child),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
