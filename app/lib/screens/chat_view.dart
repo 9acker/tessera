@@ -12,6 +12,7 @@ import '../state/timeline_controller.dart';
 import '../theme.dart';
 import '../widgets/avatar.dart';
 import '../widgets/composer.dart';
+import '../widgets/image_viewer.dart';
 import '../widgets/message_bubble.dart';
 import '../widgets/time_format.dart';
 import 'call_screen.dart';
@@ -514,7 +515,7 @@ class _ChatViewState extends State<ChatView> {
     final read = _readByOthers(rows);
     final galleries = _galleries(rows);
     // +1 for the "loading older" / "start of chat" footer at the top.
-    return ListView.builder(
+    final list = ListView.builder(
       controller: _scroll,
       reverse: true,
       padding: const EdgeInsets.only(bottom: 8),
@@ -549,6 +550,15 @@ class _ChatViewState extends State<ChatView> {
           },
         );
       },
+    );
+    return ChatImages(
+      images: () => [
+        for (final row in _c.rows)
+          if (row.message case final m?
+              when m.kind == MessageKind.image && m.media != null)
+            m,
+      ],
+      child: list,
     );
   }
 

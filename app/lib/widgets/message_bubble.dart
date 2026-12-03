@@ -6,6 +6,7 @@ import '../state/files.dart';
 import '../theme.dart';
 import 'avatar.dart';
 import 'data_saver.dart';
+import 'image_viewer.dart';
 import 'media_players.dart';
 import 'mxc_image.dart';
 import 'reaction_picker.dart';
@@ -976,55 +977,6 @@ class _Gallery extends StatelessWidget {
       child: tile,
     );
   }
-}
-
-/// Full-screen photo with pinch/scroll zoom; loads the original, not a
-/// thumbnail (a big one on mobile data only if the user agrees; else the
-/// largest thumbnail).
-Future<void> openImageViewer(BuildContext context, ChatMessage m) async {
-  final media = m.media;
-  if (media == null) return;
-  final navigator = Navigator.of(context);
-  final original = await allowOnMobileData(
-    context,
-    bytes: m.size?.toInt(),
-    sending: false,
-    name: m.text,
-  );
-  final handle = original ? media : (m.thumbnail ?? media);
-  navigator.push(
-    PageRouteBuilder<void>(
-      opaque: false,
-      barrierColor: Colors.black,
-      // Own messenger: the route is see-through, so the chat's messenger would
-      // show snackbars twice (here and under it).
-      pageBuilder: (context, _, _) => ScaffoldMessenger(
-        child: Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            foregroundColor: Colors.white,
-            title: Text(m.text, maxLines: 1, overflow: TextOverflow.ellipsis),
-            actions: [SaveMediaButton(message: m)],
-          ),
-          body: InteractiveViewer(
-            maxScale: 6,
-            child: Center(
-              child: MxcImage(
-                handle: handle,
-                maxSize: original ? null : 800,
-                fit: BoxFit.contain,
-                semanticLabel: m.text,
-                placeholder: const Center(child: CircularProgressIndicator()),
-              ),
-            ),
-          ),
-        ),
-      ),
-      transitionsBuilder: (context, animation, _, child) =>
-          FadeTransition(opacity: animation, child: child),
-    ),
-  );
 }
 
 class _Quote extends StatelessWidget {
