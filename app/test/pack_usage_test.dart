@@ -45,6 +45,32 @@ void main() {
     expect(second.lastUsed(a), isNull);
   });
 
+  test('recent emoji: newest first, no duplicates, capped, saved', () async {
+    final dir = await Directory.systemTemp.createTemp('tessera-usage');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/account/pack_usage.json');
+
+    final first = PackUsage(file: file);
+    first.used(b);
+    for (var i = 0; i < PackUsage.maxRecentEmoji + 5; i++) {
+      first.usedEmoji('e$i');
+    }
+    first.usedEmoji('e10');
+    final cat = PackUsage.emojiKey(emoji: 'mxc://x/cat', shortcode: 'cat');
+    first.usedEmoji(cat);
+    final recent = first.recentEmoji();
+    expect(recent.take(2), [cat, 'e10']);
+    expect(recent.length, PackUsage.maxRecentEmoji);
+    expect(recent.where((e) => e == 'e10').length, 1);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    final second = PackUsage(file: file);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(second.recentEmoji(), recent);
+    expect(second.lastUsed(b), isNotNull, reason: 'packs still load');
+    expect(second.snapshot().keys, [packKey(b)]);
+  });
+
   test('a snapshot does not change when packs are used later', () {
     final usage = PackUsage();
     usage.used(a);

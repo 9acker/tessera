@@ -21,7 +21,10 @@ paths:
   (`packs::Fetch`): opening a chat uses them and refreshes ones older than 10 min
   in the background, opening the picker asks the server). Order: personal →
   enabled-everywhere → room → canonical spaces. Picker tabs per pack, recently used
-  packs first (`pack_usage.json` in the account folder). Own pack creation/editing
+  packs first (`pack_usage.json` in the account folder). The Emoji tab starts
+  with "Recently used" (last 32 standard and custom emoji, newest first, same
+  file under `recentEmoji`; custom ones only while a pack of the chat offers
+  them); like the pack order it is frozen while the picker is open. Own pack creation/editing
   is postponed. Sending never waits for packs to load (legacy packs come from the
   server): cached packs are used, a refresh keeps the old ones meanwhile, and with
   none loaded only a message with `:` waits, at most 2 s. An open chat reloads its

@@ -329,6 +329,57 @@ void main() {
       },
     );
 
+    testWidgets('recently used emoji, standard and custom, get a section', (
+      tester,
+    ) async {
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.text('Emoji'));
+      await settle(tester);
+      expect(
+        find.byTooltip('Recently used'),
+        findsNothing,
+        reason: 'nothing used yet',
+      );
+      await tester.tap(find.byTooltip('People & body'));
+      await settle(tester);
+      await tester.tap(find.text('👍'));
+      await tester.tap(find.text('Custom'));
+      await settle(tester);
+      await tester.tap(find.byTooltip(':catjam:'));
+      await tester.tap(find.text('Emoji'));
+      await settle(tester);
+      expect(
+        find.text('Recently used'),
+        findsNothing,
+        reason: 'the picker stays as it was while open',
+      );
+
+      // Closing and reopening shows them, most recent first.
+      await tester.tap(find.byTooltip('Close emoji'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('Recently used'));
+      await settle(tester);
+      expect(find.text('Recently used'), findsOneWidget);
+      expect(find.text('People & body'), findsNothing);
+      final picker = find.byType(EmojiPicker);
+      final cat = find.descendant(
+        of: picker,
+        matching: find.byTooltip(':catjam:'),
+      );
+      final thumbs = find.descendant(of: picker, matching: find.text('👍'));
+      expect(
+        tester.getTopLeft(cat).dx,
+        lessThan(tester.getTopLeft(thumbs).dx),
+      );
+      await tester.tap(thumbs);
+      await tester.pump();
+      expect(field(tester).text, '👍 :catjam: 👍');
+    });
+
     testWidgets('search finds them by name and shortcode', (tester) async {
       await chat(tester, [msg(r'$1', 'hello')]);
       await tester.tap(find.byTooltip('Emoji and stickers'));
