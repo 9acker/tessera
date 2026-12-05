@@ -450,16 +450,17 @@ class EmojiPickerState extends State<EmojiPicker> {
           ),
           itemCount: list.length,
           itemBuilder: (context, i) {
-            final (:emoji, :item) = list[i];
-            if (item == null) {
+            final item = list[i].item;
+            if (list[i].emoji case final emoji?) {
               return InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () => _pickEmoji(emoji!),
+                onTap: () => _pickEmoji(emoji),
                 child: Center(
-                  child: Text(emoji!, style: const TextStyle(fontSize: 26)),
+                  child: Text(emoji, style: const TextStyle(fontSize: 26)),
                 ),
               );
             }
+            if (item == null) return const SizedBox.shrink();
             return Tooltip(
               message: ':${item.shortcode}:',
               waitDuration: const Duration(milliseconds: 600),
