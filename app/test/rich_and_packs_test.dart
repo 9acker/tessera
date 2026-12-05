@@ -357,7 +357,7 @@ void main() {
       );
 
       // Closing and reopening shows them, most recent first.
-      await tester.tap(find.byTooltip('Emoji and stickers'));
+      await tester.tap(find.byTooltip('Close emoji'));
       await settle(tester);
       await tester.tap(find.byTooltip('Emoji and stickers'));
       await settle(tester);
