@@ -32,6 +32,11 @@ paths:
   after other errors (backoff up to 60 s), and `startSync` on app resume. Before, a
   phone's background network cut left it in `Error` for good: sending still worked
   (send queue), the chat list froze.
+- **Sending never stays stuck** (`session::resume_send_queue`): a network error
+  while sending disables that room's send queue in matrix-sdk, and the message
+  plus everything after it waits until the app enables it again. We do: retry
+  after 2 s … 30 s, at once when the sync is `Running` again, and on `startSync`.
+  Before, a message written offline was never sent, nor any after it.
 - **Our own HTTP client** (`session::http_client`): the SDK's settings plus a 10 s
   connect timeout and HTTP/2 pings (10 s, 5 s timeout). A phone's connections die
   silently (Wi-Fi hiccup, waking from doze), and without pings every request (older

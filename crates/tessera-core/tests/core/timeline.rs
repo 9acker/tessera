@@ -949,3 +949,30 @@ async fn calls_and_polls_have_readable_lines_and_call_membership_is_hidden() {
     );
     assert!(!events.iter().any(|e| matches!(e.content, EventContent::Unsupported(_))));
 }
+
+#[tokio::test]
+async fn messages_that_failed_on_a_network_error_are_sent_again_with_the_ones_after() {
+    let (server, tessera, _dir) = logged_in().await;
+    server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id())).await;
+    // Fails until the SDK's own retries are used up; the room's send queue is
+    // then disabled until something enables it again.
+    server.mock_room_send().error500().up_to_n_times(3).mount().await;
+    server.mock_room_send().ok(ev("$sent")).mount().await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    timeline.send_text("written offline", None).await.unwrap();
+    watched
+        .until("failed", |e| {
+            e.iter().any(|e| body(e) == "written offline" && e.send_state == SendState::Failed)
+        })
+        .await;
+    timeline.send_text("written later", None).await.unwrap();
+    watched
+        .until("both sent", |e| {
+            ["written offline", "written later"]
+                .iter()
+                .all(|b| e.iter().any(|e| body(e) == *b && e.send_state == SendState::Sent))
+        })
+        .await;
+}

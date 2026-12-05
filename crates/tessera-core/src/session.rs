@@ -223,6 +223,7 @@ impl Tessera {
         // of stopping for good.
         let sync = Arc::new(SyncService::builder(client.clone()).with_offline_mode().build().await?);
         restart_after_errors(&sync);
+        resume_send_queue(&client, &sync);
         let (notifications, _) = tokio::sync::broadcast::channel(64);
         let reads = crate::notifications::Reads::new();
         crate::notifications::register(&client, notifications.clone(), reads.clone()).await;
@@ -246,6 +247,7 @@ impl Tessera {
     /// Starts (or resumes) syncing in the background.
     pub async fn start_sync(&self) {
         self.sync.start().await;
+        self.client.send_queue().set_enabled(true).await;
     }
 
     /// Pauses syncing, e.g. when the app goes to the background.
@@ -319,6 +321,57 @@ fn restart_after_errors(sync: &Arc<SyncService>) {
                 }
                 State::Running => delay = FIRST,
                 _ => {}
+            }
+        }
+    });
+}
+
+/// A network error while sending disables that room's send queue: the message
+/// and everything sent after it in the room wait until the app enables it
+/// again, which nothing did (a message written offline was never sent, nor
+/// any after it). Retry with a growing delay, and at once whenever the sync
+/// gets through again. Ends with the [`SyncService`].
+fn resume_send_queue(client: &Client, sync: &Arc<SyncService>) {
+    use matrix_sdk_ui::sync_service::State;
+    const FIRST: std::time::Duration = std::time::Duration::from_secs(2);
+    const MAX: std::time::Duration = std::time::Duration::from_secs(30);
+
+    let mut errors = client.send_queue().subscribe_errors();
+    let mut states = sync.state();
+    let client = client.clone();
+    tokio::spawn(async move {
+        let mut delay = FIRST;
+        let mut retry_at: Option<tokio::time::Instant> = None;
+        loop {
+            let retry = async {
+                match retry_at {
+                    Some(at) => tokio::time::sleep_until(at).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                error = errors.recv() => match error {
+                    Ok(error) if error.is_recoverable => {
+                        tracing::warn!("sending failed in {}: {}; retrying in {}s", error.room_id, error.error, delay.as_secs());
+                        retry_at.get_or_insert(tokio::time::Instant::now() + delay);
+                        delay = (delay * 2).min(MAX);
+                    }
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                },
+                state = states.next() => match state {
+                    Some(State::Running) => {
+                        delay = FIRST;
+                        retry_at = None;
+                        client.send_queue().set_enabled(true).await;
+                    }
+                    Some(_) => {}
+                    None => break,
+                },
+                () = retry => {
+                    retry_at = None;
+                    client.send_queue().set_enabled(true).await;
+                }
             }
         }
     });
