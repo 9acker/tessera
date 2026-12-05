@@ -116,6 +116,9 @@ class EmojiPickerState extends State<EmojiPicker> {
   /// When packs were last used, as of opening the picker: the order shouldn't
   /// shift under the pointer while it's open.
   Map<String, int> _recent = const {};
+
+  /// Recently used emoji keys, also as of opening the picker.
+  List<String> _recentEmoji = const [];
   PackUsage? _usage;
 
   @override
@@ -125,6 +128,7 @@ class EmojiPickerState extends State<EmojiPicker> {
     if (!identical(usage, _usage)) {
       _usage = usage;
       _recent = usage?.snapshot() ?? const {};
+      _recentEmoji = usage?.recentEmoji() ?? const [];
     }
   }
 
@@ -198,6 +202,42 @@ class EmojiPickerState extends State<EmojiPicker> {
   static String _categoryName(EmojiCategory c) =>
       StandardEmoji.categoryNames[c] ?? '';
 
+  static const _recentName = 'Recently used';
+
+  /// The recently used emoji this chat can show: custom emoji only while one
+  /// of its packs offers them.
+  List<_RecentEmoji> get _recentShown {
+    final custom = <String, PackItem>{};
+    for (final p in widget.packs) {
+      for (final i in p.items.where((i) => i.emoticon)) {
+        custom.putIfAbsent(
+          PackUsage.emojiKey(emoji: i.url, shortcode: i.shortcode),
+          () => i,
+        );
+      }
+    }
+    return [
+      for (final key in _recentEmoji)
+        if (!key.startsWith('mxc://'))
+          (emoji: key, item: null)
+        else if (custom[key] case final item?)
+          (emoji: null, item: item),
+    ];
+  }
+
+  void _pickEmoji(String emoji) {
+    _usage?.usedEmoji(PackUsage.emojiKey(emoji: emoji));
+    widget.onEmoji(emoji);
+  }
+
+  void _pickCustom(ImagePack? pack, PackItem item) {
+    if (pack != null) _usage?.used(pack);
+    _usage?.usedEmoji(
+      PackUsage.emojiKey(emoji: item.url, shortcode: item.shortcode),
+    );
+    widget.onCustomEmoji(item);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -207,16 +247,37 @@ class EmojiPickerState extends State<EmojiPicker> {
     String? selected;
     if (_tab == PickerTab.emoji) {
       final all = _emojiSections;
-      final shown = _shownSections(all, (s) => _categoryName(s.$1));
-      selected = shown.isEmpty ? null : _categoryName(shown.first.$1);
+      final recent = _searching ? const <_RecentEmoji>[] : _recentShown;
+      final ids = [
+        if (recent.isNotEmpty) _recentName,
+        for (final (c, _) in all) _categoryName(c),
+      ];
+      final showRecent =
+          recent.isNotEmpty &&
+          (lastPack[_tab] == _recentName || !ids.contains(lastPack[_tab]));
+      final shown = showRecent
+          ? const <(EmojiCategory, List<UnicodeEmoji>)>[]
+          : _shownSections(all, (s) => _categoryName(s.$1));
+      if (showRecent) {
+        selected = _recentName;
+      } else if (shown.isNotEmpty) {
+        selected = _categoryName(shown.first.$1);
+      }
       tabs = [
+        if (recent.isNotEmpty)
+          _BarTab(
+            _recentName,
+            Icon(Icons.history, color: theme.colorScheme.onSurfaceVariant),
+          ),
         for (final (c, _) in all)
           _BarTab(
             _categoryName(c),
             Icon(_categoryIcons[c], color: theme.colorScheme.onSurfaceVariant),
           ),
       ];
-      sliver = _emojiSlivers(context, shown);
+      sliver = showRecent
+          ? _recentSlivers(context, recent)
+          : _emojiSlivers(context, shown);
     } else {
       final all = PackUsage.sortByRecent(
         _packSections(stickers: stickers),
@@ -364,7 +425,7 @@ class EmojiPickerState extends State<EmojiPicker> {
               waitDuration: const Duration(milliseconds: 600),
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () => widget.onEmoji(e.emoji),
+                onTap: () => _pickEmoji(e.emoji),
                 child: Center(
                   child: Text(e.emoji, style: const TextStyle(fontSize: 26)),
                 ),
@@ -375,6 +436,63 @@ class EmojiPickerState extends State<EmojiPicker> {
       ),
     ],
   ];
+
+  /// Standard and custom emoji used last, most recent first.
+  List<Widget> _recentSlivers(BuildContext context, List<_RecentEmoji> list) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return [
+      _header(context, _recentName),
+      SliverPadding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        sliver: SliverGrid.builder(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 44,
+          ),
+          itemCount: list.length,
+          itemBuilder: (context, i) {
+            final (:emoji, :item) = list[i];
+            if (item == null) {
+              return InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _pickEmoji(emoji!),
+                child: Center(
+                  child: Text(emoji!, style: const TextStyle(fontSize: 26)),
+                ),
+              );
+            }
+            return Tooltip(
+              message: ':${item.shortcode}:',
+              waitDuration: const Duration(milliseconds: 600),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _pickCustom(null, item),
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: MxcImage(
+                    transparent: true,
+                    handle: item.url,
+                    maxSize: (48 * dpr).ceil(),
+                    animated: true,
+                    width: 34,
+                    height: 34,
+                    fit: BoxFit.contain,
+                    semanticLabel: item.shortcode,
+                    placeholder: Center(
+                      child: Text(
+                        item.shortcode,
+                        maxLines: 1,
+                        style: const TextStyle(fontSize: 9),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ];
+  }
 
   /// A pack's tab: its avatar, else its first image.
   _BarTab _packTab(BuildContext context, ImagePack pack, List<PackItem> items) {
@@ -470,10 +588,12 @@ class EmojiPickerState extends State<EmojiPicker> {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(8),
                   onTap: () {
-                    _usage?.used(pack);
-                    stickers
-                        ? widget.onSticker?.call(item)
-                        : widget.onCustomEmoji(item);
+                    if (stickers) {
+                      _usage?.used(pack);
+                      widget.onSticker?.call(item);
+                    } else {
+                      _pickCustom(pack, item);
+                    }
                   },
                   child: Padding(
                     padding: const EdgeInsets.all(4),
@@ -505,6 +625,9 @@ class EmojiPickerState extends State<EmojiPicker> {
     ];
   }
 }
+
+/// A recently used emoji: a standard [emoji] or a custom [item].
+typedef _RecentEmoji = ({String? emoji, PackItem? item});
 
 /// A button in the tab bar: [id] is what [EmojiPickerState.lastPack] keeps.
 class _BarTab {
