@@ -12,6 +12,7 @@ import 'chat_list_changes.dart';
 import 'files.dart';
 import 'incoming_calls.dart';
 import 'notifications.dart';
+import 'drafts.dart';
 import 'pack_usage.dart';
 import 'push.dart';
 import 'connection.dart';
@@ -40,6 +41,9 @@ class SessionController extends ChangeNotifier {
 
   /// Which packs were used when; `null` while logged out.
   PackUsage? packUsage;
+
+  /// Unsent text per chat; `null` while logged out.
+  Drafts? drafts;
 
   SessionStatus status = SessionStatus.restoring;
   rust.TesseraClient? client;
@@ -156,6 +160,8 @@ class SessionController extends ChangeNotifier {
     await CallController.current.value?.hangUp();
     packUsage?.close();
     packUsage = null;
+    drafts?.close();
+    drafts = null;
     settings?.close();
     settings = null;
     security?.dispose();
@@ -176,6 +182,9 @@ class SessionController extends ChangeNotifier {
     client = c;
     packUsage = PackUsage(
       file: _savePackUsage ? File('${await _dataDir()}/pack_usage.json') : null,
+    );
+    drafts = Drafts(
+      file: _savePackUsage ? File('${await _dataDir()}/drafts.json') : null,
     );
     settings = DeviceSettings(
       file: _savePackUsage ? File('${await _dataDir()}/settings.json') : null,

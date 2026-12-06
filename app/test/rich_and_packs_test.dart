@@ -371,10 +371,7 @@ void main() {
         matching: find.byTooltip(':catjam:'),
       );
       final thumbs = find.descendant(of: picker, matching: find.text('👍'));
-      expect(
-        tester.getTopLeft(cat).dx,
-        lessThan(tester.getTopLeft(thumbs).dx),
-      );
+      expect(tester.getTopLeft(cat).dx, lessThan(tester.getTopLeft(thumbs).dx));
       await tester.tap(thumbs);
       await tester.pump();
       expect(field(tester).text, '👍 :catjam: 👍');

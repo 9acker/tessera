@@ -384,6 +384,13 @@ class MessageBubble extends StatelessWidget {
               run: () => Clipboard.setData(ClipboardData(text: m.text)),
               danger: false,
             ),
+          if (m.text.isNotEmpty && m.kind != MessageKind.undecryptable)
+            (
+              label: 'Select text',
+              icon: Icons.text_fields,
+              run: () => showSelectText(context, m, ownUserId: ownUserId),
+              danger: false,
+            ),
           if (actions.onForward != null && canForward(m))
             (
               label: 'Forward',
@@ -1394,4 +1401,41 @@ class _SwipeToReplyState extends State<SwipeToReply>
       ),
     );
   }
+}
+
+/// Shows [m]'s text in a dialog where any part of it can be selected and
+/// copied: in the timeline a long press opens the actions, and a drag scrolls.
+Future<void> showSelectText(
+  BuildContext context,
+  ChatMessage m, {
+  String? ownUserId,
+}) {
+  final style = Theme.of(context).textTheme.bodyLarge!;
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Select text'),
+      content: SingleChildScrollView(
+        child: SelectionArea(
+          key: const ValueKey('select-text'),
+          child: m.rich.isEmpty
+              ? Text(m.text, style: style)
+              : RichMessage(blocks: m.rich, ownUserId: ownUserId, style: style),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: m.text));
+            Navigator.of(ctx).pop();
+          },
+          child: const Text('Copy all'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 }

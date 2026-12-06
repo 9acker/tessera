@@ -10,6 +10,7 @@ import 'state/accounts.dart';
 import 'state/call.dart';
 import 'state/connection.dart';
 import 'state/files.dart';
+import 'state/drafts.dart';
 import 'state/pack_usage.dart';
 import 'state/security.dart';
 import 'state/session.dart';
@@ -136,6 +137,10 @@ class _TesseraAppState extends State<TesseraApp> {
           final downloads = session.downloads;
           if (downloads != null) {
             content = DownloadsScope(downloads: downloads, child: content);
+          }
+          final drafts = session.drafts;
+          if (drafts != null) {
+            content = DraftsScope(drafts: drafts, child: content);
           }
           final usage = session.packUsage;
           if (usage != null) {

@@ -671,19 +671,27 @@ class _ChatList extends StatelessWidget {
     final rooms = this.rooms?.allGrouped;
     final low = rooms?.lowPriority ?? const [];
     final lowNews = low.where((r) => r.hasNews).toList();
-    // Back (button or gesture) leaves the low-priority view first.
-    // Back (button or gesture) leaves a space too, before leaving the app.
-    return PopScope(
-      canPop: !lowPriorityOpen && onAllChats == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (lowPriorityOpen) {
-          onLowPriorityOpen(false);
-        } else {
-          onAllChats?.call();
-        }
-      },
-      child: _scaffold(context, rooms, low, lowNews),
+    final scaffold = _scaffold(context, rooms, low, lowNews);
+    // Back (button or gesture) first clears a search, then leaves the
+    // low-priority view, then a space, before leaving the app.
+    return ListenableBuilder(
+      listenable: search,
+      builder: (context, child) => PopScope(
+        canPop: search.text.isEmpty && !lowPriorityOpen && onAllChats == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (search.text.isNotEmpty) {
+            search.clear();
+            searchFocus.unfocus();
+          } else if (lowPriorityOpen) {
+            onLowPriorityOpen(false);
+          } else {
+            onAllChats?.call();
+          }
+        },
+        child: child!,
+      ),
+      child: scaffold,
     );
   }
 

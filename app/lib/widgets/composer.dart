@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/timeline.dart';
 import '../state/timeline_controller.dart';
+import '../state/drafts.dart';
 import '../state/files.dart';
 import '../state/share.dart';
 import '../theme.dart';
@@ -61,9 +62,29 @@ class _ComposerState extends State<Composer> {
     _text.addListener(() {
       setState(() {});
       c.userTyped(_text.text);
+      // An edit's text isn't a draft.
+      if (c.mode is! Editing) _drafts?.set(c.roomId, _text.text);
     });
     _focus.onKeyEvent = _onKey;
     _takeShared();
+  }
+
+  Drafts? _drafts;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final drafts = DraftsScope.maybeOf(context);
+    if (drafts == _drafts) return;
+    _drafts = drafts;
+    // Bring back what was typed when the chat was left, unless a share
+    // already filled the field.
+    if (_text.text.isEmpty && drafts != null) _setText(drafts.of(c.roomId));
+  }
+
+  void _setText(String text) {
+    _text.text = text;
+    _text.selection = TextSelection.collapsed(offset: text.length);
   }
 
   @override
@@ -98,6 +119,7 @@ class _ComposerState extends State<Composer> {
     c.removeListener(_onMode);
     c.removeListener(_maybePrefetch);
     _prefetchTimer?.cancel();
+    _drafts?.flush();
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -110,10 +132,10 @@ class _ComposerState extends State<Composer> {
     final wasEditing = _shownMode is Editing;
     _shownMode = mode;
     if (mode is Editing) {
-      _text.text = mode.message.text;
-      _text.selection = TextSelection.collapsed(offset: _text.text.length);
+      _setText(mode.message.text);
     } else if (wasEditing && mode is Composing) {
-      _text.clear();
+      // Back to what was typed before the edit.
+      _setText(_drafts?.of(c.roomId) ?? '');
     }
     if (mode is! Composing) _focus.requestFocus();
     setState(() {});
