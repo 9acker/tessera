@@ -563,9 +563,20 @@ class FakeClient implements TesseraClient {
   /// Timelines opened so far, by room ID.
   final timelines = <String, FakeTimeline>{};
 
+  /// The next [openTimeline] calls fail (e.g. opening took too long).
+  int failOpens = 0;
+
   @override
-  Future<ChatTimeline> openTimeline({required String roomId}) async =>
-      timelines.putIfAbsent(roomId, () => FakeTimeline()..packList = packs);
+  Future<ChatTimeline> openTimeline({required String roomId}) async {
+    if (failOpens > 0) {
+      failOpens--;
+      throw Exception('opening the chat took too long');
+    }
+    return timelines.putIfAbsent(
+      roomId,
+      () => FakeTimeline()..packList = packs,
+    );
+  }
 
   /// Incoming rings; tests add them as sync would.
   final rings = StreamController<CallRing>.broadcast();

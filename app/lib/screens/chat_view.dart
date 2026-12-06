@@ -487,9 +487,27 @@ class _ChatViewState extends State<ChatView> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
-            'Could not open this chat.\n${_c.error}',
-            textAlign: TextAlign.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Could not open this chat.\n${_c.error}',
+                textAlign: TextAlign.center,
+              ),
+              // Only while nothing is open: a failed stream can't restart.
+              if (!_c.opened) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  key: const ValueKey('retry-open'),
+                  onPressed: _c.retryOpen,
+                  // The theme's buttons are full width.
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                  ),
+                  child: const Text('Try again'),
+                ),
+              ],
+            ],
           ),
         ),
       );

@@ -1,5 +1,8 @@
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/gestures.dart' show kBackMouseButton;
+import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/call_screen.dart';
@@ -146,9 +149,10 @@ class _TesseraAppState extends State<TesseraApp> {
           if (usage != null) {
             content = PackUsageScope(usage: usage, child: content);
           }
-          return media == null
-              ? content
-              : MediaScope(cache: media, child: content);
+          if (media != null) {
+            content = MediaScope(cache: media, child: content);
+          }
+          return _BackKeys(navigator: _navigator, child: content);
         },
       ),
       home: ListenableBuilder(
@@ -277,4 +281,31 @@ class _BelowBar extends StatelessWidget {
       },
     );
   }
+}
+
+/// The mouse's back button and Alt+← go back like Android's back: they close
+/// what's on top, or whatever a [PopScope] does first (fold the low-priority
+/// chats, leave a space, end a selection).
+class _BackKeys extends StatelessWidget {
+  const _BackKeys({required this.navigator, required this.child});
+
+  final GlobalKey<NavigatorState> navigator;
+  final Widget child;
+
+  void _back() => navigator.currentState?.maybePop();
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (e) {
+      if (e.buttons & kBackMouseButton != 0) _back();
+    },
+    child: CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true): _back,
+        const SingleActivator(LogicalKeyboardKey.browserBack): _back,
+      },
+      child: child,
+    ),
+  );
 }

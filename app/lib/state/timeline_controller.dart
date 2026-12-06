@@ -88,6 +88,17 @@ class TimelineController extends ChangeNotifier {
   final _repliesAsked = <String, DateTime>{};
   static const _replyRetry = Duration(minutes: 1);
 
+  /// Whether the timeline was opened (it may still be loading its first items).
+  bool get opened => _timeline != null;
+
+  /// Opens the chat again after it failed to open (e.g. it took too long).
+  void retryOpen() {
+    if (_timeline != null || error == null) return;
+    error = null;
+    _notify();
+    _open();
+  }
+
   Future<void> _open() async {
     try {
       final t = await client.openTimeline(roomId: roomId);
