@@ -470,6 +470,63 @@ void main() {
       expect(t.sent, isEmpty);
     });
 
+    testWidgets('a draft stays when leaving the chat, and after an edit', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      await openFamily(tester, [msg(r'$1', 'teh plan', own: true)]);
+      await tester.enterText(composer, 'half a thought');
+      await tester.pump();
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+
+      await openFamily(tester, [msg(r'$1', 'teh plan', own: true)]);
+      String text() => tester.widget<TextField>(composer).controller!.text;
+      expect(text(), 'half a thought');
+
+      // Editing borrows the field; the draft comes back afterwards.
+      await tester.longPress(find.text('teh plan'));
+      await settle(tester);
+      await tester.tap(find.text('Edit'));
+      await settle(tester);
+      expect(text(), 'teh plan');
+      await tester.enterText(composer, 'the plan');
+      await tester.tap(find.byTooltip('Save'));
+      await settle(tester);
+      expect(text(), 'half a thought');
+
+      // Sent, it's gone.
+      await tester.tap(find.byTooltip('Send'));
+      await settle(tester);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      await tester.tap(find.text('Family').first);
+      await settle(tester);
+      expect(text(), isEmpty);
+    });
+
+    testWidgets('parts of a message can be selected', (tester) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      await openFamily(tester, [msg(r'$1', 'call me at 555 0123')]);
+      await tester.longPress(find.text('call me at 555 0123'));
+      await settle(tester);
+      await tester.tap(find.text('Select text'));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('select-text')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('call me at 555 0123', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Close'));
+      await settle(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
     testWidgets("others' messages cannot be edited or deleted", (tester) async {
       setWindow(tester, const Size(400, 800));
       await home(tester);

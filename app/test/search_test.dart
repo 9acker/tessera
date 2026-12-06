@@ -109,6 +109,17 @@ void main() {
     expect(tester.widget<TextField>(search).controller!.text, isEmpty);
   });
 
+  testWidgets('Back clears the search before leaving the app', (tester) async {
+    await home(tester, size: const Size(400, 800));
+    await tester.enterText(search, 'fam');
+    await settle(tester);
+    expect(find.text('Gaming'), findsNothing);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await settle(tester);
+    expect(find.text('Gaming'), findsOneWidget);
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+  });
+
   testWidgets('works the same on phones', (tester) async {
     await home(tester, size: const Size(400, 800));
     await tester.enterText(search, 'fam');
