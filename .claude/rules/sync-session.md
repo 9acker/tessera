@@ -43,6 +43,17 @@ paths:
   messages, receipts, sync) sat on the dead connection until its 30 s timeout.
   Loading older messages retries by itself (2 s … 30 s), since a chat too short to
   scroll never asks again.
+- **Automatic back-pagination is on** (`build_client`): the chat list's last
+  message comes from the SDK's latest events, which stop at a gap and keep the
+  old value unless they may fill it in the background. A phone waking up got a
+  limited sync with only a reaction, and the list kept showing the message
+  before the user's reply. It only fills gaps that hide something (latest
+  event, receipts), no full history download.
+- **Opening a chat never spins forever**: `timeline()` gives up after 20 s (it
+  once hung in the SDK's `build()`, cause unknown: no stack, the app was a
+  Flatpak) and logs which SDK step waits; the chat then says so with "Try again".
+- **Back everywhere**: the mouse's back button and Alt+← call `maybePop` like
+  Android's back (`_BackKeys` in `app.dart`), so the same `PopScope`s apply.
 - **"No connection" bar** (`ConnectionController`, `OfflineBar`): from the sync's
   state (`watch_online`: offline or failed), shown after 3 s so a sync restarting
   after an error doesn't flash it; above everything, like the ongoing-call bar
@@ -60,7 +71,9 @@ paths:
   the recovery key only if verified but keys are missing and there's no backup.
 - **Chat list organisation** uses the standard tags so other clients agree:
   `m.favourite` = pinned on top, `m.lowpriority` = "Low priority" row (names of
-  chats with news, no counts; mentions still red), `m.marked_unread`. Long press /
+  chats with news, no counts; mentions still red) that unfolds its chats below it
+  (the owner's wish; it was a separate view before); back folds it again,
+  `m.marked_unread`. Long press /
   right click opens the actions; `ChatListChanges` shows them before the sync
   confirms (dropped when confirmed or after 15 s).
 - **Spaces filter the chat list**, they aren't chats: `rooms.rs` drops them

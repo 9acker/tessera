@@ -406,7 +406,12 @@ async fn build_client(
             // Old messages: fetch their keys from the backup when they fail to decrypt.
             backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,
         })
-        .handle_refresh_tokens();
+        .handle_refresh_tokens()
+        // Fills gaps in the background where they hide something the app shows:
+        // after a limited sync (a phone waking up) that brought only a
+        // reaction, the chat list's last message was otherwise the one before
+        // the gap. Also used to find read receipts; not a full history download.
+        .with_enable_automatic_back_pagination(true);
     builder = match server {
         Server::Discover(name) => builder.server_name_or_homeserver_url(name.trim()),
         Server::Url(url) => builder.homeserver_url(url),

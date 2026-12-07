@@ -59,14 +59,37 @@ void main() {
       expect(find.text('120'), findsNothing);
       expect(find.text('99+'), findsNothing);
 
+      // They unfold below their row, above the main list.
       await tester.tap(find.byKey(const ValueKey('low-priority')));
       await settle(tester);
-      expect(find.text('Low priority'), findsOneWidget);
-      expect(shownNames(tester), ['Big group', 'Quiet']);
+      expect(shownNames(tester), [
+        'Low priority',
+        'Big group',
+        'Quiet',
+        'Pinned',
+        'Newest',
+      ]);
       expect(find.text('99+'), findsOneWidget, reason: 'counted, but greyed');
 
-      // Back leaves the low-priority view, not the app.
+      // Back folds them again, not leaving the app.
       await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(shownNames(tester), ['Low priority', 'Pinned', 'Newest']);
+
+      // So does a tap on the row, and the mouse's back button.
+      await tester.tap(find.byKey(const ValueKey('low-priority')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('low-priority')));
+      await settle(tester);
+      expect(shownNames(tester), ['Low priority', 'Pinned', 'Newest']);
+      await tester.tap(find.byKey(const ValueKey('low-priority')));
+      await settle(tester);
+      final mouse = await tester.startGesture(
+        tester.getCenter(find.text('Newest')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kBackMouseButton,
+      );
+      await mouse.up();
       await settle(tester);
       expect(shownNames(tester), ['Low priority', 'Pinned', 'Newest']);
     });

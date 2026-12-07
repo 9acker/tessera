@@ -215,18 +215,50 @@ const PACKS_CHANGED_SETTLE: std::time::Duration = std::time::Duration::from_mill
 /// yet; after that it goes out without custom emoji.
 const PACKS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// Opening a timeline normally takes well under a second, even from the server.
+/// It once hung forever (a chat stayed empty with a spinner); give up instead,
+/// so the chat can say so and try again.
+const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// After opening hung: finds out which of the SDK's steps waits, for the log.
+async fn log_stuck_open(room: &matrix_sdk::Room) {
+    const PROBE: std::time::Duration = std::time::Duration::from_secs(2);
+    async fn probe<T>(step: &str, f: impl std::future::Future<Output = T>) {
+        let waits = tokio::time::timeout(PROBE, f).await.is_err();
+        tracing::warn!(step, waits, "opening the timeline hung, probing");
+    }
+    let room_id = room.room_id();
+    tracing::warn!(%room_id, "opening the timeline took longer than {OPEN_TIMEOUT:?}");
+    if let Some(cache) = room.client().event_cache() {
+        probe("event cache: room", cache.room(room_id)).await;
+        probe("event cache: room events", async {
+            if let Ok((room_cache, _)) = cache.room(room_id).await {
+                let _ = room_cache.events().await;
+            }
+        })
+        .await;
+    }
+    probe("encryption state", room.latest_encryption_state()).await;
+    probe("send queue", room.send_queue().subscribe()).await;
+}
+
 impl Tessera {
     /// Opens the timeline of a joined room.
     pub async fn timeline(&self, room_id: &str) -> Result<RoomTimeline> {
         let room_id = <&RoomId>::try_from(room_id)?;
         let room = self.client().get_room(room_id).context("unknown room")?;
         let started = std::time::Instant::now();
-        let timeline = room
+        let build = room
             .timeline_builder()
             .event_filter(|event, rules| default_event_filter(event, rules) && !is_call_membership(event))
-            .build()
-            .await
-            .context("could not open the timeline")?;
+            .build();
+        let timeline = match tokio::time::timeout(OPEN_TIMEOUT, build).await {
+            Ok(built) => built.context("could not open the timeline")?,
+            Err(_) => {
+                log_stuck_open(&room).await;
+                anyhow::bail!("opening the chat took too long");
+            }
+        };
         tracing::info!(target: "tessera::perf", ms = started.elapsed().as_millis(), "timeline opened");
         let own_user = self.client().user_id().context("not logged in")?.to_owned();
         Ok(RoomTimeline {

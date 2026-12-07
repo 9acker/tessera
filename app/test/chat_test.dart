@@ -100,6 +100,25 @@ void main() {
       expect(find.text('Chats'), findsOneWidget);
     });
 
+    testWidgets('a chat that failed to open can be tried again', (
+      tester,
+    ) async {
+      setWindow(tester, const Size(400, 800));
+      await home(tester);
+      rust.client.failOpens = 1;
+      await tester.tap(find.text('Family').first);
+      await settle(tester);
+      expect(find.textContaining('took too long'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('retry-open')));
+      await settle(tester);
+      rust.client.timelines['!family:example.org']!.reset([
+        msg('m1', 'Hello again'),
+      ]);
+      await settle(tester);
+      expect(find.text('Hello again'), findsOneWidget);
+      expect(find.byKey(const ValueKey('retry-open')), findsNothing);
+    });
+
     testWidgets('the chat list previews the last message', (tester) async {
       setWindow(tester, const Size(400, 800));
       await home(tester);

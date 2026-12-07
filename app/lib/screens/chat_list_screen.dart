@@ -71,7 +71,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   final _search = TextEditingController();
   final _searchFocus = FocusNode();
 
-  /// Showing the low-priority chats instead of the main list.
+  /// The low-priority chats are expanded in the list.
   bool _lowPriorityOpen = false;
 
   /// Changes made from the list, shown before the server confirms them.
@@ -651,7 +651,7 @@ class _ChatList extends StatelessWidget {
   final void Function(SpaceChildEntry room) onJoin;
   final VoidCallback onRetrySpace;
 
-  /// Showing the low-priority chats instead of the main list.
+  /// The low-priority chats are expanded below their row.
   final bool lowPriorityOpen;
   final void Function(bool open) onLowPriorityOpen;
   final void Function(ChatListEntry room, RoomAction action) onAction;
@@ -672,8 +672,8 @@ class _ChatList extends StatelessWidget {
     final low = rooms?.lowPriority ?? const [];
     final lowNews = low.where((r) => r.hasNews).toList();
     final scaffold = _scaffold(context, rooms, low, lowNews);
-    // Back (button or gesture) first clears a search, then leaves the
-    // low-priority view, then a space, before leaving the app.
+    // Back (button, gesture, mouse) first clears a search, then folds the
+    // low-priority chats, then leaves a space, before leaving the app.
     return ListenableBuilder(
       listenable: search,
       builder: (context, child) => PopScope(
@@ -703,9 +703,7 @@ class _ChatList extends StatelessWidget {
   ) {
     return Scaffold(
       appBar: AppBar(
-        leading: lowPriorityOpen
-            ? BackButton(onPressed: () => onLowPriorityOpen(false))
-            : onAllChats != null && onPickSpace != null
+        leading: onAllChats != null && onPickSpace != null
             ? IconButton(
                 key: const ValueKey('all-chats'),
                 tooltip: 'Show all chats',
@@ -713,12 +711,8 @@ class _ChatList extends StatelessWidget {
                 onPressed: onAllChats,
               )
             : accountButton,
-        title: switch ((lowPriorityOpen, onPickSpace)) {
-          (true, _) => const Text(
-            'Low priority',
-            style: TextStyle(fontWeight: FontWeight.w700),
-          ),
-          (false, final pick?) => Builder(
+        title: switch (onPickSpace) {
+          final pick? => Builder(
             builder: (anchor) => SpaceTitle(
               title: spaceName ?? 'Chats',
               onTap: () => pick(anchor),
@@ -732,28 +726,16 @@ class _ChatList extends StatelessWidget {
           ),
         },
         actions: [
-          if (lowPriorityOpen && lowNews.isNotEmpty)
-            IconButton(
-              key: const ValueKey('mark-all-read'),
-              tooltip: 'Mark all as read',
-              icon: const Icon(Icons.done_all),
-              onPressed: () {
-                for (final r in lowNews) {
-                  onAction(r, RoomAction.markRead);
-                }
-              },
-            ),
-          if (!lowPriorityOpen)
-            IconButton(
-              key: const ValueKey('settings'),
-              tooltip: 'Settings',
-              icon: const Icon(Icons.settings_outlined),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SettingsScreen(session: session),
-                ),
+          IconButton(
+            key: const ValueKey('settings'),
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SettingsScreen(session: session),
               ),
             ),
+          ),
         ],
         // In the app bar, not the body: it then takes on the app bar's
         // scrolled-under colour instead of standing out as a separate band.
@@ -784,15 +766,17 @@ class _ChatList extends StatelessWidget {
               ? null
               : searching
               ? filterChats(rooms, query)
-              : lowPriorityOpen
-              ? low
               : rooms.mainList;
-          // The way into the low-priority chats, above the main list.
-          final lowRow = !searching && !lowPriorityOpen && low.isNotEmpty;
+          // The low-priority chats fold into one row above the main list.
+          final lowRow = !searching && low.isNotEmpty;
+          final lowShown = lowRow && lowPriorityOpen
+              ? low
+              : const <ChatListEntry>[];
+          final heads = (lowRow ? 1 : 0) + lowShown.length;
           // Below the chats: what else the chosen space holds.
           final more = spaceMore;
           final tail = <Widget>[
-            if (more != null && !searching && !lowPriorityOpen)
+            if (more != null && !searching)
               if (more.loading)
                 const SpaceMoreLoading()
               else if (more.failed)
@@ -826,21 +810,26 @@ class _ChatList extends StatelessWidget {
                   (_, _, final List<ChatListEntry> s)
                       when s.isEmpty && searching =>
                     _NoMatches(query: query.trim()),
-                  (_, _, final List<ChatListEntry> s)
-                      when s.isEmpty && lowPriorityOpen =>
-                    const _NoLowPriority(),
                   (_, _, final List<ChatListEntry> s) => ListView.builder(
-                    itemCount: s.length + (lowRow ? 1 : 0) + tail.length,
+                    itemCount: heads + s.length + tail.length,
                     itemBuilder: (context, i) {
-                      final chats = s.length + (lowRow ? 1 : 0);
+                      final chats = heads + s.length;
                       if (i >= chats) return tail[i - chats];
                       if (lowRow && i == 0) {
                         return _LowPriorityRow(
                           rooms: low,
-                          onTap: () => onLowPriorityOpen(true),
+                          open: lowPriorityOpen,
+                          onTap: () => onLowPriorityOpen(!lowPriorityOpen),
+                          onMarkAllRead: lowNews.isEmpty
+                              ? null
+                              : () {
+                                  for (final r in lowNews) {
+                                    onAction(r, RoomAction.markRead);
+                                  }
+                                },
                         );
                       }
-                      final room = s[lowRow ? i - 1 : i];
+                      final room = i < heads ? lowShown[i - 1] : s[i - heads];
                       return _ChatTile(
                         key: ValueKey(room.id),
                         room: room,
@@ -857,15 +846,13 @@ class _ChatList extends StatelessWidget {
           );
         },
       ),
-      floatingActionButton: lowPriorityOpen
-          ? null
-          : FloatingActionButton(
-              // While switching accounts both chat lists are on screen.
-              heroTag: ObjectKey(session),
-              onPressed: onNewChat,
-              tooltip: 'New chat',
-              child: const Icon(Icons.edit_outlined),
-            ),
+      floatingActionButton: FloatingActionButton(
+        // While switching accounts both chat lists are on screen.
+        heroTag: ObjectKey(session),
+        onPressed: onNewChat,
+        tooltip: 'New chat',
+        child: const Icon(Icons.edit_outlined),
+      ),
     );
   }
 }
@@ -1323,10 +1310,21 @@ class _ChatTile extends StatelessWidget {
 
 /// The entry to the low-priority chats: which have news, without counts.
 class _LowPriorityRow extends StatelessWidget {
-  const _LowPriorityRow({required this.rooms, required this.onTap});
+  const _LowPriorityRow({
+    required this.rooms,
+    required this.open,
+    required this.onTap,
+    required this.onMarkAllRead,
+  });
 
   final List<ChatListEntry> rooms;
+
+  /// The chats are shown below this row.
+  final bool open;
   final VoidCallback onTap;
+
+  /// `null` when none of them has news.
+  final VoidCallback? onMarkAllRead;
 
   @override
   Widget build(BuildContext context) {
@@ -1334,12 +1332,18 @@ class _LowPriorityRow extends StatelessWidget {
     final scheme = theme.colorScheme;
     final news = rooms.where((r) => r.hasNews).toList();
     final mentions = rooms.fold(0, (n, r) => n + r.unreadMentions);
-    final subtitle = news.isEmpty
+    final subtitle = news.isEmpty || open
         ? (rooms.length == 1 ? '1 chat' : '${rooms.length} chats')
         : news.map((r) => r.name).take(4).join(', ');
+    final markAllRead = onMarkAllRead;
     return ListTile(
       key: const ValueKey('low-priority'),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      contentPadding: const EdgeInsets.only(
+        left: 16,
+        right: 8,
+        top: 4,
+        bottom: 4,
+      ),
       leading: CircleAvatar(
         radius: 24,
         backgroundColor: scheme.surfaceContainerHighest,
@@ -1355,37 +1359,32 @@ class _LowPriorityRow extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: scheme.onSurfaceVariant),
       ),
-      trailing: mentions > 0
-          ? Badge(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (open && markAllRead != null)
+            IconButton(
+              key: const ValueKey('mark-all-read'),
+              tooltip: 'Mark all as read',
+              icon: const Icon(Icons.done_all),
+              onPressed: markAllRead,
+            )
+          else if (!open && mentions > 0)
+            Badge(
               label: Text(mentions > 99 ? '99+' : '$mentions'),
               backgroundColor: scheme.error,
             )
-          : news.isNotEmpty
-          ? Badge(smallSize: 10, backgroundColor: scheme.outline)
-          : null,
-      onTap: onTap,
-    );
-  }
-}
-
-class _NoLowPriority extends StatelessWidget {
-  const _NoLowPriority();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          'Chats you move here stay out of the main list. '
-          'Long-press or right-click a chat to move it.',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+          else if (!open && news.isNotEmpty)
+            Badge(smallSize: 10, backgroundColor: scheme.outline),
+          const SizedBox(width: 4),
+          AnimatedRotation(
+            turns: open ? 0.5 : 0,
+            duration: const Duration(milliseconds: 150),
+            child: Icon(Icons.expand_more, color: scheme.onSurfaceVariant),
           ),
-        ),
+        ],
       ),
+      onTap: onTap,
     );
   }
 }
