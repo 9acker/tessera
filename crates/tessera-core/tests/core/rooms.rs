@@ -72,3 +72,52 @@ async fn unread_mark_pin_and_low_priority() {
 
     assert!(tessera.set_room_favourite("!unknown:localhost", true).await.is_err());
 }
+
+/// After a gap (a limited sync, e.g. the phone woke up) that brought only a
+/// reaction, the chat list's last message is the one hidden in the gap, not
+/// the one before it.
+#[tokio::test]
+async fn last_message_behind_a_gap_is_found() {
+    use matrix_sdk::ruma::{EventId, UserId};
+    use matrix_sdk::test_utils::mocks::RoomMessagesResponseTemplate;
+
+    let (server, tessera, _dir) = logged_in().await;
+    let f = EventFactory::new().room(room_id()).sender(<&UserId>::try_from("@bob:localhost").unwrap());
+    let id = |s: &str| <&EventId>::try_from(s).unwrap().to_owned();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id()).add_timeline_event(f.text_msg("old").event_id(id("$1"))),
+        )
+        .await;
+
+    server
+        .mock_room_messages()
+        .match_from("gap")
+        .ok(RoomMessagesResponseTemplate::default()
+            .events(vec![f.text_msg("my reply").event_id(id("$reply"))]))
+        .mount()
+        .await;
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id())
+                .set_timeline_limited()
+                .set_timeline_prev_batch("gap")
+                .add_timeline_event(f.reaction(id("$reply"), "👍").event_id(id("$r"))),
+        )
+        .await;
+
+    let latest = tessera.client().latest_events().await.expect("latest events are on");
+    let mut value = latest.listen_and_subscribe_to_room(room_id()).await.unwrap().unwrap();
+    let found = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if value.get().await.event_id().as_deref() == Some(&*id("$reply")) {
+                return;
+            }
+            value.next().await;
+        }
+    })
+    .await;
+    assert!(found.is_ok(), "the last message stayed {:?}", value.get().await.event_id());
+}

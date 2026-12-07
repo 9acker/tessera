@@ -43,6 +43,12 @@ paths:
   messages, receipts, sync) sat on the dead connection until its 30 s timeout.
   Loading older messages retries by itself (2 s … 30 s), since a chat too short to
   scroll never asks again.
+- **Automatic back-pagination is on** (`build_client`): the chat list's last
+  message comes from the SDK's latest events, which stop at a gap and keep the
+  old value unless they may fill it in the background. A phone waking up got a
+  limited sync with only a reaction, and the list kept showing the message
+  before the user's reply. It only fills gaps that hide something (latest
+  event, receipts), no full history download.
 - **Opening a chat never spins forever**: `timeline()` gives up after 20 s (it
   once hung in the SDK's `build()`, cause unknown: no stack, the app was a
   Flatpak) and logs which SDK step waits; the chat then says so with "Try again".
