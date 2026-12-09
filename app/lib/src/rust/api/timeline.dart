@@ -8,7 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `quality`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `from`, `from`, `from`, `from`, `from`, `from`, `from`
 
 /// Turns and crops the photo at `path` (as chosen in the editor) into a new file
 /// in `dir`; returns its path. `quarter_turns` clockwise first, then the kept
@@ -56,6 +56,11 @@ abstract class ChatTimeline implements RustOpaqueInterface {
 
   /// Reloads the packs (they're cached while the chat is open).
   Future<List<ImagePack>> refreshPacks();
+
+  /// Messages of this chat stored on this device that contain every word of
+  /// `query` (case ignored), newest first. Only what this device has loaded
+  /// and could decrypt.
+  Future<List<SearchHit>> search({required String query});
 
   /// Sends the file at `path`. Photos lose location and camera metadata and get a
   /// thumbnail. Appears in the timeline at once; the upload continues in the
@@ -583,6 +588,47 @@ class RichSpan {
 }
 
 enum RowKind { dayDivider, readMarker, timelineStart, message }
+
+/// A message found by [`ChatTimeline::search`].
+class SearchHit {
+  /// The message's key in the timeline (its event ID).
+  final String key;
+  final String senderId;
+  final String senderName;
+
+  /// Milliseconds since the Unix epoch.
+  final BigInt timestamp;
+
+  /// The text around the first match, on one line.
+  final String snippet;
+
+  const SearchHit({
+    required this.key,
+    required this.senderId,
+    required this.senderName,
+    required this.timestamp,
+    required this.snippet,
+  });
+
+  @override
+  int get hashCode =>
+      key.hashCode ^
+      senderId.hashCode ^
+      senderName.hashCode ^
+      timestamp.hashCode ^
+      snippet.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SearchHit &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          senderId == other.senderId &&
+          senderName == other.senderName &&
+          timestamp == other.timestamp &&
+          snippet == other.snippet;
+}
 
 /// One list operation. `index` is used by insert/set/remove and is the new length
 /// for truncate; `items` holds the inserted items, if any.

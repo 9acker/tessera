@@ -753,6 +753,16 @@ class FakeTimeline implements ChatTimeline {
 
   final replyDetailsLoaded = <String>[];
 
+  /// What [search] finds; the queries asked are kept in [searches].
+  List<SearchHit> Function(String query) onSearch = (_) => const [];
+  final searches = <String>[];
+
+  @override
+  Future<List<SearchHit>> search({required String query}) async {
+    searches.add(query);
+    return onSearch(query);
+  }
+
   final forwarded = <({List<String> keys, String roomId})>[];
 
   @override

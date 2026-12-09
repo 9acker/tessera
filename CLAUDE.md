@@ -64,7 +64,7 @@ decision in exactly one file and add new ones there, not here.
 
 Done: login/restore, chat list (search, pin, low priority, read/unread),
 timeline (replies, edits, reactions, redactions, receipts, typing, jump to
-quote), media, photos/files/video/audio, galleries, forward/share/select,
+quote), search in a chat (on this device), media, photos/files/video/audio, galleries, forward/share/select,
 verification + recovery, image packs (incl. legacy) and custom reactions, new
 chats/groups/join/invites, notifications, UnifiedPush, chat info and profiles,
 settings (profile, sessions, notifications, appearance), calls (see

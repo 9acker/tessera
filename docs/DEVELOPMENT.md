@@ -14,6 +14,7 @@ crates/tessera-core  all Matrix logic, plain Rust, testable on its own
  ├─ rooms.rs         chat list (sliding sync room list)
  ├─ spaces.rs        joined spaces as chat list filters
  ├─ timeline.rs      messages, replies, edits, reactions, receipts, typing, sending
+ ├─ search.rs        searching a chat's messages stored on this device
  ├─ attachments.rs   photos and files: metadata stripping, thumbnails, saving
  ├─ directory.rs     people search, new chats and groups, joining, invitations
  ├─ security.rs      verification, recovery, key backup

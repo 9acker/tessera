@@ -18,6 +18,7 @@ pub mod packs;
 pub mod push;
 pub mod rich_text;
 pub mod rooms;
+pub mod search;
 pub mod secrets;
 pub mod security;
 pub mod session;

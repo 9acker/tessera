@@ -63,6 +63,14 @@ paths:
   sliding sync version from the login, so restoring builds the client without
   asking `/versions` (which failed offline and sent the user to the login screen);
   older files ask, and fall back to Synapse's version.
+- **Chat search is local** (`search.rs`): it reads the room's events from the
+  SDK's event cache store (`get_room_events`, SQLite, already decrypted, edits by
+  their sender applied, redacted ones dropped) and matches every word, case
+  ignored; newest first, at most 200. No server search (can't see encrypted
+  chats) and no full-text index (`experimental-search`/tantivy: a big dependency
+  for chats of a few thousand messages). A hit jumps like a reply's quote, but
+  pages back up to 1000 pages (it is in the local cache, so that's fast).
+  Ctrl+F opens it wherever the focus is; Escape/back closes it.
 - **Secrets in the OS keyring** (keyring-core per platform); `session.json` keeps
   only non-secret data, with a file fallback when no keyring exists.
 - **Encryption** via matrix-sdk; key backup download only after a decryption

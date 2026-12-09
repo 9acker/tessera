@@ -303,6 +303,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RichSpan> dco_decode_list_rich_span(dynamic raw);
 
   @protected
+  List<SearchHit> dco_decode_list_search_hit(dynamic raw);
+
+  @protected
   List<SpaceChildEntry> dco_decode_list_space_child_entry(dynamic raw);
 
   @protected
@@ -406,6 +409,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RowKind dco_decode_row_kind(dynamic raw);
+
+  @protected
+  SearchHit dco_decode_search_hit(dynamic raw);
 
   @protected
   SecurityInfo dco_decode_security_info(dynamic raw);
@@ -730,6 +736,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RichSpan> sse_decode_list_rich_span(SseDeserializer deserializer);
 
   @protected
+  List<SearchHit> sse_decode_list_search_hit(SseDeserializer deserializer);
+
+  @protected
   List<SpaceChildEntry> sse_decode_list_space_child_entry(
     SseDeserializer deserializer,
   );
@@ -849,6 +858,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RowKind sse_decode_row_kind(SseDeserializer deserializer);
+
+  @protected
+  SearchHit sse_decode_search_hit(SseDeserializer deserializer);
 
   @protected
   SecurityInfo sse_decode_security_info(SseDeserializer deserializer);
@@ -1239,6 +1251,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_rich_span(List<RichSpan> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_search_hit(
+    List<SearchHit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_space_child_entry(
     List<SpaceChildEntry> self,
     SseSerializer serializer,
@@ -1385,6 +1403,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_row_kind(RowKind self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_search_hit(SearchHit self, SseSerializer serializer);
 
   @protected
   void sse_encode_security_info(SecurityInfo self, SseSerializer serializer);

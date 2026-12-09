@@ -16,6 +16,7 @@ mod packs;
 mod push;
 mod recovery;
 mod rooms;
+mod search;
 mod session;
 mod spaces;
 mod timeline;

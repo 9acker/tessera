@@ -195,8 +195,8 @@ pub struct MessagePreview {
 pub struct RoomTimeline {
     timeline: Arc<Timeline>,
     own_user: OwnedUserId,
-    client: matrix_sdk::Client,
-    room_id: String,
+    pub(crate) client: matrix_sdk::Client,
+    pub(crate) room_id: String,
     /// Loading packs can hit the server (legacy packs aren't synced), so keep them
     /// for the life of the open chat; [`RoomTimeline::refresh_packs`] reloads.
     /// Read without waiting: sending must never wait for the server.
