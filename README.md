@@ -46,6 +46,9 @@ call, and the fun parts too, from stickers to your community's own emoji.
 
 - **Chat the way you're used to**: replies, edits, reactions, read receipts, typing
   indicators, formatted messages, mentions and spoilers.
+- **Search a chat**: find messages by their words, encrypted chats included. The
+  search runs on your device (your server can't read encrypted messages), so it
+  finds what your device has loaded.
 - **Custom emoji and stickers**: Tessera understands Matrix image packs (the new
   standard and the older `im.ponies` format), so the packs your communities already
   use just work. Type `:` and a name to find one, or open the picker.

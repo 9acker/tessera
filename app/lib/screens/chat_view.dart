@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
@@ -11,6 +12,7 @@ import '../state/share.dart';
 import '../state/timeline_controller.dart';
 import '../theme.dart';
 import '../widgets/avatar.dart';
+import '../widgets/chat_search.dart';
 import '../widgets/composer.dart';
 import '../widgets/image_viewer.dart';
 import '../widgets/message_bubble.dart';
@@ -73,6 +75,83 @@ class _ChatViewState extends State<ChatView> {
   Timer? _highlightTimer;
   bool _jumping = false;
 
+  /// Searching this chat's messages: the header is a search field and the
+  /// results lie over the messages.
+  bool _searching = false;
+  final _searchText = TextEditingController();
+  final _searchFocus = FocusNode();
+  Timer? _searchDebounce;
+  int _searchRun = 0;
+
+  /// What the search found; `null` while it runs.
+  List<SearchHit>? _hits;
+  String? _searchError;
+
+  void _openSearch() {
+    setState(() {
+      _selected.clear();
+      _searching = true;
+    });
+    _searchFocus.requestFocus();
+  }
+
+  void _closeSearch() {
+    _searchDebounce?.cancel();
+    _searchRun++;
+    _searchText.clear();
+    setState(() {
+      _searching = false;
+      _hits = null;
+      _searchError = null;
+    });
+  }
+
+  void _onSearchText() {
+    _searchDebounce?.cancel();
+    final query = _searchText.text.trim();
+    if (query.isEmpty) {
+      _searchRun++;
+      if (_hits != null || _searchError != null) {
+        setState(() {
+          _hits = null;
+          _searchError = null;
+        });
+      }
+      return;
+    }
+    _searchDebounce = Timer(
+      const Duration(milliseconds: 250),
+      () => _search(query),
+    );
+  }
+
+  Future<void> _search(String query) async {
+    final run = ++_searchRun;
+    setState(() {
+      _hits = null;
+      _searchError = null;
+    });
+    try {
+      final hits = await _c.search(query);
+      if (mounted && run == _searchRun) setState(() => _hits = hits);
+    } catch (e) {
+      if (mounted && run == _searchRun) setState(() => _searchError = '$e');
+    }
+  }
+
+  /// A search hit was tapped: back to the chat, scrolled to the message.
+  void _openHit(SearchHit hit) {
+    _closeSearch();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _jumpTo(
+        hit.key,
+        maxPages: _searchJumpPages,
+        notFound: 'Couldn’t find this message in the chat',
+      );
+    });
+  }
+
   /// Keys of the selected messages (to forward, share or copy them together).
   final _selected = <String>{};
 
@@ -116,6 +195,25 @@ class _ChatViewState extends State<ChatView> {
     super.initState();
     _open();
     _scroll.addListener(_maybeLoadOlder);
+    _searchText.addListener(_onSearchText);
+    HardwareKeyboard.instance.addHandler(_searchKey);
+  }
+
+  /// Ctrl+F (Cmd+F) opens the search wherever the focus is (after picking a
+  /// chat it's still in the list), unless something lies over the chat.
+  bool _searchKey(KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.keyF) {
+      return false;
+    }
+    final keys = HardwareKeyboard.instance;
+    if (!(keys.isControlPressed || keys.isMetaPressed) ||
+        keys.isShiftPressed ||
+        keys.isAltPressed) {
+      return false;
+    }
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    _openSearch();
+    return true;
   }
 
   void _open() {
@@ -132,6 +230,7 @@ class _ChatViewState extends State<ChatView> {
       _c
         ..removeListener(_onChange)
         ..dispose();
+      if (_searching) _closeSearch();
       _open();
     }
   }
@@ -145,6 +244,10 @@ class _ChatViewState extends State<ChatView> {
       ..dispose();
     _scroll.dispose();
     _highlightTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_searchKey);
+    _searchDebounce?.cancel();
+    _searchText.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -152,14 +255,22 @@ class _ChatViewState extends State<ChatView> {
   /// quoted message (30 each).
   static const _jumpPages = 30;
 
-  /// Scrolls to the message [key] (a reply's original) and lights it up,
-  /// loading older messages until it's there.
-  Future<void> _jumpTo(String key) async {
+  /// A search hit was found on this device, so it is in the local cache:
+  /// look much further back for it.
+  static const _searchJumpPages = 1000;
+
+  /// Scrolls to the message [key] (a reply's original, a search hit) and
+  /// lights it up, loading older messages until it's there.
+  Future<void> _jumpTo(
+    String key, {
+    int maxPages = _jumpPages,
+    String notFound = 'Couldn’t find the original message',
+  }) async {
     if (_jumping) return;
     _jumping = true;
     try {
       var pages = 0;
-      for (var step = 0; step < 400 && mounted; step++) {
+      for (var step = 0; step < 400 + 2 * maxPages && mounted; step++) {
         final anchor = _anchors[key];
         if (anchor != null && anchor.mounted) {
           await Scrollable.ensureVisible(
@@ -187,10 +298,13 @@ class _ChatViewState extends State<ChatView> {
           older = shown.isEmpty || index < shown.reduce(min);
         }
         if (older && pos.pixels >= pos.maxScrollExtent) {
-          if (index >= 0 || _c.reachedStart || pages >= _jumpPages) break;
+          if (index >= 0 || _c.reachedStart || pages >= maxPages) break;
           pages++;
           await _c.loadOlder();
           if (_c.olderFailed) break;
+        } else if (index < 0) {
+          // Not loaded yet: straight to the oldest end, to load more.
+          _scroll.jumpTo(pos.maxScrollExtent);
         } else {
           final by = pos.viewportDimension * 0.8;
           _scroll.jumpTo(
@@ -204,9 +318,8 @@ class _ChatViewState extends State<ChatView> {
         await WidgetsBinding.instance.endOfFrame;
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Couldn’t find the original message')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(notFound)));
       }
     } finally {
       _jumping = false;
@@ -339,98 +452,160 @@ class _ChatViewState extends State<ChatView> {
     final room = widget.room;
     final selecting = _selected.isNotEmpty;
     return PopScope(
-      // Back ends the selection first.
-      canPop: !selecting,
+      // Back ends the selection or the search first.
+      canPop: !selecting && !_searching,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(_selected.clear);
+        if (didPop) return;
+        if (selecting) {
+          setState(_selected.clear);
+        } else if (_searching) {
+          _closeSearch();
+        }
       },
-      child: Scaffold(
-        appBar: selecting
-            ? _selectionBar(context)
-            : AppBar(
-                automaticallyImplyLeading: widget.showBack,
-                titleSpacing: widget.showBack ? 0 : 16,
-                title: InkWell(
-                  key: const ValueKey('chat-header'),
-                  onTap: _openInfo,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Row(
-                    children: [
-                      InitialsAvatar(
-                        name: room.name,
-                        seed: room.id,
-                        size: 36,
-                        image: room.avatarUrl,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          room.name.isEmpty ? 'Unnamed chat' : room.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+      child: CallbackShortcuts(
+        bindings: {
+          if (_searching)
+            const SingleActivator(LogicalKeyboardKey.escape): _closeSearch,
+        },
+        child: Scaffold(
+          appBar: selecting
+              ? _selectionBar(context)
+              : _searching
+              ? _searchBar(context)
+              : AppBar(
+                  automaticallyImplyLeading: widget.showBack,
+                  titleSpacing: widget.showBack ? 0 : 16,
+                  title: InkWell(
+                    key: const ValueKey('chat-header'),
+                    onTap: _openInfo,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Row(
+                      children: [
+                        InitialsAvatar(
+                          name: room.name,
+                          seed: room.id,
+                          size: 36,
+                          image: room.avatarUrl,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            room.name.isEmpty ? 'Unnamed chat' : room.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                actions: [
-                  if (room.callParticipants > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilledButton.icon(
-                        key: const ValueKey('join-call'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF2E7D32),
-                          // The theme's buttons are full width.
-                          minimumSize: const Size(0, 40),
+                  actions: [
+                    IconButton(
+                      key: const ValueKey('chat-search-open'),
+                      tooltip: 'Search this chat',
+                      onPressed: _openSearch,
+                      icon: const Icon(Icons.search),
+                    ),
+                    if (room.callParticipants > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilledButton.icon(
+                          key: const ValueKey('join-call'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF2E7D32),
+                            // The theme's buttons are full width.
+                            minimumSize: const Size(0, 40),
+                          ),
+                          onPressed: () => _call(video: true),
+                          icon: const Icon(Icons.call),
+                          label: Text('Join · ${room.callParticipants}'),
                         ),
+                      )
+                    else if (!room.isInvite) ...[
+                      IconButton(
+                        key: const ValueKey('voice-call'),
+                        tooltip: 'Voice call',
+                        onPressed: () => _call(video: false),
+                        icon: const Icon(Icons.call_outlined),
+                      ),
+                      IconButton(
+                        key: const ValueKey('video-call'),
+                        tooltip: 'Video call',
                         onPressed: () => _call(video: true),
-                        icon: const Icon(Icons.call),
-                        label: Text('Join · ${room.callParticipants}'),
+                        icon: const Icon(Icons.videocam_outlined),
                       ),
-                    )
-                  else if (!room.isInvite) ...[
-                    IconButton(
-                      key: const ValueKey('voice-call'),
-                      tooltip: 'Voice call',
-                      onPressed: () => _call(video: false),
-                      icon: const Icon(Icons.call_outlined),
-                    ),
-                    IconButton(
-                      key: const ValueKey('video-call'),
-                      tooltip: 'Video call',
-                      onPressed: () => _call(video: true),
-                      icon: const Icon(Icons.videocam_outlined),
-                    ),
-                    const SizedBox(width: 4),
+                      const SizedBox(width: 4),
+                    ],
                   ],
-                ],
-                shape: Border(
-                  bottom: BorderSide(
-                    color: theme.dividerColor.withValues(alpha: 0.4),
+                  shape: Border(
+                    bottom: BorderSide(
+                      color: theme.dividerColor.withValues(alpha: 0.4),
+                    ),
                   ),
                 ),
-              ),
-        backgroundColor: TesseraColors.of(context).chatBackground,
-        body: Column(
-          children: [
-            Expanded(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _Grid(TesseraColors.of(context).chatGrid),
-                  child: RepaintBoundary(child: _messages(context)),
+          backgroundColor: TesseraColors.of(context).chatBackground,
+          body: Column(
+            children: [
+              Expanded(
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: _Grid(TesseraColors.of(context).chatGrid),
+                          child: RepaintBoundary(child: _messages(context)),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: ListenableBuilder(
+                        listenable: _searchText,
+                        builder: (context, _) =>
+                            _searching && _searchText.text.trim().isNotEmpty
+                            ? ChatSearchResults(
+                                query: _searchText.text,
+                                hits: _hits,
+                                error: _searchError,
+                                onOpen: _openHit,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            Composer(
-              controller: _c,
-              shared: widget.shared?.roomId == widget.room.id
-                  ? widget.shared
-                  : null,
-            ),
-          ],
+              // Kept (with its draft) while searching, just not shown.
+              Visibility(
+                visible: !_searching,
+                maintainState: true,
+                child: Composer(
+                  controller: _c,
+                  shared: widget.shared?.roomId == widget.room.id
+                      ? widget.shared
+                      : null,
+                ),
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  /// The header while searching: a search field, back closes it.
+  PreferredSizeWidget _searchBar(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppBar(
+      leading: IconButton(
+        key: const ValueKey('chat-search-close'),
+        tooltip: 'Close search',
+        onPressed: _closeSearch,
+        icon: const Icon(Icons.arrow_back),
+      ),
+      titleSpacing: 0,
+      title: ChatSearchField(controller: _searchText, focus: _searchFocus),
+      shape: Border(
+        bottom: BorderSide(color: theme.dividerColor.withValues(alpha: 0.4)),
       ),
     );
   }

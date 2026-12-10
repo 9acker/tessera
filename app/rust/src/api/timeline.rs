@@ -212,6 +212,39 @@ impl ChatTimeline {
         let inner = self.inner.clone();
         on_runtime(async move { inner.load_reply_details(&key).await }).await
     }
+
+    /// Messages of this chat stored on this device that contain every word of
+    /// `query` (case ignored), newest first. Only what this device has loaded
+    /// and could decrypt.
+    pub async fn search(&self, query: String) -> Result<Vec<SearchHit>> {
+        let inner = self.inner.clone();
+        let hits = on_runtime(async move { inner.search(&query).await }).await?;
+        Ok(hits.into_iter().map(SearchHit::from).collect())
+    }
+}
+
+/// A message found by [`ChatTimeline::search`].
+pub struct SearchHit {
+    /// The message's key in the timeline (its event ID).
+    pub key: String,
+    pub sender_id: String,
+    pub sender_name: String,
+    /// Milliseconds since the Unix epoch.
+    pub timestamp: u64,
+    /// The text around the first match, on one line.
+    pub snippet: String,
+}
+
+impl From<tessera_core::search::SearchHit> for SearchHit {
+    fn from(h: tessera_core::search::SearchHit) -> Self {
+        Self {
+            key: h.key,
+            sender_id: h.sender_id,
+            sender_name: h.sender_name,
+            timestamp: h.timestamp,
+            snippet: h.snippet,
+        }
+    }
 }
 
 pub enum ChangeOp {

@@ -470,6 +470,11 @@ class TimelineController extends ChangeNotifier {
 
   Future<void> delete(ChatMessage m) async => _timeline?.delete(key: m.key);
 
+  /// Messages of this chat on this device containing every word of [query],
+  /// newest first (see `ChatTimeline.search`).
+  Future<List<SearchHit>> search(String query) async =>
+      await _timeline?.search(query: query) ?? const [];
+
   Future<void> markRead() async {
     try {
       await _timeline?.markRead();
