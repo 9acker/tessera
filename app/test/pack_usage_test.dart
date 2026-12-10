@@ -36,11 +36,11 @@ void main() {
 
     final first = PackUsage(file: file);
     first.used(b);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await first.saved;
     expect(await file.exists(), isTrue, reason: 'saved right away');
 
     final second = PackUsage(file: file);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await second.loaded;
     expect(second.lastUsed(b), isNotNull);
     expect(second.lastUsed(a), isNull);
   });
@@ -62,10 +62,10 @@ void main() {
     expect(recent.take(2), [cat, 'e10']);
     expect(recent.length, PackUsage.maxRecentEmoji);
     expect(recent.where((e) => e == 'e10').length, 1);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await first.saved;
 
     final second = PackUsage(file: file);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await second.loaded;
     expect(second.recentEmoji(), recent);
     expect(second.lastUsed(b), isNotNull, reason: 'packs still load');
     expect(second.snapshot().keys, [packKey(b)]);

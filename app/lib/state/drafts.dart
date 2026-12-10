@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'save_file.dart';
+
 /// Makes [Drafts] available below it (above the navigator, like media).
 class DraftsScope extends InheritedWidget {
   const DraftsScope({super.key, required this.drafts, required super.child});
@@ -90,8 +92,7 @@ class Drafts {
     final f = file;
     if (f == null || _closed) return;
     try {
-      await f.parent.create(recursive: true);
-      await f.writeAsString(data);
+      await saveFile(f, data);
     } catch (e) {
       debugPrint('drafts: could not save: $e');
     }
