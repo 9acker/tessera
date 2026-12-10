@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'save_file.dart';
+
 /// Settings for this device only (not synced to the account), kept in a small
 /// file in the account folder, so signing out removes them with it.
 class DeviceSettings extends ChangeNotifier {
@@ -54,8 +56,8 @@ class DeviceSettings extends ChangeNotifier {
     final f = file;
     if (f == null || _closed) return;
     try {
-      f.parent.createSync(recursive: true);
-      f.writeAsStringSync(
+      saveFileSync(
+        f,
         jsonEncode({'notifications': _notifications, 'spaceRail': _spaceRail}),
       );
     } catch (e) {

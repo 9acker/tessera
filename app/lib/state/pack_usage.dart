@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/timeline.dart';
+import 'save_file.dart';
 
 /// Identifies a pack across reloads.
 String packKey(ImagePack p) => '${p.roomId}|${p.stateKey}|${p.name}';
@@ -28,8 +29,14 @@ class PackUsageScope extends InheritedWidget {
 /// the rest of it). Local only: there's no standard for syncing this.
 class PackUsage extends ChangeNotifier {
   PackUsage({this.file}) {
-    _load();
+    _loading = _load();
   }
+
+  late final Future<void> _loading;
+
+  /// Completes when the file has been read.
+  @visibleForTesting
+  Future<void> get loaded => _loading;
 
   /// `null` keeps it in memory only.
   final File? file;
@@ -46,7 +53,14 @@ class PackUsage extends ChangeNotifier {
 
   /// Saves run one after another, so an older one can't overwrite a newer one.
   Future<void> _saving = Future.value();
+
+  /// A save is queued and hasn't started yet; later changes ride along.
+  bool _savePending = false;
   bool _closed = false;
+
+  /// Completes when the saves queued so far are done.
+  @visibleForTesting
+  Future<void> get saved => _saving;
 
   /// Stops saving (on sign-out, so the deleted account folder isn't recreated).
   void close() => _closed = true;
@@ -59,7 +73,7 @@ class PackUsage extends ChangeNotifier {
   void used(ImagePack p) {
     _lastUsed[packKey(p)] = DateTime.now().millisecondsSinceEpoch;
     notifyListeners();
-    _saving = _saving.then((_) => _save());
+    _queueSave();
   }
 
   /// A frozen copy, for orderings that shouldn't shift while on screen.
@@ -79,7 +93,7 @@ class PackUsage extends ChangeNotifier {
       _recentEmoji.removeRange(maxRecentEmoji, _recentEmoji.length);
     }
     notifyListeners();
-    _saving = _saving.then((_) => _save());
+    _queueSave();
   }
 
   /// Recently used emoji keys, most recent first (a copy).
@@ -129,14 +143,20 @@ class PackUsage extends ChangeNotifier {
     }
   }
 
+  void _queueSave() {
+    if (_savePending) return;
+    _savePending = true;
+    _saving = _saving.then((_) {
+      _savePending = false;
+      return _save();
+    });
+  }
+
   Future<void> _save() async {
     final f = file;
     if (f == null || _closed) return;
     try {
-      await f.parent.create(recursive: true);
-      await f.writeAsString(
-        jsonEncode({..._lastUsed, _emojiField: _recentEmoji}),
-      );
+      await saveFile(f, jsonEncode({..._lastUsed, _emojiField: _recentEmoji}));
     } catch (e) {
       debugPrint('pack usage: could not save ${f.path}: $e');
     }
