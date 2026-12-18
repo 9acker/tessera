@@ -23,8 +23,9 @@ class ChatImages extends InheritedWidget {
   bool updateShouldNotify(ChatImages oldWidget) => false;
 }
 
-/// Full-screen photo [m] with pinch/scroll zoom; the chat's other photos are a
-/// swipe, a mouse wheel turn or an arrow key away. Loads originals, not
+/// Full-screen photo [m], zoomed by pinch, double tap/click, Ctrl+wheel, the
+/// zoom buttons or +/−/0; the chat's other photos are a swipe, a mouse wheel
+/// turn or an arrow key away. Loads originals, not
 /// thumbnails (a big one on mobile data only if the user agrees; else the
 /// largest thumbnail).
 Future<void> openImageViewer(BuildContext context, ChatMessage m) async {
@@ -82,12 +83,30 @@ class _ImageViewer extends StatefulWidget {
   State<_ImageViewer> createState() => _ImageViewerState();
 }
 
-class _ImageViewerState extends State<_ImageViewer> {
+class _ImageViewerState extends State<_ImageViewer>
+    with SingleTickerProviderStateMixin {
   late final _pages = PageController(initialPage: widget.initial);
   late int _index = widget.initial;
 
+  /// Each page's zoom and pan, made when the page is first shown.
+  final _transforms = <int, TransformationController>{};
+
+  /// Animates the current page's zoom (double tap, buttons, keys).
+  late final _zoom = AnimationController(vsync: this, duration: _turn);
+  Animation<Matrix4>? _zoomAnimation;
+
+  /// Size of the area the photos are shown in.
+  Size _viewport = Size.zero;
+
   /// Zoomed in: dragging pans the photo instead of turning the page.
   bool _zoomed = false;
+
+  /// Fingers on the screen: with two or more it's a pinch, so the pages stay
+  /// put (otherwise a pinch that starts a little sideways turns the page).
+  int _pointers = 0;
+
+  static const _maxScale = 6.0;
+  static const _doubleTapScale = 2.5;
 
   /// Last page turn by mouse wheel: one notch turns one page, however many
   /// scroll events it sends.
@@ -96,10 +115,84 @@ class _ImageViewerState extends State<_ImageViewer> {
   static const _turn = Duration(milliseconds: 220);
 
   @override
+  void initState() {
+    super.initState();
+    _zoom.addListener(() {
+      final a = _zoomAnimation;
+      if (a != null) _transformOf(_index).value = a.value;
+    });
+  }
+
+  @override
   void dispose() {
+    _zoom.dispose();
+    for (final t in _transforms.values) {
+      t.dispose();
+    }
     _pages.dispose();
     super.dispose();
   }
+
+  TransformationController _transformOf(int i) =>
+      _transforms.putIfAbsent(i, () {
+        final t = TransformationController();
+        t.addListener(() {
+          if (i != _index) return;
+          final zoomed = t.value.getMaxScaleOnAxis() > 1.01;
+          if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+        });
+        return t;
+      });
+
+  void _animateZoom(Matrix4 target) {
+    _zoomAnimation = Matrix4Tween(
+      begin: _transformOf(_index).value,
+      end: target,
+    ).animate(CurvedAnimation(parent: _zoom, curve: Curves.easeOutCubic));
+    _zoom.forward(from: 0);
+  }
+
+  /// Zoom to [scale] (1 = whole photo) keeping the photo point under [focus]
+  /// (a point in the viewport; its centre if null) where it is, as far as the
+  /// photo's edges allow.
+  void _zoomTo(double scale, [Offset? focus]) {
+    final s = scale.clamp(1.0, _maxScale);
+    if (s <= 1.0) return _animateZoom(Matrix4.identity());
+    final t = _transformOf(_index);
+    final at = focus ?? _viewport.center(Offset.zero);
+    final scene = t.toScene(at);
+    final w = _viewport.width, h = _viewport.height;
+    final dx = (at.dx - scene.dx * s).clamp(w - w * s, 0.0);
+    final dy = (at.dy - scene.dy * s).clamp(h - h * s, 0.0);
+    _animateZoom(
+      Matrix4.identity()
+        ..translateByDouble(dx, dy, 0, 1)
+        ..scaleByDouble(s, s, 1, 1),
+    );
+  }
+
+  void _zoomBy(double factor) =>
+      _zoomTo(_transformOf(_index).value.getMaxScaleOnAxis() * factor);
+
+  void _pointerGone(PointerEvent e) {
+    if (e.kind != PointerDeviceKind.touch || _pointers == 0) return;
+    setState(() => _pointers--);
+  }
+
+  /// A new photo starts whole; the one left behind too, for coming back.
+  void _pageChanged(int i) {
+    _zoom.stop();
+    _zoomAnimation = null;
+    _transforms[_index]?.value = Matrix4.identity();
+    setState(() {
+      _index = i;
+      _zoomed = false;
+    });
+  }
+
+  /// Double tap/click: in at [at], or back to the whole photo.
+  void _toggleZoom(Offset at) =>
+      _zoomTo(_zoomed ? 1 : _doubleTapScale, _zoomed ? null : at);
 
   void _go(int delta) {
     final target = _index + delta;
@@ -114,6 +207,14 @@ class _ImageViewerState extends State<_ImageViewer> {
         _go(-1);
       case LogicalKeyboardKey.arrowRight || LogicalKeyboardKey.pageDown:
         _go(1);
+      case LogicalKeyboardKey.equal ||
+          LogicalKeyboardKey.add ||
+          LogicalKeyboardKey.numpadAdd:
+        _zoomBy(1.5);
+      case LogicalKeyboardKey.minus || LogicalKeyboardKey.numpadSubtract:
+        _zoomBy(1 / 1.5);
+      case LogicalKeyboardKey.digit0 || LogicalKeyboardKey.numpad0:
+        _zoomTo(1);
       case LogicalKeyboardKey.escape when event is KeyDownEvent:
         Navigator.of(context).maybePop();
       default:
@@ -122,11 +223,11 @@ class _ImageViewerState extends State<_ImageViewer> {
     return KeyEventResult.handled;
   }
 
-  /// Mouse wheel: down/right = next photo, up/left = previous; with Ctrl it
-  /// zooms (left to the [InteractiveViewer]).
+  /// Mouse wheel: down/right = next photo, up/left = previous; with Ctrl, or
+  /// once zoomed in, it zooms (left to the [InteractiveViewer]).
   void _onWheel(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
-    if (HardwareKeyboard.instance.isControlPressed) return;
+    if (_zoomed || HardwareKeyboard.instance.isControlPressed) return;
     final d = event.scrollDelta.dy != 0
         ? event.scrollDelta.dy
         : event.scrollDelta.dx;
@@ -171,27 +272,53 @@ class _ImageViewerState extends State<_ImageViewer> {
                   ),
               ],
             ),
-            actions: [SaveMediaButton(key: ValueKey(m.key), message: m)],
+            actions: [
+              if (buttons) ...[
+                IconButton(
+                  tooltip: 'Zoom out',
+                  onPressed: _zoomed ? () => _zoomBy(1 / 1.5) : null,
+                  icon: const Icon(Icons.zoom_out),
+                ),
+                IconButton(
+                  tooltip: 'Zoom in',
+                  onPressed: () => _zoomBy(1.5),
+                  icon: const Icon(Icons.zoom_in),
+                ),
+              ],
+              SaveMediaButton(key: ValueKey(m.key), message: m),
+            ],
           ),
           body: Stack(
             children: [
-              PageView.builder(
-                controller: _pages,
-                physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
-                itemCount: images.length,
-                onPageChanged: (i) => setState(() {
-                  _index = i;
-                  _zoomed = false;
-                }),
-                itemBuilder: (context, i) => _Photo(
-                  key: ValueKey(images[i].key),
-                  message: images[i],
-                  original: widget.original(images[i]),
-                  onWheel: _onWheel,
-                  onZoomed: (z) {
-                    if (z != _zoomed) setState(() => _zoomed = z);
-                  },
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  _viewport = constraints.biggest;
+                  return Listener(
+                    onPointerDown: (e) {
+                      if (e.kind != PointerDeviceKind.touch) return;
+                      setState(() => _pointers++);
+                    },
+                    onPointerUp: _pointerGone,
+                    onPointerCancel: _pointerGone,
+                    child: PageView.builder(
+                      controller: _pages,
+                      physics: _zoomed || _pointers > 1
+                          ? const NeverScrollableScrollPhysics()
+                          : null,
+                      itemCount: images.length,
+                      onPageChanged: _pageChanged,
+                      itemBuilder: (context, i) => _Photo(
+                        key: ValueKey(images[i].key),
+                        message: images[i],
+                        original: widget.original(images[i]),
+                        transform: _transformOf(i),
+                        maxScale: _maxScale,
+                        onWheel: _onWheel,
+                        onDoubleTap: _toggleZoom,
+                      ),
+                    ),
+                  );
+                },
               ),
               if (buttons && _index > 0)
                 _Arrow(
@@ -247,62 +374,51 @@ class _Arrow extends StatelessWidget {
   );
 }
 
-/// One page: a zoomable photo.
-class _Photo extends StatefulWidget {
+/// One page: a zoomable photo; its zoom lives in [transform], owned by the
+/// viewer (for its buttons and keys).
+class _Photo extends StatelessWidget {
   const _Photo({
     super.key,
     required this.message,
     required this.original,
+    required this.transform,
+    required this.maxScale,
     required this.onWheel,
-    required this.onZoomed,
+    required this.onDoubleTap,
   });
 
   final ChatMessage message;
   final bool original;
+  final TransformationController transform;
+  final double maxScale;
   final void Function(PointerSignalEvent) onWheel;
-  final void Function(bool zoomed) onZoomed;
 
-  @override
-  State<_Photo> createState() => _PhotoState();
-}
-
-class _PhotoState extends State<_Photo> {
-  final _transform = TransformationController();
-
-  @override
-  void initState() {
-    super.initState();
-    _transform.addListener(
-      () => widget.onZoomed(_transform.value.getMaxScaleOnAxis() > 1.01),
-    );
-  }
-
-  @override
-  void dispose() {
-    _transform.dispose();
-    super.dispose();
-  }
+  /// Where the second tap went down, in the page's (= viewport's) coordinates.
+  final void Function(Offset at) onDoubleTap;
 
   @override
   Widget build(BuildContext context) {
-    final m = widget.message;
+    final m = message;
     final media = m.media!;
-    final handle = widget.original ? media : (m.thumbnail ?? media);
-    return InteractiveViewer(
-      transformationController: _transform,
-      maxScale: 6,
-      // Inside the viewer, so the wheel reaches this first and can turn the
-      // page before the viewer zooms.
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerSignal: widget.onWheel,
-        child: Center(
-          child: MxcImage(
-            handle: handle,
-            maxSize: widget.original ? null : 800,
-            fit: BoxFit.contain,
-            semanticLabel: m.text,
-            placeholder: const Center(child: CircularProgressIndicator()),
+    final handle = original ? media : (m.thumbnail ?? media);
+    return GestureDetector(
+      onDoubleTapDown: (d) => onDoubleTap(d.localPosition),
+      child: InteractiveViewer(
+        transformationController: transform,
+        maxScale: maxScale,
+        // Inside the viewer, so the wheel reaches this first and can turn the
+        // page before the viewer zooms.
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerSignal: onWheel,
+          child: Center(
+            child: MxcImage(
+              handle: handle,
+              maxSize: original ? null : 800,
+              fit: BoxFit.contain,
+              semanticLabel: m.text,
+              placeholder: const Center(child: CircularProgressIndicator()),
+            ),
           ),
         ),
       ),
