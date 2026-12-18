@@ -62,8 +62,12 @@ paths:
   MSC4274 `m.gallery`).
 - **Image viewer** (`widgets/image_viewer.dart`): pages through the chat's
   loaded photos (`ChatImages` above the timeline; videos not included), by swipe,
-  mouse wheel (Ctrl+wheel zooms), ←/→ and arrow buttons on desktops. Paging is off
-  while zoomed in. On mobile data only the tapped photo asks for its original;
+  mouse wheel, ←/→ and arrow buttons on desktops. Zoom (up to 6×): pinch, double
+  tap/click (2.5× at that spot, again = whole photo), Ctrl+wheel, +/−/0, and
+  zoom buttons in the app bar on desktops; each page's `TransformationController`
+  is the viewer's. While zoomed in, paging is off and the plain wheel zooms; with
+  two fingers down paging is off too (a pinch must never turn the page). A photo
+  left behind is whole again. On mobile data only the tapped photo asks for its original;
   the others load their original only if that needs no asking (< 5 MB), else the
   800 px thumbnail.
 - **Forwarding** (`RoomTimeline::forward`) sends the original content (as last

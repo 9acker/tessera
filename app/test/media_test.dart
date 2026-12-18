@@ -155,6 +155,61 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
+    testWidgets('photos zoom by double tap, buttons and keys', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await open(tester, [
+        msg(r'$1', 'one.jpg', kind: MessageKind.image, media: 'mxc://x/1'),
+        msg(r'$2', 'two.jpg', kind: MessageKind.image, media: 'mxc://x/2'),
+      ]);
+      await settle(tester);
+      await tester.tap(imageWithLabel('one.jpg'));
+      await settle(tester);
+      await settle(tester);
+      double scale() => tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer).first)
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      expect(scale(), 1);
+
+      final center = tester.getCenter(find.byType(PageView));
+      await tester.tapAt(center);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(center);
+      await settle(tester);
+      expect(scale(), closeTo(2.5, 0.01));
+
+      // Zoomed in, the wheel zooms instead of turning the page.
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(center));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 40)));
+      await settle(tester);
+      expect(find.text('1 / 2'), findsOneWidget);
+      expect(scale(), lessThan(2.5));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit0);
+      await settle(tester);
+      expect(scale(), 1);
+
+      await tester.tap(find.byTooltip('Zoom in'));
+      await settle(tester);
+      expect(scale(), closeTo(1.5, 0.01));
+      await tester.tap(find.byTooltip('Zoom out'));
+      await settle(tester);
+      expect(scale(), 1);
+
+      // A photo left zoomed in is whole again when coming back.
+      await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+      await settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await settle(tester);
+      expect(find.text('2 / 2'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await settle(tester);
+      expect(scale(), 1);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('stickers load animated, without a bubble', (tester) async {
       await open(tester, [
         msg(
