@@ -36,6 +36,13 @@ void registerLicenses() {
         entry['text'] as String,
       );
     }
+    // The bundled emoji font (lib/emoji_font.dart; Linux only).
+    if (defaultTargetPlatform == TargetPlatform.linux) {
+      yield LicenseEntryWithLineBreaks(
+        const ['Noto Color Emoji'],
+        await rootBundle.loadString('assets/fonts/OFL-1.1-NotoColorEmoji.txt'),
+      );
+    }
   });
 }
 

@@ -86,6 +86,10 @@ flutter:
   # (scripts/licenses writes both). Flutter adds the Dart packages' itself.
   assets:
     - assets/licenses/
+    # Noto Color Emoji (COLRv1) for Linux, where the system's emoji font is
+    # often a monochrome or outdated one (lib/emoji_font.dart).
+    - path: assets/fonts/
+      platforms: [linux]
 
   # To add assets to your application, add an assets section, like this:
   # assets:

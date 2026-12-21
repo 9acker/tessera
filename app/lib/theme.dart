@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'emoji_font.dart';
+
 /// Lapis blue: the default accent. The user can pick any other in Settings.
 const defaultAccent = Color(0xFF2F4FA8);
 
@@ -97,10 +99,12 @@ ThemeData buildTheme(Brightness brightness, {Color accent = defaultAccent}) {
   final labelLarge = ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
+    fontFamilyFallback: emojiFontFallback,
   ).textTheme.labelLarge!;
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
+    fontFamilyFallback: emojiFontFallback,
     visualDensity: VisualDensity.standard,
     extensions: [colors],
     inputDecorationTheme: InputDecorationTheme(

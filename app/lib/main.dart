@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player_media_kit/video_player_media_kit.dart';
 
 import 'app.dart';
+import 'emoji_font.dart';
 import 'perf.dart';
 import 'src/rust/frb_generated.dart';
 import 'state/accounts.dart';
@@ -15,6 +16,7 @@ import 'widgets/about.dart';
 Future<void> main(List<String> args) async {
   Perf.appStart; // start the clock
   WidgetsFlutterBinding.ensureInitialized();
+  final emojiFont = loadEmojiFont();
   await RustLib.init();
   Perf.mark('rust ready', Perf.appStart);
   final accounts = await Accounts.open(appearance: await Appearance.open());
@@ -30,6 +32,7 @@ Future<void> main(List<String> args) async {
   // Windows opens them in the system player (PlayerPlatform.inApp).
   VideoPlayerMediaKit.ensureInitialized(linux: true);
   registerLicenses();
+  await emojiFont;
   Perf.watchFrames();
   runApp(TesseraApp(accounts: accounts));
   SharedFiles.start();
