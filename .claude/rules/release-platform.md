@@ -42,12 +42,16 @@ paths:
   (`scripts/licenses`, cargo-about; CI checks it's current). Releases carry the
   Flatpak's GPL/LGPL library sources (`scripts/ci/third-party-sources`). New
   dependencies must be GPL-3.0-compatible.
-- **Emoji font on Linux**: the system's emoji fallback is luck (Symbola, monochrome
-  Noto Emoji, …), so Linux bundles Noto Color Emoji COLRv1 (`app/assets/fonts/`,
-  asset `platforms: [linux]`, OFL on the licenses page) and puts it first in the
-  theme's `fontFamilyFallback` (`lib/emoji_font.dart`). Other platforms keep their
-  system emoji (Android has Noto already). Update it from googlefonts/noto-emoji
-  `2D/fonts/Noto-COLRv1.ttf` (now v2026-09-24, Unicode 18).
+- **Emoji font on Linux**: Flutter's Linux text fallback (Ubuntu, Adwaita Sans,
+  Cantarell, DejaVu Sans, …) draws many emoji in black and white, the system's
+  fallback after it is luck. So Linux bundles Noto Color Emoji COLRv1
+  (`app/assets/fonts/`, asset `platforms: [linux]`, OFL on the licenses page,
+  made by `scripts/emoji-font TAG`) and the theme's `fontFamilyFallback`
+  (`lib/emoji_font.dart`) puts it first; that list replaces Flutter's, so it
+  repeats it. The emoji file has no cmap entries for text characters (space,
+  digits, `#`, `*`, ©, ®, ™: with them, digits and spaces turned into emoji
+  glyphs); keycaps come from an 8 KB keycap-only font after the text fonts.
+  Other platforms keep their system emoji (Android has Noto already).
 - **App icon** (a speech bubble laid as a mosaic; on a dark rounded square for
   Android/iOS/macOS, free-standing on Linux/Windows) is defined as geometry in
   `scripts/make-icons`, which writes the Flatpak SVG, Android's adaptive vector

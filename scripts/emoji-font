@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Writes the Linux emoji fonts in app/assets/fonts/ from Noto Color Emoji
+# (COLRv1) of googlefonts/noto-emoji (see lib/emoji_font.dart):
+#   Noto-COLRv1.ttf          the font without character mappings for text
+#                            characters (space, digits, # * © ® ™), so it can
+#                            come before the text fonts without taking their
+#                            digits;
+#   Noto-COLRv1-keycaps.ttf  only the keycaps (1️⃣ #️⃣ *️⃣), which need those
+#                            characters; it comes after the text fonts.
+# Usage: scripts/emoji-font [TAG]   (a noto-emoji release tag)
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+tag=${1:-v2026-09-24-unicode18_0}
+work="$root/target/emoji-font"
+out="$root/app/assets/fonts"
+mkdir -p "$work" "$out"
+
+curl -sfL -o "$work/Noto-COLRv1.ttf" \
+  "https://raw.githubusercontent.com/googlefonts/noto-emoji/$tag/2D/fonts/Noto-COLRv1.ttf"
+curl -sfL -o "$out/OFL-1.1-NotoColorEmoji.txt" \
+  "https://raw.githubusercontent.com/googlefonts/noto-emoji/$tag/LICENSE"
+
+"$root/scripts/dev" bash -c "
+set -e
+[ -x '$work/venv/bin/python' ] || { python3 -m venv '$work/venv' && '$work/venv/bin/pip' install -q fonttools; }
+cd '$work'
+venv/bin/pyftsubset Noto-COLRv1.ttf --output-file='$out/Noto-COLRv1-keycaps.ttf' \
+  --unicodes=U+0023,U+002A,U+0030-0039,U+FE0F,U+20E3 --layout-features='*' --no-hinting
+venv/bin/python -I - Noto-COLRv1.ttf '$out/Noto-COLRv1.ttf' <<'EOF'
+import sys
+from fontTools.ttLib import TTFont
+src, dst = sys.argv[1:3]
+text = {0x20, 0x23, 0x2A, *range(0x30, 0x3A), 0xA9, 0xAE, 0x2122}
+font = TTFont(src)
+for table in font['cmap'].tables:
+    for cp in text:
+        table.cmap.pop(cp, None)
+font.save(dst)
+EOF
+"
+ls -l "$out"
