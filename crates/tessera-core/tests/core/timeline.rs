@@ -260,6 +260,37 @@ async fn sent_messages_show_up_immediately_and_then_as_sent() {
 }
 
 #[tokio::test]
+async fn mentions_are_pills_and_notify() {
+    let (server, tessera, _dir) = logged_in().await;
+    let f = factory();
+    server
+        .sync_room(
+            tessera.client(),
+            JoinedRoomBuilder::new(room_id()).add_state_event(f.member(alice()).display_name("Alice")),
+        )
+        .await;
+    let href = format!("https://matrix.to/#/{}", alice());
+    server
+        .mock_room_send()
+        .body_matches_partial_json(json!({
+            "body": "hi Alice",
+            "formatted_body": format!(r#"hi <a href="{href}">Alice</a>"#),
+            "m.mentions": { "user_ids": [alice()] },
+        }))
+        .ok(ev("$m"))
+        .expect(1)
+        .mount()
+        .await;
+
+    let timeline = Arc::new(tessera.timeline(ROOM).await.unwrap());
+    let mut watched = Watched::start(timeline.clone());
+    timeline.send_text("hi @Alice", None).await.unwrap();
+    watched
+        .until("sent", |e| e.iter().any(|e| body(e) == "hi Alice" && e.send_state == SendState::Sent))
+        .await;
+}
+
+#[tokio::test]
 async fn rejected_messages_are_marked_failed() {
     let (server, tessera, _dir) = logged_in().await;
     server.sync_room(tessera.client(), JoinedRoomBuilder::new(room_id())).await;

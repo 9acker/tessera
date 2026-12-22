@@ -5,10 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
 import 'package:tessera/screens/profile_screen.dart';
+import 'package:tessera/src/rust/api/members.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
 import 'package:tessera/widgets/animated_frames.dart';
+import 'package:tessera/widgets/composer.dart';
 import 'package:tessera/widgets/mxc_image.dart';
 import 'package:tessera/widgets/emoji_picker.dart';
 import 'package:tessera/widgets/rich_message.dart';
@@ -267,6 +269,96 @@ void main() {
       await tester.tap(find.text('Custom'));
       await settle(tester);
       expect(find.textContaining('No custom emoji yet'), findsOneWidget);
+    });
+  });
+
+  group('mention completion', () {
+    void members(Role ownRole) => rust.client.members = [
+      Member(
+        userId: '@alice:example.org',
+        displayName: 'Alice',
+        role: ownRole,
+        invited: false,
+      ),
+      const Member(
+        userId: '@bob:example.org',
+        displayName: 'Bob Lee',
+        role: Role.member,
+        invited: false,
+      ),
+      const Member(
+        userId: '@kim1:example.org',
+        displayName: 'Kim',
+        role: Role.member,
+        invited: false,
+      ),
+      const Member(
+        userId: '@kim2:other.org',
+        displayName: 'Kim',
+        role: Role.member,
+        invited: false,
+      ),
+    ];
+
+    testWidgets('@ suggests members and inserts their name', (tester) async {
+      members(Role.member);
+      final t = await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, 'hi @b');
+      await settle(tester);
+      expect(find.text('Bob Lee'), findsOneWidget);
+      expect(find.text('Alice'), findsNothing, reason: 'not the user');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(field(tester).text, 'hi @Bob Lee ');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settle(tester);
+      expect(t.sent.single.body, 'hi @Bob Lee');
+    });
+
+    testWidgets('a name two members share is inserted as the user ID', (
+      tester,
+    ) async {
+      members(Role.member);
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, '@ki');
+      await settle(tester);
+      expect(find.text('Kim'), findsNWidgets(2));
+      await tester.tap(find.text('Kim').last);
+      await settle(tester);
+      expect(field(tester).text, '@kim2:other.org ');
+    });
+
+    testWidgets('@room is offered to moderators only', (tester) async {
+      members(Role.member);
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, '@ro');
+      await settle(tester);
+      expect(find.text('@room · everyone'), findsNothing);
+    });
+
+    testWidgets('@room for moderators', (tester) async {
+      members(Role.moderator);
+      await chat(tester, [msg(r'$1', 'hello')]);
+      await tester.enterText(composer, '@ro');
+      await settle(tester);
+      await tester.tap(find.text('@room · everyone'));
+      await settle(tester);
+      expect(field(tester).text, '@room ');
+    });
+
+    test('editing gives mentions their @ back', () {
+      final m = msg(
+        r'$1',
+        'hi Bob Lee and Bob Lee',
+        rich: [
+          paragraph([
+            span('hi '),
+            span('Bob Lee', mention: '@bob:example.org'),
+            span(' and Bob Lee'),
+          ]),
+        ],
+      );
+      expect(editableText(m.message!), 'hi @Bob Lee and Bob Lee');
     });
   });
 

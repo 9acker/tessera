@@ -12,8 +12,10 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use eyeball_im::VectorDiff;
 use futures_util::StreamExt;
+use matrix_sdk::RoomMemberships;
 use matrix_sdk::room::edit::EditedContent;
 use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
+use matrix_sdk::ruma::events::Mentions;
 use matrix_sdk::ruma::events::room::message::{
     MessageFormat, MessageType, RoomMessageEventContent, RoomMessageEventContentWithoutRelation,
     TextMessageEventContent,
@@ -402,15 +404,18 @@ impl RoomTimeline {
 
     /// Sends a Markdown message, optionally as a reply to the event with `reply_to` key.
     /// `:shortcode:`s of the user's custom emoji become inline emoji.
+    /// `@Name`s of members and user IDs become mentions.
     pub async fn send_text(&self, body: &str, reply_to: Option<&str>) -> Result<()> {
-        let message = self.compose(body).await;
+        let (message, mentions) = self.compose(body).await;
         match reply_to.map(event_id_of).transpose()? {
             Some(event_id) => {
-                let content = RoomMessageEventContentWithoutRelation::new(message);
+                // The SDK adds the replied-to sender to the mentions.
+                let content = RoomMessageEventContentWithoutRelation::new(message).add_mentions(mentions);
                 self.timeline.send_reply(content, event_id).await?;
             }
             None => {
-                self.timeline.send(RoomMessageEventContent::new(message).into()).await?;
+                let content = RoomMessageEventContent::new(message).add_mentions(mentions);
+                self.timeline.send(content.into()).await?;
             }
         }
         Ok(())
@@ -602,7 +607,7 @@ impl RoomTimeline {
         Ok(())
     }
 
-    async fn compose(&self, body: &str) -> MessageType {
+    async fn compose(&self, body: &str) -> (MessageType, Mentions) {
         // Without packs (or if loading fails) the message just has no custom emoji.
         // Loading may hang on a slow network; the message mustn't (its local echo
         // shows only once it's handed to the send queue).
@@ -615,12 +620,40 @@ impl RoomTimeline {
                 .unwrap_or_default(),
             None => Vec::new(),
         };
-        compose::compose_text(body, &compose::emote_table(&packs))
+        let people = if body.contains('@') { self.people().await } else { compose::People::default() };
+        compose::compose_text(body, &compose::emote_table(&packs), &people)
+    }
+
+    /// Who can be mentioned: the members known on this device (the composer's
+    /// suggestions load them all), else, briefly, from the server.
+    async fn people(&self) -> compose::People {
+        let room = self.timeline.room();
+        let memberships = RoomMemberships::JOIN | RoomMemberships::INVITE;
+        let mut members = room.members_no_sync(memberships).await.unwrap_or_default();
+        if members.is_empty()
+            && let Ok(Ok(loaded)) = tokio::time::timeout(PACKS_WAIT, room.members(memberships)).await
+        {
+            members = loaded;
+        }
+        let may_mention_room = room
+            .get_member_no_sync(room.own_user_id())
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|me| me.can_trigger_room_notification());
+        compose::People {
+            members: members
+                .iter()
+                .map(|m| (m.user_id().to_string(), m.display_name().map(str::to_owned)))
+                .collect(),
+            may_mention_room,
+        }
     }
 
     /// Replaces the text of an own message.
     pub async fn edit_text(&self, key: &str, body: &str) -> Result<()> {
-        let content = RoomMessageEventContentWithoutRelation::new(self.compose(body).await);
+        let (message, mentions) = self.compose(body).await;
+        let content = RoomMessageEventContentWithoutRelation::new(message).add_mentions(mentions);
         self.timeline.edit(&item_id(key), EditedContent::RoomMessage(content)).await?;
         Ok(())
     }

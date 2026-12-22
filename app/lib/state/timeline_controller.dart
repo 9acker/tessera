@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:material_ui/material_ui.dart';
 
 import '../src/rust/api/client.dart';
+import '../src/rust/api/members.dart';
 import '../perf.dart';
 import '../src/rust/api/timeline.dart';
 import 'files.dart';
@@ -245,6 +246,76 @@ class TimelineController extends ChangeNotifier {
           });
     return hits.take(limit).toList();
   }
+
+  /// The chat's members, for `@` completion: loaded when first asked for
+  /// (that also puts them where sending finds them, to turn `@Name`s into
+  /// mentions).
+  List<Member>? members;
+  bool _membersLoading = false;
+
+  void loadMembers() {
+    if (members != null || _membersLoading) return;
+    _membersLoading = true;
+    client
+        .roomMembers(roomId: roomId)
+        .then((m) {
+          if (_disposed) return;
+          members = m;
+          _notify();
+        })
+        .catchError((Object e) => debugPrint('members: $e'))
+        .whenComplete(() => _membersLoading = false);
+  }
+
+  /// The user may notify everyone with `@room` (moderators and up, by the
+  /// usual power levels; the server enforces the real ones).
+  bool get mayMentionRoom {
+    final own = client.userId();
+    final me = members?.where((m) => m.userId == own).firstOrNull;
+    return me != null && me.role != Role.member;
+  }
+
+  /// Members (not the user) matching [query] for `@` completion: name start
+  /// first, then ID start, then a word of the name, then the rest.
+  List<Member> suggestPeople(String query, {int limit = 6}) {
+    final own = client.userId();
+    final q = query.toLowerCase();
+    int? rank(Member m) {
+      final name = (m.displayName ?? '').toLowerCase();
+      final id = m.userId.substring(1).toLowerCase();
+      if (name.startsWith(q)) return 0;
+      if (id.startsWith(q)) return 1;
+      if (name.split(' ').any((w) => w.startsWith(q))) return 2;
+      if (name.contains(q) || id.contains(q)) return 3;
+      return null;
+    }
+
+    final hits =
+        [
+          for (final m in members ?? const <Member>[])
+            if (m.userId != own)
+              if (rank(m) case final r?) (r, m),
+        ]..sort((a, b) {
+          final r = a.$1.compareTo(b.$1);
+          return r != 0 ? r : mentionText(a.$2).compareTo(mentionText(b.$2));
+        });
+    return [for (final (_, m) in hits.take(limit)) m];
+  }
+
+  /// What the composer inserts for [m]: `@Name`, or the user ID when there's no
+  /// name or someone else has the same one (sending turns either into a
+  /// mention).
+  String mentionText(Member m) {
+    final name = m.displayName?.trim() ?? '';
+    final shared =
+        members?.where((o) => o.displayName?.trim() == name).length ?? 0;
+    return name.isEmpty || shared > 1 ? m.userId : '@$name';
+  }
+
+  /// The `@Name`s the composer shows as mentions.
+  Set<String> get mentionNames => {
+    for (final m in members ?? const <Member>[]) mentionText(m),
+  };
 
   Future<void> sendSticker(PackItem sticker) async =>
       _timeline?.sendSticker(sticker: sticker);

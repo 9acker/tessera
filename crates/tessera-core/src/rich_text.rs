@@ -187,7 +187,7 @@ fn find_url_start(s: &str) -> Option<usize> {
 
 /// A Matrix user ID written out: `@localpart:server.name[:port]`, not inside a
 /// word (so `me@mail.org` stays an address). Returns its start and length.
-fn find_user_id(s: &str) -> Option<(usize, usize)> {
+pub(crate) fn find_user_id(s: &str) -> Option<(usize, usize)> {
     let bytes = s.as_bytes();
     let mut from = 0;
     while let Some(i) = s[from..].find('@').map(|i| i + from) {
