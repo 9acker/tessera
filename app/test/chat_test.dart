@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -544,6 +546,40 @@ void main() {
       await tester.tap(find.text('Close'));
       await settle(tester);
       expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('on desktops text is selected right in the bubble', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      setWindow(tester, const Size(800, 800));
+      await home(tester);
+      await openFamily(tester, [msg(r'$1', 'call me at 555 0123')]);
+      final text = find.text('call me at 555 0123', findRichText: true);
+      final box = tester.getRect(text);
+
+      // A mouse drag from the start to the middle selects part of it.
+      final drag = await tester.startGesture(
+        box.centerLeft + const Offset(1, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await drag.moveTo(box.center);
+      await tester.pump();
+      await drag.up();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // A right click opens the message menu, with the selection to copy.
+      await tester.tapAt(
+        box.centerLeft + const Offset(4, 0),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await settle(tester);
+      expect(find.text('Copy selection'), findsOneWidget);
+      expect(find.text('Copy text'), findsOneWidget);
+      expect(find.text('Select text'), findsNothing, reason: 'not needed');
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets("others' messages cannot be edited or deleted", (tester) async {

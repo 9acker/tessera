@@ -3,7 +3,7 @@
 //! Formatted messages (`formatted_body`, Matrix's HTML subset) are sanitized and
 //! flattened; plain messages get their links detected. Custom emoji
 //! (`<img data-mx-emoticon>`) become emote spans and mentions (`matrix.to` links to
-//! users) become mention spans.
+//! users, or user IDs written out as `@alice:example.org`) become mention spans.
 
 use ruma_html::{Html, NodeData, NodeRef, SanitizerConfig};
 
@@ -113,41 +113,114 @@ fn is_emoji_joiner(c: char) -> bool {
 
 fn parse_plain(body: &str) -> Vec<RichBlock> {
     let mut spans = Vec::new();
-    for (text, link) in linkify(body) {
-        spans.push(RichSpan { text, link, ..Default::default() });
+    for (text, target) in linkify(body) {
+        spans.push(RichSpan { text, ..target.styled() });
     }
     vec![RichBlock { spans, ..Default::default() }]
 }
 
-/// Splits text into runs, marking `http(s)://` URLs as links.
-fn linkify(text: &str) -> Vec<(String, Option<String>)> {
+/// What a run of plain text points at.
+#[derive(Clone, Copy)]
+enum Target<'a> {
+    Nothing,
+    Url(&'a str),
+    User(&'a str),
+}
+
+impl Target<'_> {
+    fn styled(self) -> RichSpan {
+        match self {
+            Target::Nothing => RichSpan::default(),
+            Target::Url(url) => RichSpan { link: Some(url.to_owned()), ..Default::default() },
+            Target::User(id) => RichSpan { mention: Some(id.to_owned()), ..Default::default() },
+        }
+    }
+}
+
+/// Splits text into runs, marking `http(s)://` URLs as links and user IDs
+/// (`@alice:example.org`) as mentions.
+fn linkify(text: &str) -> Vec<(String, Target<'_>)> {
     let mut out = Vec::new();
     let mut rest = text;
-    while let Some(start) = find_url_start(rest) {
+    while let Some((start, len, user)) = next_target(rest) {
         let (before, from) = rest.split_at(start);
-        let end = from.find(char::is_whitespace).unwrap_or(from.len());
-        let mut url = &from[..end];
-        // Trailing punctuation usually belongs to the sentence, not the URL.
-        while let Some(last) = url.chars().last()
-            && (".,;:!?'\"".contains(last) || (last == ')' && !url.contains('(')))
-        {
-            url = &url[..url.len() - last.len_utf8()];
-        }
+        let found = &from[..len];
         if !before.is_empty() {
-            out.push((before.to_owned(), None));
+            out.push((before.to_owned(), Target::Nothing));
         }
-        out.push((url.to_owned(), Some(url.to_owned())));
-        rest = &from[url.len()..];
+        out.push((found.to_owned(), if user { Target::User(found) } else { Target::Url(found) }));
+        rest = &from[len..];
     }
     if !rest.is_empty() {
-        out.push((rest.to_owned(), None));
+        out.push((rest.to_owned(), Target::Nothing));
     }
     out
+}
+
+/// The first URL or user ID in `s`: its start, length and whether it's a user.
+fn next_target(s: &str) -> Option<(usize, usize, bool)> {
+    let url = find_url_start(s).map(|start| (start, url_len(&s[start..]), false));
+    let user = find_user_id(s).map(|(start, len)| (start, len, true));
+    match (url, user) {
+        // A user ID inside a URL (`https://matrix.to/#/@a:b`) belongs to the URL.
+        (Some(u), Some(m)) => Some(if m.0 < u.0 { m } else { u }),
+        (u, m) => u.or(m),
+    }
+}
+
+fn url_len(from: &str) -> usize {
+    let end = from.find(char::is_whitespace).unwrap_or(from.len());
+    let mut url = &from[..end];
+    // Trailing punctuation usually belongs to the sentence, not the URL.
+    while let Some(last) = url.chars().last()
+        && (".,;:!?'\"".contains(last) || (last == ')' && !url.contains('(')))
+    {
+        url = &url[..url.len() - last.len_utf8()];
+    }
+    url.len()
 }
 
 fn find_url_start(s: &str) -> Option<usize> {
     let lower = s.to_ascii_lowercase();
     [lower.find("https://"), lower.find("http://")].into_iter().flatten().min()
+}
+
+/// A Matrix user ID written out: `@localpart:server.name[:port]`, not inside a
+/// word (so `me@mail.org` stays an address). Returns its start and length.
+fn find_user_id(s: &str) -> Option<(usize, usize)> {
+    let bytes = s.as_bytes();
+    let mut from = 0;
+    while let Some(i) = s[from..].find('@').map(|i| i + from) {
+        from = i + 1;
+        if i > 0 && (bytes[i - 1].is_ascii_alphanumeric() || b"._-/+=".contains(&bytes[i - 1])) {
+            continue;
+        }
+        let local =
+            bytes[i + 1..].iter().take_while(|b| b.is_ascii_alphanumeric() || b"._=-/+".contains(b)).count();
+        let colon = i + 1 + local;
+        if local == 0 || bytes.get(colon) != Some(&b':') {
+            continue;
+        }
+        let mut host =
+            bytes[colon + 1..].iter().take_while(|b| b.is_ascii_alphanumeric() || b".-".contains(b)).count();
+        // The sentence's full stop or dash isn't part of the server name.
+        while host > 0 && b".-".contains(&bytes[colon + host]) {
+            host -= 1;
+        }
+        let name = &s[colon + 1..colon + 1 + host];
+        // A dotted name (or IPv4 address), or `localhost`.
+        if name.is_empty() || !(name.contains('.') || name == "localhost") {
+            continue;
+        }
+        let mut end = colon + 1 + host;
+        let port =
+            bytes[end..].strip_prefix(b":").map(|r| r.iter().take_while(|b| b.is_ascii_digit()).count());
+        if let Some(digits @ 1..=5) = port {
+            end += 1 + digits;
+        }
+        return Some((i, end - i));
+    }
+    None
 }
 
 // --- HTML -------------------------------------------------------------------------
@@ -216,8 +289,15 @@ impl Walker {
             self.push(RichSpan { text, ..style.clone() });
             return;
         }
-        for (run, link) in linkify(&text) {
-            self.push(RichSpan { text: run, link, ..style.clone() });
+        let in_mention = style.mention.is_some();
+        for (run, target) in linkify(&text) {
+            let mut span = RichSpan { text: run, ..style.clone() };
+            match target {
+                Target::Url(url) => span.link = Some(url.to_owned()),
+                Target::User(id) if !in_mention => span.mention = Some(id.to_owned()),
+                _ => {}
+            }
+            self.push(span);
         }
     }
 
@@ -431,6 +511,35 @@ mod tests {
         let links: Vec<_> = blocks[0].spans.iter().filter_map(|s| s.link.as_deref()).collect();
         assert_eq!(links, ["https://example.org/a_(b)", "http://x.y"]);
         assert_eq!(texts(&blocks), ["see https://example.org/a_(b). and http://x.y, ok"]);
+    }
+
+    #[test]
+    fn plain_user_ids_are_mentions() {
+        let blocks =
+            parse("hi @alice:example.org. mail me@mail.org or @bob:localhost:8448, not @x or @y:z", None);
+        let mentions: Vec<_> = blocks[0]
+            .spans
+            .iter()
+            .filter_map(|s| s.mention.as_deref().map(|m| (s.text.as_str(), m)))
+            .collect();
+        assert_eq!(
+            mentions,
+            [("@alice:example.org", "@alice:example.org"), ("@bob:localhost:8448", "@bob:localhost:8448")]
+        );
+        assert_eq!(
+            texts(&blocks),
+            ["hi @alice:example.org. mail me@mail.org or @bob:localhost:8448, not @x or @y:z"]
+        );
+        // In a URL the user ID is part of the link.
+        let blocks = parse("https://matrix.to/#/@alice:example.org", None);
+        assert_eq!(blocks[0].spans.len(), 1);
+        assert!(blocks[0].spans[0].link.is_some() && blocks[0].spans[0].mention.is_none());
+        // In formatted text, too, but not inside a link.
+        let blocks =
+            parse("", Some(r#"<b>@carol:example.org</b> <a href="https://x.org">@dan:example.org</a>"#));
+        let carol = blocks[0].spans.iter().find(|s| s.text == "@carol:example.org").unwrap();
+        assert!(carol.bold && carol.mention.as_deref() == Some("@carol:example.org"));
+        assert!(blocks[0].spans.iter().all(|s| s.text != "@dan:example.org" || s.mention.is_none()));
     }
 
     #[test]

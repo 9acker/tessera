@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tessera/app.dart';
+import 'package:tessera/screens/profile_screen.dart';
 import 'package:tessera/src/rust/api/timeline.dart';
 import 'package:tessera/state/accounts.dart';
 import 'package:tessera/state/session.dart';
@@ -123,6 +125,32 @@ void main() {
       final link = spanWith(tester, 'example.org');
       (link.recognizer! as TapGestureRecognizer).onTap!();
       expect(opened, ['https://example.org']);
+    });
+
+    testWidgets('on desktops a click on a mention opens the profile', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      await chat(tester, [
+        msg(
+          r'$1',
+          '@alice:example.org',
+          rich: [
+            paragraph([
+              span('@alice:example.org', mention: '@alice:example.org'),
+            ]),
+          ],
+        ),
+      ]);
+      await tester.tap(
+        find.text('@alice:example.org', findRichText: true),
+        kind: PointerDeviceKind.mouse,
+      );
+      // The bubble waits whether a double tap (a ❤️) follows.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileScreen), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('spoilers stay hidden until tapped', (tester) async {
