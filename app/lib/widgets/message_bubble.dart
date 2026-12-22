@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show SelectedContent;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -96,6 +101,15 @@ bool canShare(ChatMessage m) => switch (m.kind) {
   _ => false,
 };
 
+/// Desktops select message text with the mouse at any time. Phones keep the
+/// long press for the menu, whose "Select text" makes the bubble selectable.
+bool get selectWithMouse => switch (defaultTargetPlatform) {
+  TargetPlatform.linux ||
+  TargetPlatform.macOS ||
+  TargetPlatform.windows => true,
+  _ => false,
+};
+
 /// One message. [first] / [last] say where it sits in a run of messages from the
 /// same sender, which decides the name, avatar and corner rounding.
 class MessageBubble extends StatelessWidget {
@@ -181,29 +195,33 @@ class MessageBubble extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (showSender && !own && first)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: _UserTap(
-                userId: m.senderId,
-                onOpen: actions.onOpenUser,
-                child: Text(
-                  m.senderName,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: InitialsAvatar.colorFor(m.senderId),
-                    fontWeight: FontWeight.w700,
+            SelectionContainer.disabled(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: _UserTap(
+                  userId: m.senderId,
+                  onOpen: actions.onOpenUser,
+                  child: Text(
+                    m.senderName,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: InitialsAvatar.colorFor(m.senderId),
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
             ),
           if (head.reply != null)
-            _Quote(head.reply!, own: own, onTap: actions.onOpenReply),
+            SelectionContainer.disabled(
+              child: _Quote(head.reply!, own: own, onTap: actions.onOpenReply),
+            ),
           if (gallery case final items?)
             _Captioned(
               caption: head.caption,
               style: TextStyle(color: onBubble, fontSize: 15, height: 1.35),
               child: _Gallery(
                 items: items,
-                onMenu: (item, at) => _showMenu(context, at, item),
+                onMenu: (item, at) => _showMenu(context, at, of: item),
               ),
             )
           else
@@ -214,11 +232,13 @@ class MessageBubble extends StatelessWidget {
               openUser: actions.onOpenUser,
             ),
           const SizedBox(height: 2),
-          _Meta(
-            message: m,
-            timestamp: timestamp,
-            color: onBubble.withValues(alpha: 0.6),
-            read: readByOthers,
+          SelectionContainer.disabled(
+            child: _Meta(
+              message: m,
+              timestamp: timestamp,
+              color: onBubble.withValues(alpha: 0.6),
+              read: readByOthers,
+            ),
           ),
         ],
       ),
@@ -231,6 +251,8 @@ class MessageBubble extends StatelessWidget {
     }
 
     final reactions = gallery == null ? m.reactions : _mergedReactions();
+    // A gallery's photos have menus of their own.
+    final selectable = gallery == null && !isMedia;
 
     final avatarSlot = showSender && !own
         ? SizedBox(
@@ -270,13 +292,25 @@ class MessageBubble extends StatelessWidget {
                   ? CrossAxisAlignment.end
                   : CrossAxisAlignment.start,
               children: [
-                GestureDetector(
-                  onLongPress: () => _showMenu(context, null),
-                  onSecondaryTapDown: (d) =>
-                      _showMenu(context, d.globalPosition),
-                  onDoubleTap: () => actions.onReact(head, '❤️'),
-                  child: bubble,
-                ),
+                if (selectable)
+                  _BubbleSelection(
+                    onMenu: (at, selection, selectText) => _showMenu(
+                      context,
+                      at,
+                      selection: selection,
+                      selectText: selectText,
+                    ),
+                    onDoubleTap: () => actions.onReact(head, '❤️'),
+                    child: bubble,
+                  )
+                else
+                  GestureDetector(
+                    onLongPress: () => _showMenu(context, null),
+                    onSecondaryTapDown: (d) =>
+                        _showMenu(context, d.globalPosition),
+                    onDoubleTap: () => actions.onReact(head, '❤️'),
+                    child: bubble,
+                  ),
                 if (reactions.isNotEmpty)
                   _Reactions(
                     reactions: reactions,
@@ -361,11 +395,15 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  /// [selection] is the text selected in the bubble, [selectText] makes it
+  /// selectable (phones).
   Future<void> _showMenu(
     BuildContext context,
-    Offset? at, [
+    Offset? at, {
     ChatMessage? of,
-  ]) async {
+    String? selection,
+    VoidCallback? selectText,
+  }) async {
     final m = of ?? gallery?.first ?? message;
     if (m.kind == MessageKind.deleted) return;
     final items =
@@ -377,6 +415,13 @@ class MessageBubble extends StatelessWidget {
               run: () => actions.onReply(m),
               danger: false,
             ),
+          if (selection != null && selection.isNotEmpty)
+            (
+              label: 'Copy selection',
+              icon: Icons.content_copy,
+              run: () => Clipboard.setData(ClipboardData(text: selection)),
+              danger: false,
+            ),
           if (m.text.isNotEmpty && m.kind != MessageKind.undecryptable)
             (
               label: 'Copy text',
@@ -384,11 +429,13 @@ class MessageBubble extends StatelessWidget {
               run: () => Clipboard.setData(ClipboardData(text: m.text)),
               danger: false,
             ),
-          if (m.text.isNotEmpty && m.kind != MessageKind.undecryptable)
+          if (selectText != null &&
+              m.text.isNotEmpty &&
+              m.kind != MessageKind.undecryptable)
             (
               label: 'Select text',
               icon: Icons.text_fields,
-              run: () => showSelectText(context, m, ownUserId: ownUserId),
+              run: selectText,
               danger: false,
             ),
           if (actions.onForward != null && canForward(m))
@@ -558,6 +605,121 @@ class MessageBubble extends StatelessWidget {
   }
 }
 
+/// A bubble's gestures, and its text selection.
+///
+/// With a mouse the text is always selectable (drag, double click for a word,
+/// Ctrl+C), and a right click opens the message menu, which then offers to copy
+/// what is selected. On phones a long press opens the menu; its "Select text"
+/// makes the bubble selectable in place, all of it selected, with handles and
+/// the system's copy toolbar, until a tap elsewhere.
+class _BubbleSelection extends StatefulWidget {
+  const _BubbleSelection({
+    required this.onMenu,
+    required this.onDoubleTap,
+    required this.child,
+  });
+
+  /// Opens the menu at a right click's position (null: long press), with the
+  /// selected text, and a way to start selecting (phones).
+  final void Function(Offset? at, String? selection, VoidCallback? selectText)
+  onMenu;
+  final VoidCallback onDoubleTap;
+  final Widget child;
+
+  @override
+  State<_BubbleSelection> createState() => _BubbleSelectionState();
+}
+
+class _BubbleSelectionState extends State<_BubbleSelection> {
+  final _area = GlobalKey<SelectionAreaState>();
+  String? _selection;
+
+  /// Phones: the bubble is selectable right now.
+  bool _selecting = false;
+
+  Timer? _selectAll;
+
+  @override
+  void dispose() {
+    _selectAll?.cancel();
+    super.dispose();
+  }
+
+  void _startSelecting() {
+    setState(() => _selecting = true);
+    // The text registers as selectable at the end of the frame that builds
+    // the area (nested containers in microtasks): select it all after that.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _selectAll = Timer(Duration.zero, () {
+        if (!mounted || !_selecting) return;
+        _area.currentState?.selectableRegion.selectAll(
+          SelectionChangedCause.toolbar,
+        );
+      });
+    });
+  }
+
+  void _stopSelecting() {
+    if (!_selecting || !mounted) return;
+    setState(() => _selecting = false);
+    _selection = null;
+  }
+
+  void _changed(SelectedContent? c) {
+    final had = _selection?.isNotEmpty ?? false;
+    _selection = c?.plainText;
+    // A tap in the text (or Copy) leaves nothing selected: done.
+    if (_selecting && had && (_selection?.isEmpty ?? true)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _stopSelecting());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (selectWithMouse) {
+      return GestureDetector(
+        onLongPress: () => widget.onMenu(null, _selection, null),
+        onDoubleTap: widget.onDoubleTap,
+        child: Listener(
+          // On pointer down: the selection may collapse once the click lands.
+          onPointerDown: (e) {
+            if (e.kind == PointerDeviceKind.mouse &&
+                e.buttons & kSecondaryMouseButton != 0) {
+              widget.onMenu(e.position, _selection, null);
+            }
+          },
+          child: SelectionArea(
+            onSelectionChanged: (c) => _selection = c?.plainText,
+            // The message menu takes the place of the text toolbar.
+            contextMenuBuilder: (_, _) => const SizedBox.shrink(),
+            child: widget.child,
+          ),
+        ),
+      );
+    }
+    if (!_selecting) {
+      return GestureDetector(
+        onLongPress: () => widget.onMenu(null, null, _startSelecting),
+        // A mouse on a phone or tablet.
+        onSecondaryTapDown: (d) =>
+            widget.onMenu(d.globalPosition, null, _startSelecting),
+        onDoubleTap: widget.onDoubleTap,
+        child: widget.child,
+      );
+    }
+    // Handles and toolbar belong to the same tap region group.
+    return TapRegion(
+      groupId: SelectableRegion,
+      onTapOutside: (_) => _stopSelecting(),
+      child: SelectionArea(
+        key: _area,
+        onSelectionChanged: _changed,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 /// Opens [userId]'s profile on tap, with a pointer cursor.
 class _UserTap extends StatelessWidget {
   const _UserTap({
@@ -605,7 +767,7 @@ class _Body extends StatelessWidget {
     switch (m.kind) {
       case MessageKind.text:
       case MessageKind.notice:
-        // Not selectable: selection would swallow the long-press that opens the menu.
+        // Selectable through [_BubbleSelection].
         return RichMessage(
           blocks: m.rich,
           jumbo: m.jumbo,
@@ -1354,6 +1516,13 @@ class _SwipeToReplyState extends State<SwipeToReply>
     final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
+      // A mouse drag selects text instead.
+      supportedDevices: const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.trackpad,
+      },
       onHorizontalDragStart: _start,
       onHorizontalDragUpdate: _update,
       onHorizontalDragEnd: _end,
@@ -1401,41 +1570,4 @@ class _SwipeToReplyState extends State<SwipeToReply>
       ),
     );
   }
-}
-
-/// Shows [m]'s text in a dialog where any part of it can be selected and
-/// copied: in the timeline a long press opens the actions, and a drag scrolls.
-Future<void> showSelectText(
-  BuildContext context,
-  ChatMessage m, {
-  String? ownUserId,
-}) {
-  final style = Theme.of(context).textTheme.bodyLarge!;
-  return showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Select text'),
-      content: SingleChildScrollView(
-        child: SelectionArea(
-          key: const ValueKey('select-text'),
-          child: m.rich.isEmpty
-              ? Text(m.text, style: style)
-              : RichMessage(blocks: m.rich, ownUserId: ownUserId, style: style),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: m.text));
-            Navigator.of(ctx).pop();
-          },
-          child: const Text('Copy all'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Close'),
-        ),
-      ],
-    ),
-  );
 }

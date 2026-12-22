@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -525,25 +527,83 @@ void main() {
       expect(text(), isEmpty);
     });
 
-    testWidgets('parts of a message can be selected', (tester) async {
+    testWidgets('on phones Select text selects in the bubble', (tester) async {
       setWindow(tester, const Size(400, 800));
       await home(tester);
       await openFamily(tester, [msg(r'$1', 'call me at 555 0123')]);
       await tester.longPress(find.text('call me at 555 0123'));
       await settle(tester);
+      expect(find.byType(SelectionArea), findsNothing);
       await tester.tap(find.text('Select text'));
       await settle(tester);
-      expect(find.byKey(const ValueKey('select-text')), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.text('call me at 555 0123', findRichText: true),
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Close'));
-      await settle(tester);
+      expect(find.byType(SelectionArea), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
+
+      // All of it is selected, with the system's toolbar to copy it.
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.tap(find.text('Copy'));
+      await settle(tester);
+      expect(copied, 'call me at 555 0123');
+      expect(find.byType(SelectionArea), findsNothing, reason: 'done');
+
+      // A tap elsewhere ends selecting too.
+      await tester.longPress(find.text('call me at 555 0123'));
+      await settle(tester);
+      await tester.tap(find.text('Select text'));
+      await settle(tester);
+      expect(find.byType(SelectionArea), findsOneWidget);
+      await tester.tapAt(const Offset(200, 120));
+      await settle(tester);
+      expect(find.byType(SelectionArea), findsNothing);
+    });
+
+    testWidgets('on desktops text is selected right in the bubble', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      setWindow(tester, const Size(800, 800));
+      await home(tester);
+      await openFamily(tester, [msg(r'$1', 'call me at 555 0123')]);
+      final text = find.text('call me at 555 0123', findRichText: true);
+      final box = tester.getRect(text);
+
+      // A mouse drag from the start to the middle selects part of it.
+      final drag = await tester.startGesture(
+        box.centerLeft + const Offset(1, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      await drag.moveTo(box.center);
+      await tester.pump();
+      await drag.up();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // A right click opens the message menu, with the selection to copy.
+      await tester.tapAt(
+        box.centerLeft + const Offset(4, 0),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await settle(tester);
+      expect(find.text('Copy selection'), findsOneWidget);
+      expect(find.text('Copy text'), findsOneWidget);
+      expect(find.text('Select text'), findsNothing, reason: 'not needed');
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets("others' messages cannot be edited or deleted", (tester) async {

@@ -45,7 +45,8 @@ call, and the fun parts too, from stickers to your community's own emoji.
 </table>
 
 - **Chat the way you're used to**: replies, edits, reactions, read receipts, typing
-  indicators, formatted messages, mentions and spoilers.
+  indicators, formatted messages, mentions (type `@` to pick someone) and spoilers;
+  select any part of a message's text right in its bubble.
 - **Search a chat**: find messages by their words, encrypted chats included. The
   search runs on your device (your server can't read encrypted messages), so it
   finds what your device has loaded.

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../src/rust/api/members.dart';
 import '../src/rust/api/timeline.dart';
 import '../state/timeline_controller.dart';
 import '../state/drafts.dart';
@@ -10,6 +11,7 @@ import '../state/files.dart';
 import '../state/share.dart';
 import '../theme.dart';
 import 'attachment_dialog.dart';
+import 'avatar.dart';
 import 'data_saver.dart';
 import 'emoji_data.dart';
 import 'emoji_picker.dart';
@@ -30,12 +32,13 @@ class Composer extends StatefulWidget {
 }
 
 class _ComposerState extends State<Composer> {
-  final _text = TextEditingController();
+  late final _text = _MentionText(() => c.mentionNames);
   final _focus = FocusNode();
   ComposerMode _shownMode = const Composing();
   bool _pickerOpen = false;
 
-  /// A `:query` the user closed the suggestions for (Escape), so they stay closed.
+  /// A `:query` or `@query` the user closed the suggestions for (Escape), so
+  /// they stay closed.
   String? _dismissedQuery;
 
   TimelineController get c => widget.controller;
@@ -59,6 +62,8 @@ class _ComposerState extends State<Composer> {
     super.initState();
     c.addListener(_onMode);
     c.addListener(_maybePrefetch);
+    // Members arriving show the suggestions for an `@` typed meanwhile.
+    c.addListener(_onMembers);
     _text.addListener(() {
       setState(() {});
       c.userTyped(_text.text);
@@ -118,11 +123,20 @@ class _ComposerState extends State<Composer> {
   void dispose() {
     c.removeListener(_onMode);
     c.removeListener(_maybePrefetch);
+    c.removeListener(_onMembers);
     _prefetchTimer?.cancel();
     _drafts?.flush();
     _text.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  List<Member>? _shownMembers;
+
+  void _onMembers() {
+    if (identical(c.members, _shownMembers)) return;
+    _shownMembers = c.members;
+    if (mounted) setState(() {});
   }
 
   /// Entering edit mode fills in the old text; leaving it clears it again.
@@ -132,7 +146,7 @@ class _ComposerState extends State<Composer> {
     final wasEditing = _shownMode is Editing;
     _shownMode = mode;
     if (mode is Editing) {
-      _setText(mode.message.text);
+      _setText(editableText(mode.message));
     } else if (wasEditing && mode is Composing) {
       // Back to what was typed before the edit.
       _setText(_drafts?.of(c.roomId) ?? '');
@@ -147,7 +161,7 @@ class _ComposerState extends State<Composer> {
     final suggestions = _suggestions;
     if (key == LogicalKeyboardKey.escape) {
       if (suggestions.isNotEmpty) {
-        setState(() => _dismissedQuery = _shortcodeQuery?.query);
+        setState(() => _dismissedQuery = _query?.dismissKey);
         return KeyEventResult.handled;
       }
       if (_pickerOpen) {
@@ -175,20 +189,38 @@ class _ComposerState extends State<Composer> {
     return KeyEventResult.ignored;
   }
 
-  /// The `:sho` being typed just before the cursor, if any (at least 2 letters).
-  ({int start, String query})? get _shortcodeQuery {
+  /// The `:sho` (at least 2 letters) or `@na` being typed just before the
+  /// cursor, if any.
+  ({int start, String query, bool person})? get _query {
     final sel = _text.selection;
     if (!sel.isValid || !sel.isCollapsed) return null;
     final before = _text.text.substring(0, sel.baseOffset);
-    final m = RegExp(r'(?:^|[\s(]):([A-Za-z0-9_+-]{2,})$').firstMatch(before);
+    final m = RegExp(r'(?:^|[\s(])(?::([A-Za-z0-9_+-]{2,})|@([^\s@]*))$')
+        .firstMatch(before);
     if (m == null) return null;
-    return (start: sel.baseOffset - m.group(1)!.length - 1, query: m.group(1)!);
+    final query = m.group(1) ?? m.group(2)!;
+    return (
+      start: sel.baseOffset - query.length - 1,
+      query: query,
+      person: m.group(2) != null,
+    );
   }
 
-  /// Custom emoji first (they're what the user set up), then standard ones.
+  /// Custom emoji first (they're what the user set up), then standard ones;
+  /// for `@`, `@room` (if the user may) and the chat's members.
   List<Suggestion> get _suggestions {
-    final q = _shortcodeQuery;
-    if (q == null || q.query == _dismissedQuery) return const [];
+    final q = _query;
+    if (q == null || q.dismissKey == _dismissedQuery) return const [];
+    if (q.person) {
+      c.loadMembers();
+      final query = q.query.toLowerCase();
+      return [
+        if (query.isNotEmpty && 'room'.startsWith(query) && c.mayMentionRoom)
+          Suggestion.room(),
+        for (final m in c.suggestPeople(q.query))
+          Suggestion.person(m, c.mentionText(m)),
+      ];
+    }
     return [
       for (final item in c.suggest(q.query, limit: 6)) Suggestion.custom(item),
       for (final m in StandardEmoji.suggest(q.query))
@@ -196,9 +228,10 @@ class _ComposerState extends State<Composer> {
     ];
   }
 
-  /// Replaces the `:query` before the cursor with the emoji (or full shortcode).
+  /// Replaces the `:query` before the cursor with the emoji (or full
+  /// shortcode), an `@query` with the mention.
   void _complete(Suggestion s) {
-    final q = _shortcodeQuery;
+    final q = _query;
     if (q == null) return;
     final end = _text.selection.baseOffset;
     final insert = '${s.insert} ';
@@ -467,19 +500,120 @@ class _TypingLine extends StatelessWidget {
   }
 }
 
-/// One completion for `:sho`: a custom emoji (inserted as `:shortcode:`) or a
-/// standard one (inserted as the character).
+extension on ({int start, String query, bool person}) {
+  String get dismissKey => '${person ? '@' : ':'}$query';
+}
+
+/// [m]'s text to edit: its mentions get their `@` back, so they stay
+/// mentions when it's sent again (the body has just the names).
+String editableText(ChatMessage m) {
+  var text = m.text;
+  var from = 0;
+  for (final block in m.rich) {
+    for (final span in block.spans) {
+      final name = span.text;
+      if (span.mention == null || name.isEmpty || name.startsWith('@')) {
+        continue;
+      }
+      final at = text.indexOf(name, from);
+      if (at < 0) continue;
+      text = text.replaceRange(at, at, '@');
+      from = at + name.length + 1;
+    }
+  }
+  return text;
+}
+
+/// The message field's text, with the `@Name`s of members drawn as mentions.
+class _MentionText extends TextEditingController {
+  _MentionText(this.names);
+
+  final Set<String> Function() names;
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    final known = names().where((n) => n.length > 1).toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    if (known.isEmpty ||
+        !text.contains('@') ||
+        (withComposing && value.isComposingRangeValid)) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final pill = style?.copyWith(
+      color: scheme.primary,
+      fontWeight: FontWeight.w600,
+      backgroundColor: scheme.primary.withValues(alpha: 0.12),
+    );
+    final children = <TextSpan>[];
+    var plain = 0;
+    var i = 0;
+    while (i < text.length) {
+      final starts =
+          text.codeUnitAt(i) == 0x40 &&
+          (i == 0 || RegExp(r'[\s(]').hasMatch(text[i - 1]));
+      final hit = starts
+          ? known.where((n) {
+              if (!text.startsWith(n, i)) return false;
+              final end = i + n.length;
+              return end == text.length ||
+                  !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text[end]);
+            }).firstOrNull
+          : null;
+      if (hit == null) {
+        i++;
+        continue;
+      }
+      if (plain < i) children.add(TextSpan(text: text.substring(plain, i)));
+      children.add(TextSpan(text: hit, style: pill));
+      i += hit.length;
+      plain = i;
+    }
+    if (plain < text.length) {
+      children.add(TextSpan(text: text.substring(plain)));
+    }
+    return TextSpan(style: style, children: children);
+  }
+}
+
+/// One completion: for `:sho` a custom emoji (inserted as `:shortcode:`) or a
+/// standard one (inserted as the character); for `@na` a member or `@room`.
 class Suggestion {
   Suggestion.custom(PackItem this.item)
     : emoji = null,
-      shortcode = item.shortcode;
-  Suggestion.standard(String this.emoji, this.shortcode) : item = null;
+      person = null,
+      shortcode = item.shortcode,
+      insert = ':${item.shortcode}:';
+  Suggestion.standard(String this.emoji, this.shortcode)
+    : item = null,
+      person = null,
+      insert = emoji;
+  Suggestion.person(Member this.person, this.insert)
+    : item = null,
+      emoji = null,
+      shortcode = '';
+  Suggestion.room()
+    : item = null,
+      emoji = null,
+      person = null,
+      shortcode = '',
+      insert = '@room';
 
   final PackItem? item;
   final String? emoji;
+  final Member? person;
   final String shortcode;
 
-  String get insert => emoji ?? ':$shortcode:';
+  /// What replaces the query.
+  final String insert;
 }
 
 /// Matching emoji while typing `:sho`; the first is taken by Enter or Tab.
@@ -521,7 +655,20 @@ class _Suggestions extends StatelessWidget {
                           : null,
                       child: Row(
                         children: [
-                          if (item.item case final custom?)
+                          if (item.person case final m?) ...[
+                            InitialsAvatar(
+                              name: m.displayName ?? m.userId.substring(1),
+                              seed: m.userId,
+                              size: 24,
+                              image: m.avatarUrl,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(m.displayName ?? m.userId),
+                          ] else if (item.insert == '@room') ...[
+                            const Icon(Icons.campaign_outlined, size: 20),
+                            const SizedBox(width: 6),
+                            const Text('@room · everyone'),
+                          ] else if (item.item case final custom?)
                             MxcImage(
                               transparent: true,
                               handle: custom.url,
@@ -537,8 +684,10 @@ class _Suggestions extends StatelessWidget {
                               item.emoji!,
                               style: const TextStyle(fontSize: 20),
                             ),
-                          const SizedBox(width: 6),
-                          Text(':${item.shortcode}:'),
+                          if (item.emoji != null || item.item != null) ...[
+                            const SizedBox(width: 6),
+                            Text(':${item.shortcode}:'),
+                          ],
                         ],
                       ),
                     ),
